@@ -140,8 +140,8 @@ char eliminateCompileErrors = 1;  // fix to suppress arduino build errors
 #undef ENABLE_TONES
 #define kPiezoPin 15
 
-// we can use the EEProm to store a program during powerdown.  This is 
-// 1keyboardyte on the '328, and 512 bytes on the '168.  Enabling this here will
+// we can use the EEProm to store a program during powerdown.  This is
+// 1KB on the '328, and 512 bytes on the '168.  Enabling this here will
 // allow for this funcitonality to work.  Note that this only works on AVR
 // arduino.  Disable it for DUE/other devices.
 #define ENABLE_EEPROM 1
@@ -348,6 +348,8 @@ static const unsigned char keywords[] PROGMEM = {
   'E','S','A','V','E'+0x80,
 #endif
 #endif
+  'C','L','S'+0x80,
+  'L','O','C','A','T','E'+0x80,
   0
 };
 
@@ -376,9 +378,10 @@ enum {
 #endif
 #ifdef ARDUINO
 #ifdef ENABLE_EEPROM
-  KW_ECHAIN, KW_ELIST, KW_ELOAD, KW_EFORMAT, KW_ESAVE, 
+  KW_ECHAIN, KW_ELIST, KW_ELOAD, KW_EFORMAT, KW_ESAVE,
 #endif
 #endif
+  KW_CLS, KW_LOCATE,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -403,6 +406,8 @@ static const unsigned char func_tab[] PROGMEM = {
   'A','R','E','A','D'+0x80,
   'D','R','E','A','D'+0x80,
   'R','N','D'+0x80,
+  'S','Q','R'+0x80,
+  'S','G','N'+0x80,
   0
 };
 #define FUNC_PEEK    0
@@ -410,7 +415,9 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_AREAD   2
 #define FUNC_DREAD   3
 #define FUNC_RND     4
-#define FUNC_UNKNOWN 5
+#define FUNC_SQR     5
+#define FUNC_SGN     6
+#define FUNC_UNKNOWN 7
 
 static const unsigned char to_tab[] PROGMEM = {
   'T','O'+0x80,
@@ -687,8 +694,7 @@ static void getln(char prompt)
       if(txtpos == program_end)
         break;
       txtpos--;
-
-      printmsg(backspacemsg);
+      printmsgNoNL(backspacemsg);
       break;
     default:
       // We need to leave at least one space to allow us to shuffle the line into order
@@ -842,6 +848,15 @@ static short int expr4(void)
 #else
       return( rand() % a );
 #endif
+
+    case FUNC_SQR:
+      if(a < 0) goto expr4_error;
+      return (short int)sqrt((float)a);
+
+    case FUNC_SGN:
+      if(a < 0) return -1;
+      if(a > 0) return 1;
+      return 0;
     }
   }
 
@@ -886,6 +901,15 @@ static short int expr3(void)
       b = expr4();
       if(b != 0)
         a /= b;
+      else
+        expression_error = 1;
+    }
+    else if(*txtpos == '%')
+    {
+      txtpos++;
+      b = expr4();
+      if(b != 0)
+        a %= b;
       else
         expression_error = 1;
     }
@@ -1256,6 +1280,11 @@ interperateAtTxtpos:
     isDigital = true;
     goto dwrite;
 
+  case KW_CLS:
+    goto cls;
+  case KW_LOCATE:
+    goto locate;
+
   case KW_RSEED:
     goto rseed;
 
@@ -1305,65 +1334,30 @@ execline:
 elist:
   {
     int i;
-    
-    if (use_ecard == true)
+    int elist_max = use_ecard ? 8192 : (E2END + 1);
+    for (i = 0; i < elist_max; i++)
     {
-      for (i = 0; i < 8192; i++)
-      {
-        val = disk1.read_byte(i);
-        if( val == '\0' ) {
+      val = use_ecard ? disk1.read_byte(i) : EEPROM.read(i);
+      if(val == '\0')
         goto execnextline;
-      }
-
-      if( ((val < ' ') || (val  > '~')) && (val != NL) && (val != CR))  {
-        outchar( '?' );
-      } 
-      else {
-        outchar( val );
-      }
-     }
+      if(((val < ' ') || (val > '~')) && (val != NL) && (val != CR))
+        outchar('?');
+      else
+        outchar(val);
     }
-    else if (use_ecard == false)
-    {
-      for( i = 0 ; i < (E2END +1) ; i++ )
-      {
-        val = EEPROM.read( i );
-
-      if( val == '\0' ) {
-        goto execnextline;
-      }
-
-      if( ((val < ' ') || (val  > '~')) && (val != NL) && (val != CR))  {
-        outchar( '?' );
-      } 
-      else {
-        outchar( val );
-      }
-     }
-    } 
-    
   }
   goto execnextline;
 
 eformat:
   {
-    if (use_ecard == true)
+    int eformat_max = use_ecard ? 8191 : E2END;
+    for(int i = 0; i < eformat_max; i++)
     {
-      for (int i = 0; i < 8191; i++)
-      {
-        if( (i & 0x03f) == 0x20 ) outchar( '.' );
-        disk1.write( i, 0 );
-      }
+      if((i & 0x03f) == 0x20) outchar('.');
+      if(use_ecard) disk1.write(i, 0);
+      else          EEPROM.write(i, 0);
     }
-    else if (use_ecard == false)
-    {
-      for( int i = 0 ; i < E2END ; i++ )
-      {
-        if( (i & 0x03f) == 0x20 ) outchar( '.' );
-        EEPROM.write( i, 0 );
-      }
-    }  
-    outchar( LF );
+    outchar(LF);
   }
   goto execnextline;
 
@@ -1402,7 +1396,19 @@ eload:
 input:
   {
     unsigned char var;
+    short int value;
+    unsigned char *saved_txtpos;
+
     ignore_blanks();
+
+    // Optional prompt string: INPUT "Enter: "; A  or  INPUT "msg", A
+    if(*txtpos == '"' || *txtpos == '\'') {
+      print_quoted_string();
+      ignore_blanks();
+      if(*txtpos == ',' || *txtpos == ';') txtpos++;
+      ignore_blanks();
+    }
+
     if(*txtpos < 'A' || *txtpos > 'Z')
       goto qwhat;
     var = *txtpos;
@@ -1410,8 +1416,20 @@ input:
     ignore_blanks();
     if(*txtpos != NL && *txtpos != ':')
       goto qwhat;
-    ((short int *)variables_begin)[var-'A'] = 99;
 
+    saved_txtpos = txtpos;
+
+    // Read a line of user input into the scratch buffer
+    getln('?');
+    txtpos = program_end + sizeof(LINENUM);  // reset to start of input
+
+    expression_error = 0;
+    value = expression();
+    if(expression_error)
+      goto qwhat;
+
+    ((short int *)variables_begin)[var - 'A'] = value;
+    txtpos = saved_txtpos;
     goto run_next_statement;
   }
 
@@ -1457,7 +1475,7 @@ forloop:
       goto qwhat;
 
 
-    if(!expression_error && *txtpos == NL)
+    if(!expression_error && (*txtpos == NL || *txtpos == ':'))
     {
       struct stack_for_frame *f;
       if(sp1 + sizeof(struct stack_for_frame) < stack_limit)
@@ -1609,10 +1627,9 @@ poke:
     value = expression();
     if(expression_error)
       goto qwhat;
-    //printf("Poke %p value %i\n",address, (unsigned char)value);
-    // Check that we are at the end of the statement
     if(*txtpos != NL && *txtpos != ':')
       goto qwhat;
+    *address = (unsigned char)value;
   }
   goto run_next_statement;
 
@@ -1661,21 +1678,23 @@ print:
       printnum(e);
     }
 
-    // At this point we have three options, a comma or a new line
+    // Separator: comma (continue), semicolon (concatenate), NL/colon (end)
     if(*txtpos == ',')
-      txtpos++;	// Skip the comma and move onto the next
-    else if(txtpos[0] == ';' && (txtpos[1] == NL || txtpos[1] == ':'))
+      txtpos++;  // skip comma, loop for next item
+    else if(*txtpos == ';')
     {
-      txtpos++; // This has to be the end of the print - no newline
-      break;
+      txtpos++;
+      if(*txtpos == NL || *txtpos == ':')
+        break;  // end of print, no trailing newline
+      // else continue looping — items are concatenated with no separator
     }
     else if(*txtpos == NL || *txtpos == ':')
     {
-      line_terminator();	// The end of the print statement
+      line_terminator();
       break;
     }
     else
-      goto qwhat;	
+      goto qwhat;
   }
   goto run_next_statement;
 
@@ -1686,36 +1705,17 @@ mem:
 #ifdef ARDUINO
 #ifdef ENABLE_EEPROM
   {
-    if (use_ecard == true)
-    {
-      printnum(8192);
-      printmsg(eeprommsg);
-      
-      val = ' ';
-      int i;   
-      for( i=0 ; (i<(8192)) && (val != '\0') ; i++ ) {
-        val = disk1.read_byte( i );    
-      }
-      printnum( (8192) - (i-1) );
-    
-      printmsg( eepromamsg );
+    int ee_max = use_ecard ? 8192 : (E2END + 1);
+    printnum(ee_max);
+    printmsg(eeprommsg);
+
+    int i;
+    for(i = 0; i < ee_max; i++) {
+      val = use_ecard ? disk1.read_byte(i) : EEPROM.read(i);
+      if(val == '\0') break;
     }
-    else if (use_ecard == false)
-    {
-      // eprom size
-      printnum( E2END+1 );
-      printmsg( eeprommsg );
-    
-      // figure out the memory usage;
-      val = ' ';
-      int i;   
-      for( i=0 ; (i<(E2END+1)) && (val != '\0') ; i++ ) {
-        val = EEPROM.read( i );    
-      }
-      printnum( (E2END +1) - (i-1) );
-    
-      printmsg( eepromamsg );
-    }
+    printnum(ee_max - i);
+    printmsg(eepromamsg);
   }
 #endif /* ENABLE_EEPROM */
 #endif /* ARDUINO */
@@ -1937,6 +1937,33 @@ tonegen:
     goto run_next_statement;
   }
 #endif /* ENABLE_TONES */
+
+cls:
+#ifdef ARDUINO
+  TV.clear_screen();
+#endif
+  goto run_next_statement;
+
+locate:
+  {
+    // LOCATE row, col  (0-indexed character positions; font6x8 = 6px wide, 8px tall)
+    short int row, col;
+    expression_error = 0;
+    row = expression();
+    if(expression_error) goto qwhat;
+    ignore_blanks();
+    if(*txtpos != ',') goto qwhat;
+    txtpos++;
+    ignore_blanks();
+    expression_error = 0;
+    col = expression();
+    if(expression_error) goto qwhat;
+    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+#ifdef ARDUINO
+    TV.set_cursor(col * 6, row * 8);
+#endif
+    goto run_next_statement;
+  }
 }
 
 // returns 1 if the character is valid in a filename
@@ -2002,34 +2029,19 @@ void setup()
   
   delay(10);
   pinMode(9, INPUT);
-  if (digitalRead(9) == HIGH) 
-  {
-    use_ecard = true;
+  use_ecard = (digitalRead(9) == HIGH);
+  if (use_ecard)
     disk1.setup();
-  }
-  else if (digitalRead(9) == LOW)
-  {
-    use_ecard = false;
-  }
   
   #ifdef ENABLE_EEPROM
-  if (use_ecard == true)
-  {
-    printnum(8192);
-    printmsg(eeprommsg);
-  }
-  else if (use_ecard == false)
-  {
-    printnum( E2END+1 );
-    printmsg( eeprommsg );
-  }
+  printnum(use_ecard ? 8192 : (E2END + 1));
+  printmsg(eeprommsg);
   #endif
 
 #ifdef ENABLE_EEPROM
 #ifdef ENABLE_EAUTORUN
   int val;
-  if (use_ecard == true) { val = disk1.read_byte(0); }
-  else                   { val = EEPROM.read(0); }
+  val = use_ecard ? disk1.read_byte(0) : EEPROM.read(0);
   
   if( val >= '0' && val <= '9' ) {
     program_end = program_start;
@@ -2085,14 +2097,7 @@ static int inchar()
   case( kStreamEEProm ):
 #ifdef ENABLE_EEPROM
 #ifdef ARDUINO
-    if (use_ecard == true)
-    {
-      v = disk1.read_byte(eepos++);
-    }
-    else if (use_ecard == false)
-    {
-      v = EEPROM.read(eepos++);
-    }
+    v = use_ecard ? disk1.read_byte(eepos++) : EEPROM.read(eepos++);
     if( v == '\0' ) {
       goto inchar_loadfinish;
     }
@@ -2151,14 +2156,8 @@ static void outchar(unsigned char c)
   #ifdef ARDUINO
   #ifdef ENABLE_EEPROM
     if( outStream == kStreamEEProm ) {
-      if (use_ecard == true)
-      {
-        disk1.write(eepos++, c);
-      }
-      else if (use_ecard == false)
-      {
-        EEPROM.write( eepos++, c );
-      }
+      if(use_ecard) disk1.write(eepos++, c);
+      else          EEPROM.write(eepos++, c);
     }
     else 
   #endif /* ENABLE_EEPROM */
