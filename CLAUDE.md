@@ -4,37 +4,42 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AVR_BASIC_COMPUTER is a TinyBasic Plus v0.15 interpreter running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
+AVR_BASIC_COMPUTER is a TinyBasic Plus v0.18 interpreter running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
 
 ## Build & Deploy
 
-This is an Arduino sketch (`.ino`). There is no Makefile — build via:
+This is an Arduino sketch (`.ino`). The sketch file must match the folder name — build via:
 
-- **Arduino IDE**: Open `main.ino`, select ATmega 1284p board, compile and upload.
+- **Arduino IDE**: Open `AVR_BASIC_COMPUTER.ino`, select ATmega 1284p board, compile and upload.
 - **Arduino CLI**:
   ```sh
-  arduino-cli compile --fqbn arduino:avr:mega main.ino
-  arduino-cli upload -p <PORT> --fqbn arduino:avr:mega main.ino
+  arduino-cli compile --fqbn arduino:avr:mega AVR_BASIC_COMPUTER.ino
+  arduino-cli upload -p <PORT> --fqbn arduino:avr:mega AVR_BASIC_COMPUTER.ino
   ```
 
-No automated tests exist. All testing is manual via serial terminal or physical hardware (PS2 keyboard + composite video monitor).
+No automated tests exist. All testing is manual via physical hardware (PS2 keyboard + composite video monitor).
 
 ## Compile-time Configuration
 
-All features are toggled via `#define` at the top of `main.ino` (~lines 116–152):
+All features are toggled via `#define` near the top of `AVR_BASIC_COMPUTER.ino`. To enable a feature, uncomment its line:
 
 | Define | Default | Effect |
 |---|---|---|
-| `ENABLE_EEPROM` | on | Internal EEPROM save/load |
+| `ENABLE_EEPROM` | on | Internal/external EEPROM save/load |
 | `ENABLE_EAUTORUN` | on | Auto-run EEPROM program on boot |
 | `ENABLE_FILEIO` | off | SD card file I/O (+9KB flash) |
 | `ENABLE_AUTORUN` | off | Auto-run `autorun.bas` from SD |
 | `ENABLE_TONES` | off | Piezo buzzer support (+1.5KB flash) |
-| `kConsoleBaud` | 9600 | Serial baud rate |
+
+## Memory
+
+On boot the interpreter prints `N bytes free` — this is the BASIC program space.  
+Current reading: **7732 bytes free** (ATmega 1284p, all optional features off).  
+See the `kRamStaticUsage` comment in the sketch for recalibration instructions.
 
 ## Architecture
 
-The entire interpreter is a single file: **`main.ino`** (2247 lines).
+The entire interpreter is a single file: **`AVR_BASIC_COMPUTER.ino`**.
 
 ### Memory Layout (flat byte array `program[]`)
 ```

@@ -40,6 +40,12 @@ TVout TV;
 #define kAutorunFilename  "autorun.bas"
 #define kPiezoPin 15
 
+// Font selection — change both the font name and the pixel dimensions together.
+// Available: font4x6 (4,6)  font6x8 (6,8)  font8x8 (8,8)  font8x8ext (8,8)
+#define DISPLAY_FONT font8x8ext
+#define FONT_W 8
+#define FONT_H 8
+
 ////////////////////////////////////////////////////////////////////////////////
 
 #include <avr/pgmspace.h>
@@ -62,14 +68,23 @@ boolean use_ecard = false; // set at runtime: true = external SPI EEPROM, false 
 File fp;
 #endif
 
-// kRamSize: usable bytes for the BASIC program + stack + variables.
+// kRamSize: size of the program[] array that holds the BASIC program,
+// the software FOR/GOSUB stack, and the 26 variables.
 //
-// Subtract the measured static RAM footprint of all active libraries from RAMEND
-// so the interpreter array never collides with the C stack or globals.
-// To re-measure: compile with verbose output and note the
-// "Global variables use X bytes of dynamic memory" line; update kRamStaticUsage.
+// IMPORTANT: kRamStaticUsage is NOT the "Global variables use X bytes" figure
+// from the Arduino compiler — that number already includes program[] itself.
+// kRamStaticUsage is simply: RAMEND - desired_program_array_size.
+// It is chosen so that the remaining SRAM comfortably fits the C call stack,
+// TVout's dynamically-allocated video buffer, and ISR stack frames.
 //
-// Measured with: TVout (font6x8) + PS2uartKeyboard + SPIEEPROM = 8803 bytes
+// To recalibrate after changing libraries:
+//   1. Boot and note the "N bytes free" BASIC message.
+//   2. program_array_size = N + STACK_SIZE + 27*VAR_SIZE  (currently N + 104)
+//   3. kRamStaticUsage    = RAMEND - program_array_size
+//
+// Current calibration (ATmega 1284p, TVout font8x8ext + PS2uartKeyboard + SPIEEPROM):
+//   7732 bytes free  ->  program[] = 7836  ->  kRamStaticUsage = 16639 - 7836 = 8803
+//   Compiler reports 8059 bytes static = 7836 (program[]) + 223 (other globals)
 #define kRamStaticUsage 8803
 
 #ifdef ENABLE_FILEIO
@@ -1688,7 +1703,7 @@ cls:
 
 locate:
   {
-    // LOCATE row, col  (0-indexed character positions; font6x8 = 6px wide, 8px tall)
+    // LOCATE row, col  (0-indexed character positions)
     short int row, col;
     expression_error = 0;
     row = expression();
@@ -1701,7 +1716,7 @@ locate:
     col = expression();
     if(expression_error) goto qwhat;
     if(*txtpos != NL && *txtpos != ':') goto qwhat;
-    TV.set_cursor(col * 6, row * 8);
+    TV.set_cursor(col * FONT_W, row * FONT_H);
     goto run_next_statement;
   }
 }
@@ -1759,7 +1774,7 @@ static void line_terminator(void)
 void setup()
 {
   TV.begin(PAL, 720, 480);
-  TV.select_font(font6x8);
+  TV.select_font(DISPLAY_FONT);
   TV.set_hbi_hook(keyboard.begin());
   TV.println(sentinel);
   printmsg(initmsg);
