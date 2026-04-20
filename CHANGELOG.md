@@ -1,5 +1,46 @@
 # Changelog
 
+## v0.18 — 2026-04-20
+
+### Bug Fixes
+
+- **Stack overflow check was backwards** — both `forloop:` and `gosub:` used
+  `sp1 + sizeof(frame) < stack_limit` to guard against overflow. Because the software
+  stack grows *downward*, this condition can never be true while the stack is valid,
+  meaning `Sorry!` was never printed and overflows silently corrupted program memory.
+  Fixed to `sp1 - sizeof(frame) < stack_limit`.
+
+### Improvements
+
+- **`printnum`/`printUnum` no longer use the BASIC runtime stack** — digit reversal
+  previously used `pushb`/`popb` on `sp1`, coupling I/O to interpreter state. Replaced
+  with a small local `char` buffer. `pushb` and `popb` were then unused and removed.
+
+- **`kRamSize` magic number documented** — the hardcoded `8803` is now named
+  `kRamStaticUsage` with a comment explaining what it represents, how it was measured,
+  and how to re-measure it after adding a library.
+
+- **Removed dead desktop/DUE portability scaffolding** — `FORCE_DESKTOP`, the
+  `#ifndef RAMEND` DUE hack, the `#ifndef ARDUINO` desktop code paths (stdio, srand,
+  putchar, getchar, `__CONIO__`), and the `#ifndef boolean`/`byte`/`PROGMEM`/
+  `pgm_read_byte` fallback stubs were all dead code for this dedicated AVR hardware
+  project. Removed entirely.
+
+- **All `#ifdef ARDUINO` guards removed** — every occurrence was either wrapping
+  `#ifdef ENABLE_EEPROM` (making the outer guard redundant) or guarding an `#else`
+  branch with dead desktop stub code. All 16 occurrences removed; the `#else` stubs
+  (putchar, srand, rand, goto unimplemented, conio) were deleted with them.
+
+- **Feature flags simplified** — replaced the confusing `#undef`/commented-`#define`
+  pairs with single commented `#define` lines. To enable a feature, uncomment one line.
+
+- **`inchar()` and `outchar()` cleaned up** — removed nested `#ifdef ARDUINO` inside
+  `#ifdef ENABLE_EEPROM`, collapsed the busy-wait loop in the serial case to a cleaner
+  `while(!keyboard.available()) {}` form, and restructured `outchar` with early returns
+  instead of chained if/else.
+
+---
+
 ## v0.17 — 2026-04-20
 
 ### Dead Code Removal

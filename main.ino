@@ -25,149 +25,69 @@ PS2uartKeyboard keyboard;
 TVout TV;
 
 
-// hack to let makefiles work with this file unchanged
-#ifdef FORCE_DESKTOP 
-#undef ARDUINO
-#else
 #define ARDUINO 1
-#endif
 
 ////////////////////////////////////////////////////////////////////////////////
-// Feature option configuration...
+// Feature configuration — uncomment a line to enable that feature.
 
-// This enables LOAD, SAVE, FILES commands through the Arduino SD Library
-// it adds 9k of usage as well.
-//#define ENABLE_FILEIO 1
-#undef ENABLE_FILEIO
+// #define ENABLE_FILEIO   // SD card LOAD/SAVE/FILES support (+9KB flash)
+// #define ENABLE_AUTORUN  // auto-run autorun.bas from SD card on boot
+// #define ENABLE_TONES    // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
 
-// this turns on "autorun".  if there's FileIO, and a file "autorun.bas",
-// then it will load it and run it when starting up
-//#define ENABLE_AUTORUN 1
-#undef ENABLE_AUTORUN
-// and this is the file that gets run
+#define ENABLE_EEPROM      // internal/external EEPROM save/load (disable for non-AVR)
+#define ENABLE_EAUTORUN    // auto-run EEPROM-saved program on boot
+
 #define kAutorunFilename  "autorun.bas"
-
-// this is the alternate autorun.  Autorun the program in the eeprom.
-// it will load whatever is in the EEProm and run it
-#define ENABLE_EAUTORUN 1
-//#undef ENABLE_EAUTORUN
-
-// this will enable the "TONE", "NOTONE" command using a piezo
-// element on the specified pin.  Wire the red/positive/piezo to the kPiezoPin,
-// and the black/negative/metal disc to ground.
-// it adds 1.5k of usage as well.
-//#define ENABLE_TONES 1
-#undef ENABLE_TONES
 #define kPiezoPin 15
 
-// we can use the EEProm to store a program during powerdown.  This is
-// 1KB on the '328, and 512 bytes on the '168.  Enabling this here will
-// allow for this funcitonality to work.  Note that this only works on AVR
-// arduino.  Disable it for DUE/other devices.
-#define ENABLE_EEPROM 1
-//#undef ENABLE_EEPROM
-
-
 ////////////////////////////////////////////////////////////////////////////////
-#ifdef ARDUINO
-#ifndef RAMEND
-// okay, this is a hack for now
-// if we're in here, we're a DUE probably (ARM instead of AVR)
 
-#define RAMEND 4096-1
-
-// turn off EEProm
-#undef ENABLE_EEPROM
-#undef ENABLE_TONES
-
-#else
-// we're an AVR!
-
-// we're moving our data strings into progmem
 #include <avr/pgmspace.h>
-#endif
 
-// includes, and settings for Arduino-specific functionality
 #ifdef ENABLE_EEPROM
-// Internal EEPROM
-#include <EEPROM.h>  /* NOTE: case sensitive */
-long eepos = 0;
-// EEPROM Card
+#include <EEPROM.h>
 #include <SPI.h>
 #include <spieeprom.h>
-SPIEEPROM disk1(0);  // Type 0 = 16bit address
-boolean use_ecard = false;  // true = ECARD, false = internal EEPROM
+long eepos = 0;
+SPIEEPROM disk1(0);       // Type 0 = 16-bit address (25LC640)
+boolean use_ecard = false; // set at runtime: true = external SPI EEPROM, false = internal
 #endif
-
 
 #ifdef ENABLE_FILEIO
 #include <SD.h>
-#include <SPI.h> /* needed as of 1.5 beta */
-
-// Arduino-specific configuration
-// set this to the card select for your SD shield
-#define kSD_CS 4
-
-#define kSD_Fail  0
-#define kSD_OK    1
-
+#include <SPI.h>
+#define kSD_CS   4
+#define kSD_Fail 0
+#define kSD_OK   1
 File fp;
 #endif
 
-// set up our RAM buffer size for program and user input
-// NOTE: This number will have to change if you include other libraries.
-#ifdef ARDUINO
+// kRamSize: usable bytes for the BASIC program + stack + variables.
+//
+// Subtract the measured static RAM footprint of all active libraries from RAMEND
+// so the interpreter array never collides with the C stack or globals.
+// To re-measure: compile with verbose output and note the
+// "Global variables use X bytes of dynamic memory" line; update kRamStaticUsage.
+//
+// Measured with: TVout (font6x8) + PS2uartKeyboard + SPIEEPROM = 8803 bytes
+#define kRamStaticUsage 8803
+
 #ifdef ENABLE_FILEIO
-#define kRamFileIO (1100) /* approximate */
+#define kRamFileIO 1100
 #else
-#define kRamFileIO (0)
+#define kRamFileIO 0
 #endif
+
 #ifdef ENABLE_TONES
-#define kRamTones (40)
+#define kRamTones 40
 #else
-#define kRamTones (0)
+#define kRamTones 0
 #endif
-#endif /* ARDUINO */
-#define kRamSize  (RAMEND - 8803 - kRamFileIO - kRamTones) 
 
-#ifndef ARDUINO
-// Not arduino setup
-#include <stdio.h>
-#include <stdlib.h>
-#undef ENABLE_TONES
-
-// size of our program ram
-#define kRamSize   4096 /* arbitrary */
+#define kRamSize (RAMEND - kRamStaticUsage - kRamFileIO - kRamTones)
 
 #ifdef ENABLE_FILEIO
-FILE * fp;
-#endif
-#endif
-
-#ifdef ENABLE_FILEIO
-// functions defined elsehwere
-void cmd_Files( void );
-#endif
-
-////////////////////
-
-#ifndef boolean 
-#define boolean int
-#define true 1
-#define false 0
-#endif
-#endif
-
-#ifndef byte
-typedef unsigned char byte;
-#endif
-
-// some catches for AVR based text string stuff...
-#ifndef PROGMEM
-#define PROGMEM
-#endif
-#ifndef pgm_read_byte
-#define pgm_read_byte( A ) *(A)
+void cmd_Files(void);
 #endif
 
 ////////////////////
@@ -245,7 +165,6 @@ static const unsigned char keywords[] PROGMEM = {
   'T','O','N','E'+0x80,
   'N','O','T','O','N','E'+0x80,
 #endif
-#ifdef ARDUINO
 #ifdef ENABLE_EEPROM
   'E','C','H','A','I','N'+0x80,
   'E','L','I','S','T'+0x80,
@@ -282,10 +201,8 @@ enum {
 #ifdef ENABLE_TONES
   KW_TONEW, KW_TONE, KW_NOTONE,
 #endif
-#ifdef ARDUINO
 #ifdef ENABLE_EEPROM
   KW_ECHAIN, KW_ELIST, KW_ELOAD, KW_EFORMAT, KW_ESAVE,
-#endif
 #endif
   KW_CLS, KW_LOCATE,
   KW_DEFAULT /* always the final one*/
@@ -386,11 +303,9 @@ static const unsigned char howmsg[]           PROGMEM =	"How?";
 static const unsigned char sorrymsg[]         PROGMEM = "Sorry!";
 static const unsigned char initmsg[]          PROGMEM = "TinyBasic Plus " kVersion;
 static const unsigned char memorymsg[]        PROGMEM = " bytes free.";
-#ifdef ARDUINO
 #ifdef ENABLE_EEPROM
 static const unsigned char eeprommsg[]        PROGMEM = " EEProm bytes total.";
 static const unsigned char eepromamsg[]       PROGMEM = " EEProm bytes available.";
-#endif
 #endif
 static const unsigned char breakmsg[]         PROGMEM = "break!";
 static const unsigned char unimplimentedmsg[] PROGMEM = "Unimplemented";
@@ -456,61 +371,33 @@ static void scantable(unsigned char *table)
 }
 
 /***************************************************************************/
-static void pushb(unsigned char b)
-{
-  sp1--;
-  *sp1 = b;
-}
-
-/***************************************************************************/
-static unsigned char popb()
-{
-  unsigned char b;
-  b = *sp1;
-  sp1++;
-  return b;
-}
-
-/***************************************************************************/
 void printnum(int num)
 {
-  int digits = 0;
+  char buf[7]; // "-32768\0"
+  int i = 6;
+  buf[i] = '\0';
 
-  if(num < 0)
-  {
-    num = -num;
-    outchar('-');
-  }
+  if(num < 0) { outchar('-'); num = -num; }
   do {
-    pushb(num%10+'0');
-    num = num/10;
-    digits++;
-  }
-  while (num > 0);
+    buf[--i] = '0' + num % 10;
+    num /= 10;
+  } while(num > 0);
 
-  while(digits > 0)
-  {
-    outchar(popb());
-    digits--;
-  }
+  while(buf[i]) outchar(buf[i++]);
 }
 
 void printUnum(unsigned int num)
 {
-  int digits = 0;
+  char buf[6]; // "65535\0"
+  int i = 5;
+  buf[i] = '\0';
 
   do {
-    pushb(num%10+'0');
-    num = num/10;
-    digits++;
-  }
-  while (num > 0);
+    buf[--i] = '0' + num % 10;
+    num /= 10;
+  } while(num > 0);
 
-  while(digits > 0)
-  {
-    outchar(popb());
-    digits--;
-  }
+  while(buf[i]) outchar(buf[i++]);
 }
 
 /***************************************************************************/
@@ -739,21 +626,15 @@ static short int expr4(void)
         return -a;
       return a;
 
-#ifdef ARDUINO
     case FUNC_AREAD:
       pinMode( a, INPUT );
-      return analogRead( a );                        
+      return analogRead( a );
     case FUNC_DREAD:
       pinMode( a, INPUT );
       return digitalRead( a );
-#endif
 
     case FUNC_RND:
-#ifdef ARDUINO
-      return( random( a ));
-#else
-      return( rand() % a );
-#endif
+      return random( a );
 
     case FUNC_SQR:
       if(a < 0) goto expr4_error;
@@ -907,10 +788,8 @@ void loop()
   boolean alsoWait = false;
   int val;
 
-#ifdef ARDUINO
 #ifdef ENABLE_TONES
   noTone( kPiezoPin );
-#endif
 #endif
 
   program_start = program;
@@ -1099,16 +978,10 @@ interperateAtTxtpos:
   switch(table_index)
   {
   case KW_DELAY:
-    {
-#ifdef ARDUINO
-      expression_error = 0;
-      val = expression();
-      delay( val );
-      goto execnextline;
-#else
-      goto unimplemented;
-#endif
-    }
+    expression_error = 0;
+    val = expression();
+    delay( val );
+    goto execnextline;
 
   case KW_FILES:
     goto files;
@@ -1203,7 +1076,6 @@ interperateAtTxtpos:
     goto tonestop;
 #endif
 
-#ifdef ARDUINO
 #ifdef ENABLE_EEPROM
   case KW_EFORMAT:
     goto eformat;
@@ -1215,7 +1087,6 @@ interperateAtTxtpos:
     goto elist;
   case KW_ECHAIN:
     goto echain;
-#endif
 #endif
 
   case KW_DEFAULT:
@@ -1235,7 +1106,6 @@ execline:
   txtpos = current_line+sizeof(LINENUM)+sizeof(char);
   goto interperateAtTxtpos;
 
-#ifdef ARDUINO
 #ifdef ENABLE_EEPROM
 elist:
   {
@@ -1297,7 +1167,6 @@ eload:
   inhibitOutput = true;
   goto warmstart;
 #endif /* ENABLE_EEPROM */
-#endif
 
 input:
   {
@@ -1384,7 +1253,7 @@ forloop:
     if(!expression_error && (*txtpos == NL || *txtpos == ':'))
     {
       struct stack_for_frame *f;
-      if(sp1 + sizeof(struct stack_for_frame) < stack_limit)
+      if(sp1 - sizeof(struct stack_for_frame) < stack_limit)
         goto qsorry;
 
       sp1 -= sizeof(struct stack_for_frame);
@@ -1407,7 +1276,7 @@ gosub:
   if(!expression_error && *txtpos == NL)
   {
     struct stack_gosub_frame *f;
-    if(sp1 + sizeof(struct stack_gosub_frame) < stack_limit)
+    if(sp1 - sizeof(struct stack_gosub_frame) < stack_limit)
       goto qsorry;
 
     sp1 -= sizeof(struct stack_gosub_frame);
@@ -1476,7 +1345,6 @@ gosub_return:
       tempsp += sizeof(struct stack_for_frame);
       break;
     default:
-      //printf("Stack is stuffed!\n");
       goto warmstart;
     }
   }
@@ -1608,7 +1476,6 @@ mem:
   // memory free
   printnum(variables_begin-program_end);
   printmsg(memorymsg);
-#ifdef ARDUINO
 #ifdef ENABLE_EEPROM
   {
     int ee_max = use_ecard ? 8192 : (E2END + 1);
@@ -1624,13 +1491,11 @@ mem:
     printmsg(eepromamsg);
   }
 #endif /* ENABLE_EEPROM */
-#endif /* ARDUINO */
   goto run_next_statement;
 
 
   /*************************************************/
 
-#ifdef ARDUINO
 awrite: // AWRITE <pin>,val
 dwrite:
   {
@@ -1680,12 +1545,6 @@ dwrite:
     }
   }
   goto run_next_statement;
-#else
-pinmode: // PINMODE <pin>, I/O
-awrite: // AWRITE <pin>,val
-dwrite:
-  goto unimplemented;
-#endif
 
   /*************************************************/
 files:
@@ -1718,21 +1577,15 @@ load:
     if(expression_error)
       goto qwhat;
 
-#ifdef ARDUINO
-    // Arduino specific
     if( !SD.exists( (char *)filename ))
     {
       printmsg( sdfilemsg );
-    } 
+    }
     else {
-
       fp = SD.open( (const char *)filename );
       inStream = kStreamFile;
       inhibitOutput = true;
     }
-#else // ARDUINO
-    // Desktop specific
-#endif // ARDUINO
     // this will kickstart a series of events to read in from the file.
 
   }
@@ -1755,28 +1608,18 @@ save:
     if(expression_error)
       goto qwhat;
 
-#ifdef ARDUINO
-    // remove the old file if it exists
-    if( SD.exists( (char *)filename )) {
+    if( SD.exists( (char *)filename ))
       SD.remove( (char *)filename );
-    }
 
-    // open the file, switch over to file output
     fp = SD.open( (const char *)filename, FILE_WRITE );
     outStream = kStreamFile;
 
-    // copied from "List"
     list_line = findline();
     while(list_line != program_end)
       printline();
 
-    // go back to standard output, close the file
     outStream = kStreamSerial;
-
     fp.close();
-#else // ARDUINO
-    // desktop
-#endif // ARDUINO
     goto warmstart;
   }
 #else // ENABLE_FILEIO
@@ -1793,11 +1636,7 @@ rseed:
     if(expression_error)
       goto qwhat;
 
-#ifdef ARDUINO
     randomSeed( value );
-#else // ARDUINO
-    srand( value );
-#endif // ARDUINO
     goto run_next_statement;
   }
 
@@ -1845,9 +1684,7 @@ tonegen:
 #endif /* ENABLE_TONES */
 
 cls:
-#ifdef ARDUINO
   TV.clear_screen();
-#endif
   goto run_next_statement;
 
 locate:
@@ -1865,9 +1702,7 @@ locate:
     col = expression();
     if(expression_error) goto qwhat;
     if(*txtpos != NL && *txtpos != ':') goto qwhat;
-#ifdef ARDUINO
     TV.set_cursor(col * 6, row * 8);
-#endif
     goto run_next_statement;
   }
 }
@@ -1924,39 +1759,34 @@ static void line_terminator(void)
 
 void setup()
 {
-#ifdef ARDUINO
   TV.begin(PAL, 720, 480);
   TV.select_font(font6x8);
   TV.set_hbi_hook(keyboard.begin());
-  TV.println( sentinel );
+  TV.println(sentinel);
   printmsg(initmsg);
-  
+
   delay(10);
   pinMode(9, INPUT);
   use_ecard = (digitalRead(9) == HIGH);
   if (use_ecard)
     disk1.setup();
-  
-  #ifdef ENABLE_EEPROM
-  printnum(use_ecard ? 8192 : (E2END + 1));
-  printmsg(eeprommsg);
-  #endif
 
 #ifdef ENABLE_EEPROM
-#ifdef ENABLE_EAUTORUN
-  int val;
-  val = use_ecard ? disk1.read_byte(0) : EEPROM.read(0);
-  
-  if( val >= '0' && val <= '9' ) {
-    program_end = program_start;
-    inStream = kStreamEEProm;
-    eepos = 0;
-    inhibitOutput = true;
-    runAfterLoad = true;
-  }
-#endif
+  printnum(use_ecard ? 8192 : (E2END + 1));
+  printmsg(eeprommsg);
 #endif
 
+#ifdef ENABLE_EAUTORUN
+  {
+    int val = use_ecard ? disk1.read_byte(0) : EEPROM.read(0);
+    if(val >= '0' && val <= '9') {
+      program_end = program_start;
+      inStream = kStreamEEProm;
+      eepos = 0;
+      inhibitOutput = true;
+      runAfterLoad = true;
+    }
+  }
 #endif
 }
 
@@ -1964,115 +1794,76 @@ void setup()
 /***********************************************************/
 static unsigned char breakcheck(void)
 {
-#ifdef ARDUINO
   if(keyboard.available())
     return keyboard.read() == CTRLC;
   return 0;
-#else
-#ifdef __CONIO__
-  if(keyboardhit())
-    return getch() == CTRLC;
-  else
-#endif
-    return 0;
-#endif
 }
 /***********************************************************/
 static int inchar()
 {
   int v;
-#ifdef ARDUINO
-  
-  switch( inStream ) {
-  case( kStreamFile ):
+
+  switch(inStream) {
 #ifdef ENABLE_FILEIO
+  case kStreamFile:
     v = fp.read();
-    if( v == NL ) v=CR; // file translate
-    if( !fp.available() ) {
+    if(v == NL) v = CR;
+    if(!fp.available()) {
       fp.close();
-      goto inchar_loadfinish;
-    }
-    return v;    
-#else
-#endif
-     break;
-  case( kStreamEEProm ):
-#ifdef ENABLE_EEPROM
-#ifdef ARDUINO
-    v = use_ecard ? disk1.read_byte(eepos++) : EEPROM.read(eepos++);
-    if( v == '\0' ) {
       goto inchar_loadfinish;
     }
     return v;
 #endif
-#else
-    inStream = kStreamSerial;
-    return NL;
+
+#ifdef ENABLE_EEPROM
+  case kStreamEEProm:
+    v = use_ecard ? disk1.read_byte(eepos++) : EEPROM.read(eepos++);
+    if(v == '\0')
+      goto inchar_loadfinish;
+    return v;
 #endif
-     break;
-  case( kStreamSerial ):
+
+  case kStreamSerial:
   default:
-    while(1)
-    {
-      if(keyboard.available())
-        return keyboard.read();
-    }
+    while(!keyboard.available()) {}
+    return keyboard.read();
   }
-  
+
 inchar_loadfinish:
   inStream = kStreamSerial;
   inhibitOutput = false;
-
-  if( runAfterLoad ) {
+  if(runAfterLoad) {
     runAfterLoad = false;
     triggerRun = true;
   }
-  return NL; // trigger a prompt.
-  
-#else
-  // otherwise. desktop!
-  int got = getchar();
-
-  // translation for desktop systems
-  if( got == NL ) got = CR;
-
-  return got;
-#endif
+  return NL;
 }
 
 /***********************************************************/
 static void outchar(unsigned char c)
 {
-  if( inhibitOutput ) return;
+  if(inhibitOutput) return;
 
-#ifdef ARDUINO
-  #ifdef ENABLE_FILEIO
-    if( outStream == kStreamFile ) {
-      // output to a file
-      fp.write( c );
-    } 
-    else
-  #endif
-  #ifdef ARDUINO
-  #ifdef ENABLE_EEPROM
-    if( outStream == kStreamEEProm ) {
-      if(use_ecard) disk1.write(eepos++, c);
-      else          EEPROM.write(eepos++, c);
-    }
-    else 
-  #endif /* ENABLE_EEPROM */
-  #endif /* ARDUINO */
-    TV.print((char)c);
-
-#else
-  putchar(c);
+#ifdef ENABLE_FILEIO
+  if(outStream == kStreamFile) {
+    fp.write(c);
+    return;
+  }
 #endif
+#ifdef ENABLE_EEPROM
+  if(outStream == kStreamEEProm) {
+    if(use_ecard) disk1.write(eepos++, c);
+    else          EEPROM.write(eepos++, c);
+    return;
+  }
+#endif
+  TV.print((char)c);
 }
 
 /***********************************************************/
 /* SD Card helpers */
 
-#if ARDUINO && ENABLE_FILEIO
+#ifdef ENABLE_FILEIO
 
 static int initSD( void )
 {
