@@ -99,12 +99,6 @@ PS2uartKeyboard keyboard;
 TVout TV;
 
 
-// IF testing with Visual C, this needs to be the first thing in the file.
-//#include "stdafx.h"
-
-
-char eliminateCompileErrors = 1;  // fix to suppress arduino build errors
-
 // hack to let makefiles work with this file unchanged
 #ifdef FORCE_DESKTOP 
 #undef ARDUINO
@@ -147,9 +141,6 @@ char eliminateCompileErrors = 1;  // fix to suppress arduino build errors
 #define ENABLE_EEPROM 1
 //#undef ENABLE_EEPROM
 
-// Sometimes, we connect with a slower device as the console.
-// Set your console D0/D1 baud rate here (9600 baud default)
-#define kConsoleBaud 9600
 
 ////////////////////////////////////////////////////////////////////////////////
 #ifdef ARDUINO
@@ -276,26 +267,15 @@ static unsigned char outStream = kStreamSerial;
 
 ////////////////////////////////////////////////////////////////////////////////
 // ASCII Characters
-#define CR	'\r'
-#define NL	'\n'
-#define LF      0x0a
-#define TAB	'\t'
-#define BELL	'\b'
-#define SPACE   ' '
-#define SQUOTE  '\''
-#define DQUOTE  '\"'
-#define CTRLC	0x1B  // Changed to ESC key (27 - 0x1B)
-#define CTRLH	0x08
-#define CTRLS	0x13
-#define CTRLX	0x18
+#define CR    '\r'
+#define NL    '\n'
+#define TAB   '\t'
+#define BELL  '\a'
+#define SPACE ' '
+#define CTRLC 0x1B  // ESC key — used as break/interrupt
+#define CTRLH 0x08
 
 typedef short unsigned LINENUM;
-#ifdef ARDUINO
-#define ECHO_CHARS 1
-#else
-#define ECHO_CHARS 0
-#endif
-
 
 static unsigned char program[kRamSize];
 static const char *  sentinel = "Single Chip Computer V0.3";
@@ -1357,7 +1337,7 @@ eformat:
       if(use_ecard) disk1.write(i, 0);
       else          EEPROM.write(i, 0);
     }
-    outchar(LF);
+    outchar(NL);
   }
   goto execnextline;
 
@@ -1986,8 +1966,6 @@ unsigned char * filenameWord(void)
   unsigned char * ret = txtpos;
   expression_error = 0;
 
-  // make sure there are no quotes or spaces, search for valid characters
-  //while(*txtpos == SPACE || *txtpos == TAB || *txtpos == SQUOTE || *txtpos == DQUOTE ) txtpos++;
   while( !isValidFnChar( *txtpos )) txtpos++;
   ret = txtpos;
 
@@ -2063,8 +2041,6 @@ static unsigned char breakcheck(void)
 #ifdef ARDUINO
   if(keyboard.available())
     return keyboard.read() == CTRLC;
-  //else if (Serial1.available())
-    //return Serial1.read() == CTRLC;
   return 0;
 #else
 #ifdef __CONIO__
@@ -2114,8 +2090,6 @@ static int inchar()
     {
       if(keyboard.available())
         return keyboard.read();
-      //else if (Serial1.available())
-        //return Serial1.read();
     }
   }
   
@@ -2134,7 +2108,7 @@ inchar_loadfinish:
   int got = getchar();
 
   // translation for desktop systems
-  if( got == LF ) got = CR;
+  if( got == NL ) got = CR;
 
   return got;
 #endif
@@ -2163,7 +2137,6 @@ static void outchar(unsigned char c)
   #endif /* ENABLE_EEPROM */
   #endif /* ARDUINO */
     TV.print((char)c);
-    //Serial1.write(c);
 
 #else
   putchar(c);

@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.17 — 2026-04-20
+
+### Dead Code Removal
+
+- Removed `char eliminateCompileErrors = 1` — declared but never referenced.
+- Removed `//include "stdafx.h"` — stale Windows/Visual C++ comment.
+- Removed `ECHO_CHARS` define — defined but never referenced anywhere in the file.
+- Removed `SQUOTE` and `DQUOTE` defines — only appeared in a commented-out line
+  in `filenameWord()`; removed that comment too.
+- Removed `CTRLS` and `CTRLX` defines — never referenced.
+- Removed `kConsoleBaud` define — Serial is not used in this TVout+PS2 configuration.
+- Removed `LF` define — identical to `NL` (`'\n'` = 0x0a); two uses replaced with `NL`.
+- Removed three commented-out `Serial1` blocks in `breakcheck()`, `inchar()`, and
+  `outchar()` — stale remnant of an older dual-serial design.
+
+### Bug Fix
+
+- `BELL` was defined as `'\b'` (backspace, 0x08) instead of `'\a'` (bell, 0x07).
+  As-is, buffer-full events in `getln()` sent a backspace to TVout, which could
+  visibly corrupt the display. Fixed to `'\a'`.
+
+---
+
 ## v0.16 — 2026-04-20
 
 ### Bug Fixes
