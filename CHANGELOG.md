@@ -75,3 +75,115 @@
   assignment: `use_ecard = (digitalRead(9) == HIGH)`.
 
 - Fixed comment typo on the EEPROM enable block ("1keyboardyte" → "1KB").
+
+---
+
+## v0.15 — 2014-08-13
+
+- Support for external EEPROM (25LC640) added — used for storing programs.
+  Requires the SPIEEPROM library. SPI pins may not be usable for GPIO while
+  the library is active.
+
+---
+
+## v0.14 — 2014-04-19
+
+- TVout and PS2uartKeyboard libraries added.
+
+---
+
+## v0.13 — 2013-03-04
+
+- Support for Arduino 1.5 (`SPI.h` included, additional changes for DUE support).
+
+---
+
+## v0.12 — 2013-03-01
+
+- EEPROM load and save routines added: `EFORMAT`, `ELIST`, `ELOAD`, `ESAVE`, `ECHAIN`.
+- Added `EAUTORUN` option — chains to EEPROM-saved program on startup.
+- Bugfixes to build on non-Arduino systems (`PROGMEM` `#define` workaround).
+- Cleaned up `#define` options for `TONE`.
+
+---
+
+## v0.11 — 2013-02-20
+
+- All display strings and tables moved to `PROGMEM` to save flash.
+- Removed second serial input.
+- Removed explicit `pinMode` calls — `DWRITE`/`AWRITE`/`DREAD`/`AREAD` autoconfigure pins.
+- Beginnings of EEPROM functionality (NEW, LOAD, SAVE, LIST).
+
+---
+
+## v0.10 — 2012-10-15
+
+- Added `kAutoConf` — eliminates the `PINMODE` statement.
+  `DWRITE`, `DREAD`, `AWRITE`, `AREAD` now set pin mode automatically.
+
+---
+
+## v0.09 — 2012-10-12
+
+- Fixed directory listings — `FILES` now always works (bug in the SD library).
+- Fixed file size printouts (`printUnum` added for unsigned numbers).
+- Definable baud rate for slow-connection throttling (`kConsoleBaud`).
+
+---
+
+## v0.08 — 2012-10-02
+
+- Tone generation through piezo added: `TONE`, `TONEW`, `NOTONE`.
+
+---
+
+## v0.07 — 2012-09-30
+
+- Autorun build-time configuration feature added.
+
+---
+
+## v0.06 — 2012-09-27
+
+- Added optional second serial input for an external keyboard.
+
+---
+
+## v0.05 — 2012-09-21
+
+- `CHAIN` — load and run a second file.
+- `RND`, `RSEED` — random number support.
+- Added `!=` as synonym for `<>`.
+- Added `END` as synonym for `STOP`.
+
+---
+
+## v0.04 — 2012-09-20
+
+- `DELAY ms` command.
+- `PINMODE <pin>, INPUT|OUTPUT` command.
+- `DWRITE <pin>, HIGH|LOW` and `AWRITE <pin>, [0..255]` commands.
+- Fixed SAVE appending to existing files instead of overwriting.
+- Beginnings of desktop command-line build (incomplete).
+
+---
+
+## v0.03 — 2012-09-19
+
+- Integrated Jurg Wullschleger whitespace and unary-minus fix.
+- Project renamed from "Tiny Basic in C" to "TinyBasic Plus".
+- Now available on GitHub.
+
+---
+
+## v0.02b — 2012-09-17  *(Scott Lawrence)*
+
+- Improved `FILES` listings.
+
+---
+
+## v0.02a — 2012-09-17  *(Scott Lawrence)*
+
+- Support for SD library.
+- Added `SAVE`, `FILES`, `LOAD` (redirects I/O).
+- Added `MEM`, `?` as alias for `PRINT`.

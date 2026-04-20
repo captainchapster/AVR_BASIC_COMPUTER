@@ -1,85 +1,11 @@
 ////////////////////////////////////////////////////////////////////////////////
-// TinyBasic Plus
+// TinyBasic Plus — Single Chip Computer
+// Authors: Mike Field <hamster@snap.net.nz>, Scott Lawrence <yorgle@gmail.com>, 
+// Dan, Alex Higgins
+// See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
-//
-// Authors: Mike Field <hamster@snap.net.nz>
-//	    Scott Lawrence <yorgle@gmail.com>
-//          Dan
-//
 
-#define kVersion "v0.15"
-
-// v0.15: 13/08/2014
-//      Support for external EEPROM (25LC640) added - used for storing programs.
-//      Requires library for external EEPROM access (SPIEEPROM). SPI pins might not 
-//      be usable for GPIO while the SPIEEPROM library is active in this sketch.
-//
-// v0.14: 19/04/2014
-//      TVout and PS2uartKeyboard Libraries added.
-//
-// v0.13: 2013-03-04
-//      Support for Arduino 1.5 (SPI.h included, additional changes for DUE support)
-//
-// v0.12: 2013-03-01
-//      EEPROM load and save routines added: EFORMAT, ELIST, ELOAD, ESAVE, ECHAIN
-//      added EAUTORUN option (chains to EEProm saved program on startup)
-//      Bugfixes to build properly on non-arduino systems (PROGMEM #define workaround)
-//      cleaned up a bit of the #define options wrt TONE
-//
-// v0.11: 2013-02-20
-//      all display strings and tables moved to PROGMEM to save space
-//      removed second serial
-//      removed pinMode completely, autoconf is explicit
-//      beginnings of EEPROM related functionality (new,load,save,list)
-//
-// v0.10: 2012-10-15
-//      added kAutoConf, which eliminates the "PINMODE" statement.
-//      now, DWRITE,DREAD,AWRITE,AREAD automatically set the PINMODE appropriately themselves.
-//      should save a few bytes in your programs.
-//
-// v0.09: 2012-10-12
-//      Fixed directory listings.  FILES now always works. (bug in the SD library)
-//      ref: http://arduino.cc/forum/index.php/topic,124739.0.html
-//      fixed filesize printouts (added printUnum for unsigned numbers)
-//      #defineable baud rate for slow connection throttling
-//e
-// v0.08: 2012-10-02
-//      Tone generation through piezo added (TONE, TONEW, NOTONE)
-//
-// v0.07: 2012-09-30
-//      Autorun buildtime configuration feature
-//
-// v0.06: 2012-09-27
-//      Added optional second serial input, used for an external keyboard
-//
-// v0.05: 2012-09-21
-//      CHAIN to load and run a second file
-//      RND,RSEED for random stuff
-//      Added "!=" for "<>" synonym
-//      Added "END" for "STOP" synonym (proper name for the functionality anyway)
-//
-// v0.04: 2012-09-20
-//      DELAY ms   - for delaying
-//      PINMODE <pin>, INPUT|IN|I|OUTPUT|OUT|O
-//      DWRITE <pin>, HIGH|HI|1|LOW|LO|0
-//      AWRITE <pin>, [0..255]
-//      fixed "save" appending to existing files instead of overwriting
-// 	Updated for building desktop command line app (incomplete)
-//
-// v0.03: 2012-09-19
-//	Integrated Jurg Wullschleger whitespace,unary fix
-//	Now available through github
-//	Project renamed from "Tiny Basic in C" to "TinyBasic Plus"
-//	   
-// v0.02b: 2012-09-17  Scott Lawrence <yorgle@gmail.com>
-// 	Better FILES listings
-//
-// v0.02a: 2012-09-17  Scott Lawrence <yorgle@gmail.com>
-// 	Support for SD Library
-// 	Added: SAVE, FILES (mostly works), LOAD (mostly works) (redirects IO)
-// 	Added: MEM, ? (PRINT)
-// 	Quirk:  "10 LET A=B+C" is ok "10 LET A = B + C" is not.
-// 	Quirk:  INPUT seems broken?
+#define kVersion "v0.17"
 
 /*
 * Additional Libraries
