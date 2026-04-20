@@ -172,7 +172,6 @@ static const unsigned char keywords[] PROGMEM = {
   'E','F','O','R','M','A','T'+0x80,
   'E','S','A','V','E'+0x80,
 #endif
-#endif
   'C','L','S'+0x80,
   'L','O','C','A','T','E'+0x80,
   0
