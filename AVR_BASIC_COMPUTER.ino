@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.23"
+#define kVersion "v0.24"
 
 /*
 * Additional Libraries
@@ -195,6 +195,7 @@ static const unsigned char keywords[] PROGMEM = {
   'L','I','N','E'+0x80,
   'B','O','X'+0x80,
   'C','I','R','C','L','E'+0x80,
+  'O','N'+0x80,
   0
 };
 
@@ -227,6 +228,7 @@ enum {
   KW_ELSE,
   KW_CLS, KW_LOCATE,
   KW_PIXEL, KW_LINE, KW_BOX, KW_CIRCLE,
+  KW_ON,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -1195,6 +1197,8 @@ interperateAtTxtpos:
     goto do_box;
   case KW_CIRCLE:
     goto do_circle;
+  case KW_ON:
+    goto on_stmt;
 
   case KW_RSEED:
     goto rseed;
@@ -1930,6 +1934,50 @@ do_circle:
     TV.draw_circle((uint8_t)x, (uint8_t)y, (uint8_t)r, (char)c);
   }
   goto run_next_statement;
+
+on_stmt:
+  {
+    // ON expr GOTO line1 [, line2 ...]
+    // ON expr GOSUB line1 [, line2 ...]
+    // index 1 = first entry; index <= 0 or > count falls through to next line
+    short int idx;
+    boolean is_gosub;
+    expression_error = 0;
+    idx = expression();
+    if(expression_error) goto qwhat;
+
+    scantable(keywords);
+    if(table_index == KW_GOTO)       is_gosub = false;
+    else if(table_index == KW_GOSUB) is_gosub = true;
+    else goto qwhat;
+
+    if(idx <= 0) goto execnextline;
+
+    while(1) {
+      ignore_blanks();
+      linenum = testnum();
+      if(linenum == 0) goto qwhat; // missing or invalid line number
+      idx--;
+      if(idx == 0) {
+        if(is_gosub) {
+          struct stack_gosub_frame *f;
+          if(sp1 - sizeof(struct stack_gosub_frame) < stack_limit)
+            goto qsorry;
+          sp1 -= sizeof(struct stack_gosub_frame);
+          f = (struct stack_gosub_frame *)sp1;
+          f->frame_type = STACK_GOSUB_FLAG;
+          while(*txtpos != NL) txtpos++; // advance past rest of ON line
+          f->txtpos = txtpos;
+          f->current_line = current_line;
+        }
+        current_line = findline();
+        goto execline;
+      }
+      ignore_blanks();
+      if(*txtpos != ',') goto execnextline; // fewer entries than index — fall through
+      txtpos++;
+    }
+  }
 }
 
 // returns 1 if the character is valid in a filename

@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.24 — 2026-04-21
+
+### New Features
+
+- **`ON x GOTO line1 [, line2 ...]`** — computed jump. Evaluates `x` and jumps to
+  the nth line number in the list (1-based). Index 0 or greater than the list length
+  falls through to the next program line.
+- **`ON x GOSUB line1 [, line2 ...]`** — same but pushes a return address first,
+  so `RETURN` comes back to the line after the `ON` statement.
+
+  Example: `ON M GOTO 100, 200, 300` jumps to 100 if M=1, 200 if M=2, 300 if M=3.
+  Replaces chains of `IF M=1 GOTO 100 : IF M=2 GOTO 200 ...`.
+
+---
+
 ## v0.23 — 2026-04-21
 
 ### New Features
