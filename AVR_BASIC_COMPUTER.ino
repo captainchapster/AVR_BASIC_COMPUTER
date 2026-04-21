@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.22"
+#define kVersion "v0.23"
 
 /*
 * Additional Libraries
@@ -42,8 +42,8 @@ TVout TV;
 
 // Font selection — change both the font name and the pixel dimensions together.
 // Available: font4x6 (4,6)  font6x8 (6,8)  font8x8 (8,8)  font8x8ext (8,8)
-#define DISPLAY_FONT font8x8ext
-#define FONT_W 8
+#define DISPLAY_FONT font6x8
+#define FONT_W 6
 #define FONT_H 8
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -255,6 +255,7 @@ static const unsigned char func_tab[] PROGMEM = {
   'S','G','N'+0x80,
   'I','N','K','E','Y'+0x80,
   'M','I','L','L','I','S'+0x80,
+  'C','H','R'+0x80,
   0
 };
 #define FUNC_PEEK    0
@@ -266,7 +267,8 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_SGN     6
 #define FUNC_INKEY   7
 #define FUNC_MILLIS  8
-#define FUNC_UNKNOWN 9
+#define FUNC_CHR     9
+#define FUNC_UNKNOWN 10
 
 static const unsigned char to_tab[] PROGMEM = {
   'T','O'+0x80,
@@ -697,6 +699,9 @@ static short int expr4(void)
       if(a < 0) return -1;
       if(a > 0) return 1;
       return 0;
+
+    case FUNC_CHR:
+      return a; // returns the code unchanged; PRINT detects CHR and calls outchar
     }
   }
 
@@ -1573,6 +1578,18 @@ print:
     if(print_quoted_string())
     {
       ;
+    }
+    else if(txtpos[0]=='C' && txtpos[1]=='H' && txtpos[2]=='R' && txtpos[3]=='(')
+    {
+      // CHR(n) in PRINT outputs the character, not the number
+      short int e;
+      txtpos += 4;
+      expression_error = 0;
+      e = expression();
+      if(expression_error) goto qwhat;
+      if(*txtpos != ')') goto qwhat;
+      txtpos++;
+      outchar((unsigned char)e);
     }
     else if(*txtpos == '"' || *txtpos == '\'')
       goto qwhat;

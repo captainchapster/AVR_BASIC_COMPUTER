@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.23 — 2026-04-21
+
+### New Features
+
+- **`CHR(n)`** — works in two contexts:
+  - *In `PRINT`*: `PRINT CHR(65)` outputs the character `A` rather than the number 65.
+    `PRINT "Hi";CHR(33)` outputs `Hi!`. The PRINT loop detects `CHR(` before the
+    general expression path and routes through `outchar` instead of `printnum`.
+  - *In expressions*: `CHR(n)` simply returns `n`, making code more readable —
+    `IF INKEY() = CHR(32) THEN` is clearer than `IF INKEY() = 32 THEN`.
+
+  `ASC()` is omitted — without string variables it would be a no-op, and `INKEY()`
+  already returns character codes directly.
+
+---
+
 ## v0.22 — 2026-04-21
 
 ### Robustness
