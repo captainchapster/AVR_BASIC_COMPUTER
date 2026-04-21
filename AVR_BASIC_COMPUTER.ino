@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.17"
+#define kVersion "v0.19"
 
 /*
 * Additional Libraries
@@ -143,6 +143,7 @@ static const char *  sentinel = "Single Chip Computer V0.3";
 static unsigned char *txtpos,*list_line;
 static unsigned char expression_error;
 static unsigned char *tempsp;
+static int pending_key = -1; // one-key lookahead shared by breakcheck and INKEY
 
 /***********************************************************/
 // Keyword table and constants - the last character has 0x80 added to it
@@ -245,6 +246,8 @@ static const unsigned char func_tab[] PROGMEM = {
   'R','N','D'+0x80,
   'S','Q','R'+0x80,
   'S','G','N'+0x80,
+  'I','N','K','E','Y'+0x80,
+  'M','I','L','L','I','S'+0x80,
   0
 };
 #define FUNC_PEEK    0
@@ -254,7 +257,9 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_RND     4
 #define FUNC_SQR     5
 #define FUNC_SGN     6
-#define FUNC_UNKNOWN 7
+#define FUNC_INKEY   7
+#define FUNC_MILLIS  8
+#define FUNC_UNKNOWN 9
 
 static const unsigned char to_tab[] PROGMEM = {
   'T','O'+0x80,
@@ -285,6 +290,15 @@ static const unsigned char relop_tab[] PROGMEM = {
 #define RELOP_LT		5
 #define RELOP_NE_BANG		6
 #define RELOP_UNKNOWN	7
+
+static const unsigned char logop_tab[] PROGMEM = {
+  'A','N','D'+0x80,
+  'O','R'+0x80,
+  0
+};
+#define LOGOP_AND     0
+#define LOGOP_OR      1
+#define LOGOP_UNKNOWN 2
 
 static const unsigned char highlow_tab[] PROGMEM = { 
   'H','I','G','H'+0x80,
@@ -334,6 +348,7 @@ static const unsigned char spacemsg[]         PROGMEM = " ";
 static int inchar(void);
 static void outchar(unsigned char c);
 static void line_terminator(void);
+static short int expr_relop(void);
 static short int expression(void);
 static unsigned char breakcheck(void);
 /***************************************************************************/
@@ -622,6 +637,23 @@ static short int expr4(void)
 
     unsigned char f = table_index;
 
+    // Zero-argument functions — handle before the '(' check
+    if(f == FUNC_INKEY) {
+      if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+      if(pending_key == -1 && keyboard.available())
+        pending_key = (unsigned char)keyboard.read();
+      if(pending_key != -1) {
+        short int k = (short int)pending_key;
+        pending_key = -1;
+        return k;
+      }
+      return 0;
+    }
+    if(f == FUNC_MILLIS) {
+      if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+      return (short int)millis();
+    }
+
     if(*txtpos != '(')
       goto expr4_error;
 
@@ -748,14 +780,13 @@ static short int expr2(void)
   }
 }
 /***************************************************************************/
-static short int expression(void)
+static short int expr_relop(void)
 {
   short int a,b;
 
   a = expr2();
 
-  // Check if we have an error
-  if(expression_error)	return a;
+  if(expression_error) return a;
 
   scantable(relop_tab);
   if(table_index == RELOP_UNKNOWN)
@@ -790,6 +821,21 @@ static short int expression(void)
     break;
   }
   return 0;
+}
+
+/***************************************************************************/
+static short int expression(void)
+{
+  short int a = expr_relop();
+  if(expression_error) return a;
+  while(1) {
+    scantable(logop_tab);
+    if(table_index == LOGOP_UNKNOWN) return a;
+    unsigned char op = table_index;
+    short int b = expr_relop();
+    if(expression_error) return a;
+    a = (op == LOGOP_AND) ? ((a && b) ? 1 : 0) : ((a || b) ? 1 : 0);
+  }
 }
 
 /***************************************************************************/
@@ -1808,8 +1854,12 @@ void setup()
 /***********************************************************/
 static unsigned char breakcheck(void)
 {
-  if(keyboard.available())
-    return keyboard.read() == CTRLC;
+  if(pending_key == -1 && keyboard.available())
+    pending_key = (unsigned char)keyboard.read();
+  if(pending_key == CTRLC) {
+    pending_key = -1;
+    return 1;
+  }
   return 0;
 }
 /***********************************************************/
@@ -1839,7 +1889,12 @@ static int inchar()
 
   case kStreamSerial:
   default:
-    while(!keyboard.available()) {}
+    while(pending_key == -1 && !keyboard.available()) {}
+    if(pending_key != -1) {
+      int k = pending_key;
+      pending_key = -1;
+      return k;
+    }
     return keyboard.read();
   }
 

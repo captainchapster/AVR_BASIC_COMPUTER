@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.19 — 2026-04-21
+
+### New Features
+
+- **`AND` / `OR` logical operators** — `IF A>0 AND B<10 THEN ...` now works.
+  Added `logop_tab` (PROGMEM) and a new `expression()` top-level that wraps the
+  renamed `expr_relop()`. Precedence: OR/AND < relational < arithmetic.
+  Both operands are always evaluated (no short-circuit).
+
+- **`INKEY()` function** — non-blocking keyboard read. Returns the ASCII code of
+  the next pending key, or 0 if no key is waiting. Accepts optional empty parens:
+  `K = INKEY()` or `K = INKEY`. Enables game-style polling loops.
+
+- **`MILLIS()` function** — returns the lower 16 bits of `millis()` as a signed
+  integer (rolls over every ~32 s when positive). Use differences for timing:
+  `IF MILLIS()-T > 500 THEN ...`. Also accepts optional empty parens.
+
+### Internal
+
+- **`pending_key` lookahead buffer** — a single `static int` (−1 = empty) now
+  mediates all keyboard reads. `breakcheck()`, `INKEY()`, and `inchar()` all route
+  through it, so a keypress is never silently consumed by the break-check loop
+  before `INKEY` can see it.
+
+---
+
 ## v0.18 — 2026-04-20
 
 ### Bug Fixes
