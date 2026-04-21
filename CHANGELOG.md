@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.21 — 2026-04-21
+
+### New Features
+
+- **`PIXEL x, y [, c]`** — set a single pixel. Color: 0=off, 1=on (default), 2=invert.
+- **`LINE x0, y0, x1, y1 [, c]`** — draw a line between two pixel coordinates.
+- **`BOX x, y, w, h [, c]`** — draw a rectangle outline. `w`/`h` are width and height
+  (not a second corner). Matches TVout's `draw_rect` convention.
+- **`CIRCLE x, y, r [, c]`** — draw a circle by centre and radius.
+
+  All four commands route to TVout's existing drawing methods (`set_pixel`,
+  `draw_line`, `draw_rect`, `draw_circle`). The optional color argument defaults
+  to 1 (white/on) when omitted. Color values follow TVout: 0=black, 1=white, 2=invert.
+
+---
+
+## v0.20 — 2026-04-21
+
+### New Features
+
+- **`IF … THEN … ELSE`** — THEN and ELSE are now fully supported on a single line.
+  - `THEN` is optional but accepted: `IF A>0 THEN PRINT "Y"` and `IF A>0 PRINT "Y"` both work.
+  - `THEN` followed by a line number is a conditional GOTO: `IF A>0 THEN 100`.
+  - `ELSE` with a statement: `IF A>0 THEN PRINT "Y" ELSE PRINT "N"`.
+  - `ELSE` with a line number: `IF A>0 THEN 100 ELSE 200`.
+  - `ELSE` is a proper keyword; when the true branch runs, hitting `ELSE` during
+    `run_next_statement` automatically skips to the next program line.
+  - The false-branch scanner skips quoted strings so `"ELSE"` inside a string is safe.
+
+---
+
 ## v0.19 — 2026-04-21
 
 ### New Features

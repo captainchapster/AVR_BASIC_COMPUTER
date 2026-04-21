@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.19"
+#define kVersion "v0.21"
 
 /*
 * Additional Libraries
@@ -188,8 +188,13 @@ static const unsigned char keywords[] PROGMEM = {
   'E','F','O','R','M','A','T'+0x80,
   'E','S','A','V','E'+0x80,
 #endif
+  'E','L','S','E'+0x80,
   'C','L','S'+0x80,
   'L','O','C','A','T','E'+0x80,
+  'P','I','X','E','L'+0x80,
+  'L','I','N','E'+0x80,
+  'B','O','X'+0x80,
+  'C','I','R','C','L','E'+0x80,
   0
 };
 
@@ -219,7 +224,9 @@ enum {
 #ifdef ENABLE_EEPROM
   KW_ECHAIN, KW_ELIST, KW_ELOAD, KW_EFORMAT, KW_ESAVE,
 #endif
+  KW_ELSE,
   KW_CLS, KW_LOCATE,
+  KW_PIXEL, KW_LINE, KW_BOX, KW_CIRCLE,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -1068,14 +1075,61 @@ interperateAtTxtpos:
   case KW_LET:
     goto assignment;
   case KW_IF:
-    short int val;
-    expression_error = 0;
-    val = expression();
-    if(expression_error || *txtpos == NL)
-      goto qhow;
-    if(val != 0)
-      goto interperateAtTxtpos;
-    goto execnextline;
+    {
+      short int val;
+      expression_error = 0;
+      val = expression();
+      if(expression_error || *txtpos == NL)
+        goto qhow;
+
+      // consume optional THEN (next char after THEN must not be A-Z)
+      if(txtpos[0]=='T' && txtpos[1]=='H' && txtpos[2]=='E' && txtpos[3]=='N' &&
+         (txtpos[4] < 'A' || txtpos[4] > 'Z')) {
+        txtpos += 4;
+        ignore_blanks();
+      }
+
+      if(val != 0) {
+        // true branch: bare line number = GOTO
+        if(*txtpos >= '0' && *txtpos <= '9') {
+          linenum = testnum();
+          current_line = findline();
+          goto execline;
+        }
+        // otherwise execute the statement; KW_ELSE will skip the else clause
+        goto interperateAtTxtpos;
+      }
+
+      // false branch: scan forward for ELSE, skipping quoted strings
+      {
+        unsigned char q = 0;
+        while(*txtpos != NL) {
+          if(q) {
+            if(*txtpos == q) q = 0;
+            txtpos++;
+          } else if(*txtpos == '"' || *txtpos == '\'') {
+            q = *txtpos++;
+          } else if(txtpos[0]=='E' && txtpos[1]=='L' && txtpos[2]=='S' && txtpos[3]=='E' &&
+                    (txtpos[4] < 'A' || txtpos[4] > 'Z')) {
+            txtpos += 4;
+            ignore_blanks();
+            if(*txtpos >= '0' && *txtpos <= '9') {
+              linenum = testnum();
+              current_line = findline();
+              goto execline;
+            }
+            if(*txtpos != NL) goto interperateAtTxtpos;
+            goto execnextline;
+          } else {
+            txtpos++;
+          }
+        }
+        goto execnextline;
+      }
+    }
+
+  case KW_ELSE:
+    goto execnextline; // true branch already ran; skip the else clause
 
   case KW_GOTO:
     expression_error = 0;
@@ -1123,6 +1177,14 @@ interperateAtTxtpos:
     goto cls;
   case KW_LOCATE:
     goto locate;
+  case KW_PIXEL:
+    goto do_pixel;
+  case KW_LINE:
+    goto do_line;
+  case KW_BOX:
+    goto do_box;
+  case KW_CIRCLE:
+    goto do_circle;
 
   case KW_RSEED:
     goto rseed;
@@ -1765,6 +1827,80 @@ locate:
     TV.set_cursor(col * FONT_W, row * FONT_H);
     goto run_next_statement;
   }
+
+do_pixel:
+  {
+    // PIXEL x, y [, color]  — color: 0=off 1=on 2=invert (default 1)
+    short int x, y, c;
+    expression_error = 0;
+    x = expression(); if(expression_error) goto qwhat;
+    ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+    y = expression(); if(expression_error) goto qwhat;
+    ignore_blanks();
+    c = 1;
+    if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
+    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    TV.set_pixel((uint8_t)x, (uint8_t)y, (char)c);
+  }
+  goto run_next_statement;
+
+do_line:
+  {
+    // LINE x0, y0, x1, y1 [, color]
+    short int x0, y0, x1, y1, c;
+    expression_error = 0;
+    x0 = expression(); if(expression_error) goto qwhat;
+    ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+    y0 = expression(); if(expression_error) goto qwhat;
+    ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+    x1 = expression(); if(expression_error) goto qwhat;
+    ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+    y1 = expression(); if(expression_error) goto qwhat;
+    ignore_blanks();
+    c = 1;
+    if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
+    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    TV.draw_line((uint8_t)x0, (uint8_t)y0, (uint8_t)x1, (uint8_t)y1, (char)c);
+  }
+  goto run_next_statement;
+
+do_box:
+  {
+    // BOX x, y, w, h [, color]  — w/h are width and height, not a corner
+    short int x, y, w, h, c;
+    expression_error = 0;
+    x = expression(); if(expression_error) goto qwhat;
+    ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+    y = expression(); if(expression_error) goto qwhat;
+    ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+    w = expression(); if(expression_error) goto qwhat;
+    ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+    h = expression(); if(expression_error) goto qwhat;
+    ignore_blanks();
+    c = 1;
+    if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
+    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    TV.draw_rect((uint8_t)x, (uint8_t)y, (uint8_t)w, (uint8_t)h, (char)c);
+  }
+  goto run_next_statement;
+
+do_circle:
+  {
+    // CIRCLE x, y, r [, color]
+    short int x, y, r, c;
+    expression_error = 0;
+    x = expression(); if(expression_error) goto qwhat;
+    ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+    y = expression(); if(expression_error) goto qwhat;
+    ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+    r = expression(); if(expression_error) goto qwhat;
+    ignore_blanks();
+    c = 1;
+    if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
+    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    TV.draw_circle((uint8_t)x, (uint8_t)y, (uint8_t)r, (char)c);
+  }
+  goto run_next_statement;
 }
 
 // returns 1 if the character is valid in a filename
