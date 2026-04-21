@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.25 — 2026-04-21
+
+### New Features
+
+- **`WHILE expr` / `WEND`** — loop while the expression is non-zero.
+
+  **How it works**: when `WHILE` evaluates true it pushes a `stack_while_frame`
+  storing `current_line` and a pointer to the condition expression (saved *before*
+  `expression()` advances `txtpos`). `WEND` walks the software stack, finds the
+  frame, restores those pointers, re-evaluates the condition, and either re-enters
+  the body (via `execnextline` from the WHILE line) or pops the frame and falls
+  through past `WEND`. When `WHILE` evaluates false on first entry it scans forward
+  line-by-line for the matching `WEND`, respecting nesting depth.
+
+  ```basic
+  10 X = 5
+  20 WHILE X > 0
+  30   PRINT X
+  40   X = X - 1
+  50 WEND
+  ```
+
+  Nested `WHILE`/`WEND` pairs are supported. `WEND` without a matching `WHILE`
+  prints `How?`; an unmatched `WHILE` (no `WEND` found) also prints `How?`.
+
+---
+
 ## v0.24 — 2026-04-21
 
 ### New Features

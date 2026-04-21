@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.24"
+#define kVersion "v0.25"
 
 /*
 * Additional Libraries
@@ -196,6 +196,8 @@ static const unsigned char keywords[] PROGMEM = {
   'B','O','X'+0x80,
   'C','I','R','C','L','E'+0x80,
   'O','N'+0x80,
+  'W','H','I','L','E'+0x80,
+  'W','E','N','D'+0x80,
   0
 };
 
@@ -229,6 +231,7 @@ enum {
   KW_CLS, KW_LOCATE,
   KW_PIXEL, KW_LINE, KW_BOX, KW_CIRCLE,
   KW_ON,
+  KW_WHILE, KW_WEND,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -245,6 +248,12 @@ struct stack_gosub_frame {
   char frame_type;
   unsigned char *current_line;
   unsigned char *txtpos;
+};
+
+struct stack_while_frame {
+  char frame_type;
+  unsigned char *current_line; // line containing WHILE
+  unsigned char *txtpos;       // points at condition expression (after WHILE keyword)
 };
 
 static const unsigned char func_tab[] PROGMEM = {
@@ -331,8 +340,9 @@ static unsigned char *stack; // Software stack for things that should go on the 
 static unsigned char *variables_begin;
 static unsigned char *current_line;
 static unsigned char *sp1;
-#define STACK_GOSUB_FLAG 'G'
-#define STACK_FOR_FLAG 'F'
+#define STACK_GOSUB_FLAG  'G'
+#define STACK_FOR_FLAG    'F'
+#define STACK_WHILE_FLAG  'W'
 static unsigned char table_index;
 static LINENUM linenum;
 
@@ -1199,6 +1209,10 @@ interperateAtTxtpos:
     goto do_circle;
   case KW_ON:
     goto on_stmt;
+  case KW_WHILE:
+    goto while_stmt;
+  case KW_WEND:
+    goto wend_stmt;
 
   case KW_RSEED:
     goto rseed;
@@ -1977,6 +1991,85 @@ on_stmt:
       if(*txtpos != ',') goto execnextline; // fewer entries than index — fall through
       txtpos++;
     }
+  }
+
+while_stmt:
+  {
+    // WHILE expr — loop while expr is non-zero
+    // txtpos already points at the condition (scantable consumed "WHILE ")
+    unsigned char *cond_pos = txtpos; // save before expression() advances it
+    short int cond;
+    expression_error = 0;
+    cond = expression();
+    if(expression_error) goto qwhat;
+
+    if(cond != 0) {
+      // condition true: push frame and run the body
+      struct stack_while_frame *f;
+      if(sp1 - sizeof(struct stack_while_frame) < stack_limit)
+        goto qsorry;
+      sp1 -= sizeof(struct stack_while_frame);
+      f = (struct stack_while_frame *)sp1;
+      f->frame_type = STACK_WHILE_FLAG;
+      f->current_line = current_line;
+      f->txtpos = cond_pos; // WEND re-evaluates from here
+      goto execnextline; // enter loop body (next line after WHILE)
+    }
+
+    // condition false: scan forward for matching WEND, respecting nesting
+    {
+      int depth = 1;
+      while(current_line != program_end && depth > 0) {
+        current_line += current_line[sizeof(LINENUM)];
+        if(current_line == program_end) goto qhow;
+        unsigned char *p = current_line + sizeof(LINENUM) + sizeof(char);
+        while(*p == SPACE || *p == TAB) p++;
+        if(p[0]=='W' && p[1]=='H' && p[2]=='I' && p[3]=='L' && p[4]=='E' &&
+           (p[5]==' ' || p[5]==TAB || p[5]==NL || p[5]==':'))
+          depth++;
+        else if(p[0]=='W' && p[1]=='E' && p[2]=='N' && p[3]=='D' &&
+                (p[4]==' ' || p[4]==TAB || p[4]==NL || p[4]==':'))
+          depth--;
+      }
+      if(depth != 0) goto qhow; // unmatched WHILE
+      goto execnextline; // current_line is WEND; execnextline skips past it
+    }
+  }
+
+wend_stmt:
+  {
+    // Walk the stack for the nearest WHILE frame
+    unsigned char *saved_line = current_line;
+    tempsp = sp1;
+    while(tempsp < program + sizeof(program) - 1) {
+      switch(tempsp[0]) {
+      case STACK_WHILE_FLAG:
+        {
+          struct stack_while_frame *f = (struct stack_while_frame *)tempsp;
+          current_line = f->current_line;
+          txtpos = f->txtpos;
+          expression_error = 0;
+          short int cond = expression();
+          if(!expression_error && cond != 0) {
+            // still true: go back into the body
+            goto execnextline; // current_line = WHILE line; body is next
+          }
+          // false or error: exit loop
+          sp1 = tempsp + sizeof(struct stack_while_frame);
+          current_line = saved_line;
+          goto execnextline; // skip past WEND
+        }
+      case STACK_FOR_FLAG:
+        tempsp += sizeof(struct stack_for_frame);
+        break;
+      case STACK_GOSUB_FLAG:
+        tempsp += sizeof(struct stack_gosub_frame);
+        break;
+      default:
+        goto warmstart;
+      }
+    }
+    goto qhow; // no matching WHILE frame
   }
 }
 
