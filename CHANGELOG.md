@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.22 — 2026-04-21
+
+### Robustness
+
+- **`CTRLC` renamed to `KEY_ESC`** — the break-interrupt key has always been ESC
+  (0x1B), not Ctrl+C (0x03). The define name now matches reality.
+
+- **`LIST n1, n2` range** — `LIST 100, 200` lists only lines 100–200. `LIST 100`
+  still lists from line 100 to the end. `LIST` alone lists everything. The optional
+  end line number uses the same `testnum()` path as the start number; omitting it
+  (or writing 0) lists to the end of the program.
+
+- **`How?` now shows the line number** — when a `How?` error occurs during a running
+  program, the offending line number is printed after the message (e.g. `How? 150`).
+  `What?` already showed the full line via `printline()`; this brings `How?` to parity.
+
+---
+
 ## v0.21 — 2026-04-21
 
 ### New Features

@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.21"
+#define kVersion "v0.22"
 
 /*
 * Additional Libraries
@@ -133,8 +133,8 @@ static unsigned char outStream = kStreamSerial;
 #define TAB   '\t'
 #define BELL  '\a'
 #define SPACE ' '
-#define CTRLC 0x1B  // ESC key — used as break/interrupt
-#define CTRLH 0x08
+#define KEY_ESC 0x1B // ESC key — break/interrupt signal
+#define CTRLH   0x08
 
 typedef short unsigned LINENUM;
 
@@ -998,11 +998,16 @@ unimplemented:
   printmsg(unimplimentedmsg);
   goto prompt;
 
-qhow:	
-  printmsg(howmsg);
+qhow:
+  printmsgNoNL(howmsg);
+  if(current_line != NULL) {
+    outchar(' ');
+    printnum(((LINENUM *)current_line)[0]);
+  }
+  line_terminator();
   goto prompt;
 
-qwhat:	
+qwhat:
   printmsgNoNL(whatmsg);
   if(current_line != NULL)
   {
@@ -1530,16 +1535,23 @@ poke:
   goto run_next_statement;
 
 list:
-  linenum = testnum(); // Retuns 0 if no line found.
-
-  // Should be EOL
-  if(txtpos[0] != NL)
-    goto qwhat;
-
-  // Find the line
-  list_line = findline();
-  while(list_line != program_end)
-    printline();
+  {
+    LINENUM end_linenum = 0xFFFF;
+    linenum = testnum();      // start line; 0 = from beginning
+    ignore_blanks();
+    if(*txtpos == ',') {      // optional ", end_line"
+      txtpos++;
+      LINENUM n = testnum();
+      if(n != 0) end_linenum = n;
+    }
+    if(*txtpos != NL)
+      goto qwhat;
+    list_line = findline();
+    while(list_line != program_end) {
+      if(((LINENUM *)list_line)[0] > end_linenum) break;
+      printline();
+    }
+  }
   goto warmstart;
 
 print:
@@ -1992,7 +2004,7 @@ static unsigned char breakcheck(void)
 {
   if(pending_key == -1 && keyboard.available())
     pending_key = (unsigned char)keyboard.read();
-  if(pending_key == CTRLC) {
+  if(pending_key == KEY_ESC) {
     pending_key = -1;
     return 1;
   }
