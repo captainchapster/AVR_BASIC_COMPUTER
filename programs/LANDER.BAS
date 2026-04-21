@@ -7,7 +7,7 @@
 70 K = INKEY()
 80 IF K = 0 THEN 70
 90 CLS
-100 A = 500: V = 2: F = 100: T = 0: G = 2
+100 A = 500: V = 2: F = 100: T = 0: G = 1
 110 WHILE A > 0
 120   DELAY 200
 130   K = INKEY()
