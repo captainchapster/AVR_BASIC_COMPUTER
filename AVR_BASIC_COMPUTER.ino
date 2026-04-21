@@ -139,7 +139,7 @@ static unsigned char outStream = kStreamSerial;
 typedef short unsigned LINENUM;
 
 static unsigned char program[kRamSize];
-static const char *  sentinel = "Single Chip Computer V0.3";
+static const char *  sentinel = "HIGGINS AVR COMPUTER";
 static unsigned char *txtpos,*list_line;
 static unsigned char expression_error;
 static unsigned char *tempsp;
