@@ -2218,6 +2218,12 @@ int main()
 
 void setup()
 {
+  // Temporary diagnostic — replace with external 10kΩ resistors
+  DDRD  &= ~(1 << PD0);  // RXD0 as input
+  PORTD |=  (1 << PD0);  // enable pull-up on DATA
+  DDRB  &= ~(1 << PB0);  // XCK0 as input
+  PORTB |=  (1 << PB0);  // enable pull-up on CLK
+
   TV.begin(PAL, 720, 480);
   TV.select_font(DISPLAY_FONT);
   TV.set_hbi_hook(keyboard.begin());
