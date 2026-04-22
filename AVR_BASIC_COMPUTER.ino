@@ -562,8 +562,6 @@ static void getln(char prompt)
   txtpos = program_end + sizeof(LINENUM);
 
 #ifndef PC_BUILD
-  uint8_t cur_x   = TV.cursor_x;   // pixel position right after the prompt char
-  uint8_t cur_y   = TV.cursor_y;
   unsigned long blink_ms = millis();
   bool cur_on = false;
 #endif
@@ -574,26 +572,21 @@ static void getln(char prompt)
 
 #ifndef PC_BUILD
     if(inStream == kStreamSerial) {
-      // Non-blocking keyboard wait with blinking cursor
+      // Non-blocking wait with blinking cursor.
+      // Draw/erase in-place: print the character then \b to leave cursor unmoved.
       while(pending_key == -1 && !keyboard.available()) {
         if(millis() - blink_ms >= 500) {
           blink_ms = millis();
           cur_on = !cur_on;
-          uint8_t tx = cur_x + FONT_W * (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
-          TV.set_cursor(tx, cur_y);
-          TV.print(cur_on ? '_' : ' ');
-          TV.set_cursor(tx, cur_y);  // reset so next outchar lands in the right place
+          outchar(cur_on ? '_' : ' ');
+          outchar('\b');
         }
       }
-      // Erase cursor before handling the keypress
       if(cur_on) {
-        uint8_t tx = cur_x + FONT_W * (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
-        TV.set_cursor(tx, cur_y);
-        TV.print(' ');
-        TV.set_cursor(tx, cur_y);
+        outchar(' '); outchar('\b');  // erase cursor before handling keypress
         cur_on = false;
       }
-      blink_ms = millis();  // restart blink timer after each keypress
+      blink_ms = millis();
       if(pending_key != -1) { c = pending_key; pending_key = -1; }
       else c = kb_read();
     } else
