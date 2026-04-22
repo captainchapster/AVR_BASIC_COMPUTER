@@ -709,7 +709,7 @@ static short int expr4(void)
       }
 #else
       if(pending_key == -1 && keyboard.available())
-        pending_key = (unsigned char)keyboard.read();
+        pending_key = (unsigned char)kb_read();
 #endif
       if(pending_key != -1) {
         short int k = (short int)pending_key;
@@ -2216,6 +2216,13 @@ int main()
 
 #else // AVR build
 
+// Translate raw PS/2 library keycodes to values the interpreter expects.
+static int kb_read() {
+    int k = kb_read();
+    if (k == 0x7F) k = 0x08;  // PS2 library sends DEL for backspace; interpreter wants CTRLH
+    return k;
+}
+
 // Bit-bang one byte from host to PS/2 keyboard.
 // Must be called before keyboard.begin() hands the pins to the UART.
 // PS/2 CLK = PB0 (XCK0), PS/2 DATA = PD0 (RXD0).
@@ -2307,7 +2314,7 @@ static unsigned char breakcheck(void)
   }
 #else
   if(pending_key == -1 && keyboard.available())
-    pending_key = (unsigned char)keyboard.read();
+    pending_key = (unsigned char)kb_read();
 #endif
   if(pending_key == KEY_ESC) {
     pending_key = -1;
@@ -2359,7 +2366,7 @@ static int inchar()
       pending_key = -1;
       return k;
     }
-    return keyboard.read();
+    return kb_read();
 #endif
   }
 
