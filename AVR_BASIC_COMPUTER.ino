@@ -562,6 +562,10 @@ static void getln(char prompt)
   txtpos = program_end + sizeof(LINENUM);
 
 #ifndef PC_BUILD
+  // Anchor the blink at the position right after the prompt character.
+  uint8_t blink_x = g_cur_x;
+  uint8_t blink_y = g_cur_y;
+  uint8_t scr_w   = TV.hres();
   unsigned long blink_ms = millis();
   bool cur_on = false;
 #endif
@@ -572,18 +576,30 @@ static void getln(char prompt)
 
 #ifndef PC_BUILD
     if(inStream == kStreamSerial) {
-      // Non-blocking wait with blinking cursor.
-      // Draw/erase in-place: print the character then \b to leave cursor unmoved.
       while(pending_key == -1 && !keyboard.available()) {
         if(millis() - blink_ms >= 500) {
           blink_ms = millis();
           cur_on = !cur_on;
-          outchar(cur_on ? '_' : ' ');
-          outchar('\b');
+          // Compute cursor pixel position from typed character count
+          uint8_t n  = (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
+          uint8_t cx = blink_x + (uint8_t)(FONT_W * n);
+          uint8_t cy = blink_y;
+          while(cx >= scr_w) { cx = (uint8_t)(cx - scr_w); cy += FONT_H; }
+          TV.set_cursor(cx, cy);
+          TV.print(cur_on ? '_' : ' ');
+          TV.set_cursor(cx, cy);   // reposition without erasing
+          g_cur_x = cx; g_cur_y = cy;
         }
       }
       if(cur_on) {
-        outchar(' '); outchar('\b');  // erase cursor before handling keypress
+        uint8_t n  = (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
+        uint8_t cx = blink_x + (uint8_t)(FONT_W * n);
+        uint8_t cy = blink_y;
+        while(cx >= scr_w) { cx = (uint8_t)(cx - scr_w); cy += FONT_H; }
+        TV.set_cursor(cx, cy);
+        TV.print(' ');
+        TV.set_cursor(cx, cy);
+        g_cur_x = cx; g_cur_y = cy;
         cur_on = false;
       }
       blink_ms = millis();
@@ -1933,6 +1949,7 @@ cls:
   printf("\033[2J\033[H"); fflush(stdout);
 #else
   TV.clear_screen();
+  g_cur_x = 0; g_cur_y = 0;
 #endif
   goto run_next_statement;
 
@@ -1955,6 +1972,8 @@ locate:
     printf("\033[%d;%dH", row + 1, col + 1); fflush(stdout);
 #else
     TV.set_cursor(col * FONT_W, row * FONT_H);
+    g_cur_x = (uint8_t)(col * FONT_W);
+    g_cur_y = (uint8_t)(row * FONT_H);
 #endif
     goto run_next_statement;
   }
@@ -2244,6 +2263,38 @@ int main()
 
 #else // AVR build
 
+// Shadow cursor — mirrors TVout's internal cursor_x/cursor_y so getln() can
+// position the blink cursor via TV.set_cursor() without touching private members.
+static uint8_t g_cur_x = 0, g_cur_y = 0;
+
+static void shadow_advance(uint8_t c) {
+    uint8_t fw = FONT_W;
+    uint8_t fh = FONT_H;
+    uint8_t sw = TV.hres();   // pixel width
+    uint8_t sh = TV.vres();   // pixel height
+    switch(c) {
+        case '\0': break;
+        case '\n':
+            g_cur_x = 0;
+            g_cur_y = (g_cur_y + fh < sh) ? g_cur_y + fh : sh - fh;
+            break;
+        case '\r':
+            g_cur_x = 0;
+            break;
+        case '\b':
+            if(g_cur_x >= fw) g_cur_x -= fw;
+            break;
+        default:
+            if(g_cur_x >= sw - fw) {
+                g_cur_x = fw;   // wraps: char printed at 0, cursor advances to fw
+                g_cur_y = (g_cur_y + fh < sh) ? g_cur_y + fh : sh - fh;
+            } else {
+                g_cur_x += fw;
+            }
+            break;
+    }
+}
+
 // Translate raw PS/2 library keycodes to values the interpreter expects.
 static int kb_read() {
     int k = keyboard.read();
@@ -2301,6 +2352,7 @@ void setup()
   TV.select_font(DISPLAY_FONT);
   TV.set_hbi_hook(keyboard.begin());
   TV.println(sentinel);
+  g_cur_x = 0; g_cur_y = FONT_H;  // seed shadow cursor after direct TV.println
   printmsg(initmsg);
 
   delay(10);
@@ -2430,6 +2482,7 @@ static void outchar(unsigned char c)
   putchar(c); fflush(stdout);
 #else
   TV.print((char)c);
+  shadow_advance(c);
 #endif
 }
 
