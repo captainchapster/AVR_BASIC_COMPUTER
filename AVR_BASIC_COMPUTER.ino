@@ -2218,7 +2218,7 @@ int main()
 
 // Translate raw PS/2 library keycodes to values the interpreter expects.
 static int kb_read() {
-    int k = kb_read();
+    int k = keyboard.read();
     if (k == 0x7F) k = 0x08;  // PS2 library sends DEL for backspace; interpreter wants CTRLH
     return k;
 }
