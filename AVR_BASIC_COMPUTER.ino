@@ -67,8 +67,8 @@ TVout TV;
 // #define ENABLE_TONES    // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
 
 #ifndef PC_BUILD
-#define ENABLE_EEPROM      // internal/external EEPROM save/load (disable for non-AVR)
-#define ENABLE_EAUTORUN    // auto-run EEPROM-saved program on boot
+#define ENABLE_EEPROM         // internal/external EEPROM save/load (disable for non-AVR)
+// #define ENABLE_EAUTORUN    // auto-run EEPROM-saved program on boot
 #endif
 
 #define kAutorunFilename  "autorun.bas"
@@ -559,29 +559,64 @@ void printmsg(const unsigned char *msg)
 static void getln(char prompt)
 {
   outchar(prompt);
-  txtpos = program_end+sizeof(LINENUM);
+  txtpos = program_end + sizeof(LINENUM);
+
+#ifndef PC_BUILD
+  uint8_t cur_x   = TV.cursor_x;   // pixel position right after the prompt char
+  uint8_t cur_y   = TV.cursor_y;
+  unsigned long blink_ms = millis();
+  bool cur_on = false;
+#endif
 
   while(1)
   {
-    char c = inchar();
+    char c;
+
+#ifndef PC_BUILD
+    if(inStream == kStreamSerial) {
+      // Non-blocking keyboard wait with blinking cursor
+      while(pending_key == -1 && !keyboard.available()) {
+        if(millis() - blink_ms >= 500) {
+          blink_ms = millis();
+          cur_on = !cur_on;
+          uint8_t tx = cur_x + FONT_W * (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
+          TV.set_cursor(tx, cur_y);
+          TV.print(cur_on ? '_' : ' ');
+          TV.set_cursor(tx, cur_y);  // reset so next outchar lands in the right place
+        }
+      }
+      // Erase cursor before handling the keypress
+      if(cur_on) {
+        uint8_t tx = cur_x + FONT_W * (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
+        TV.set_cursor(tx, cur_y);
+        TV.print(' ');
+        TV.set_cursor(tx, cur_y);
+        cur_on = false;
+      }
+      blink_ms = millis();  // restart blink timer after each keypress
+      if(pending_key != -1) { c = pending_key; pending_key = -1; }
+      else c = kb_read();
+    } else
+#endif
+    c = inchar();
+
     switch(c)
     {
     case NL:
       //break;
     case CR:
       line_terminator();
-      // Terminate all strings with a NL
       txtpos[0] = NL;
       return;
     case CTRLH:
-      if(txtpos == program_end)
+      if(txtpos == program_end + sizeof(LINENUM))  // don't backspace past start of input
         break;
       txtpos--;
       printmsgNoNL(backspacemsg);
       break;
     default:
-      // We need to leave at least one space to allow us to shuffle the line into order
-      if(txtpos == variables_begin-2)
+      // Leave one spare byte so the line can be shuffled into the program
+      if(txtpos == variables_begin - 2)
         outchar(BELL);
       else
       {
