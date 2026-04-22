@@ -185,6 +185,11 @@ static unsigned char expression_error;
 static unsigned char *tempsp;
 static int pending_key = -1; // one-key lookahead shared by breakcheck and INKEY
 
+#ifndef PC_BUILD
+static uint8_t g_cur_x = 0, g_cur_y = 0;  // shadow of TVout's private cursor position
+static void shadow_advance(uint8_t c);     // defined near outchar()
+#endif
+
 /***********************************************************/
 // Keyword table and constants - the last character has 0x80 added to it
 static const unsigned char keywords[] PROGMEM = {
@@ -2262,10 +2267,6 @@ int main()
 }
 
 #else // AVR build
-
-// Shadow cursor — mirrors TVout's internal cursor_x/cursor_y so getln() can
-// position the blink cursor via TV.set_cursor() without touching private members.
-static uint8_t g_cur_x = 0, g_cur_y = 0;
 
 static void shadow_advance(uint8_t c) {
     uint8_t fw = FONT_W;
