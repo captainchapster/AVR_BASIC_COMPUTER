@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.25"
+#define kVersion "v0.26"
 
 // Uncomment to build as a native Windows console app (no hardware required).
 // #define PC_BUILD

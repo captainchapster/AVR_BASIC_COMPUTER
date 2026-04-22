@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.26 — 2026-04-22
+
+### Bug Fixes
+
+- **Backspace guard was off by `sizeof(LINENUM)`** — `getln()` checked
+  `txtpos == program_end` as the stop condition, but `txtpos` is initialised to
+  `program_end + sizeof(LINENUM)`. This allowed two extra backspaces that visually
+  erased the prompt character. Fixed to `program_end + sizeof(LINENUM)`.
+
+### New Features
+
+- **Modern PS/2 keyboard support** — added `ps2_host_send()`, a bit-bang host-to-
+  keyboard transmitter that runs on the existing PB0 (CLK) / PD0 (DATA) pins before
+  the UART library takes control. Called once in `setup()` with `0xF4` (Enable
+  Scanning). Modern keyboards with a native PS/2 connector require this host command
+  before they will transmit scan codes; vintage keyboards that send immediately are
+  unaffected.
+
+- **Backspace key translation** — added `kb_read()` wrapper around `keyboard.read()`.
+  The PS2uartKeyboard library returns `0x7F` (DEL) for the backspace key; the
+  interpreter expects `0x08` (CTRLH). `kb_read()` maps `0x7F → 0x08` and is used
+  at all three `keyboard.read()` call sites.
+
+- **Blinking cursor in `getln()`** — a `_` cursor blinks at 500 ms intervals while
+  waiting for keyboard input. Implementation details:
+  - `g_cur_x` / `g_cur_y` — file-scope shadow variables that mirror TVout's private
+    `cursor_x` / `cursor_y`. Updated by `shadow_advance()` on every `outchar()` call,
+    replicating TVout's `write()` logic (newline, carriage return, backspace, wrap).
+  - `shadow_advance()` is also called explicitly after direct `TV.set_cursor()` uses
+    in `CLS` and `LOCATE`, and seeded to `(0, FONT_H)` in `setup()` after the initial
+    `TV.println(sentinel)` which bypasses `outchar()`.
+  - The blink loop calls `TV.set_cursor(g_cur_x, g_cur_y)` + `TV.print('_'/'  ')` +
+    `TV.set_cursor(g_cur_x, g_cur_y)` to draw and erase in place. Using `TV.set_cursor()`
+    to reposition avoids TVout's `\b` side-effect (which moves left *and* erases),
+    which would have immediately destroyed the cursor character.
+  - Cursor position is read directly from `g_cur_x`/`g_cur_y` rather than computed
+    from a linear formula, so it remains accurate across line wraps.
+
+---
+
 ## v0.25 — 2026-04-21
 
 ### New Features
