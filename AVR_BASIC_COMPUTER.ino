@@ -567,10 +567,6 @@ static void getln(char prompt)
   txtpos = program_end + sizeof(LINENUM);
 
 #ifndef PC_BUILD
-  // Anchor the blink at the position right after the prompt character.
-  uint8_t blink_x = g_cur_x;
-  uint8_t blink_y = g_cur_y;
-  uint8_t scr_w   = TV.hres();
   unsigned long blink_ms = millis();
   bool cur_on = false;
 #endif
@@ -585,26 +581,16 @@ static void getln(char prompt)
         if(millis() - blink_ms >= 500) {
           blink_ms = millis();
           cur_on = !cur_on;
-          // Compute cursor pixel position from typed character count
-          uint8_t n  = (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
-          uint8_t cx = blink_x + (uint8_t)(FONT_W * n);
-          uint8_t cy = blink_y;
-          while(cx >= scr_w) { cx = (uint8_t)(cx - scr_w); cy += FONT_H; }
-          TV.set_cursor(cx, cy);
+          // g_cur_x/g_cur_y are kept exact by shadow_advance() in outchar()
+          TV.set_cursor(g_cur_x, g_cur_y);
           TV.print(cur_on ? '_' : ' ');
-          TV.set_cursor(cx, cy);   // reposition without erasing
-          g_cur_x = cx; g_cur_y = cy;
+          TV.set_cursor(g_cur_x, g_cur_y);  // reposition without erasing
         }
       }
       if(cur_on) {
-        uint8_t n  = (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
-        uint8_t cx = blink_x + (uint8_t)(FONT_W * n);
-        uint8_t cy = blink_y;
-        while(cx >= scr_w) { cx = (uint8_t)(cx - scr_w); cy += FONT_H; }
-        TV.set_cursor(cx, cy);
+        TV.set_cursor(g_cur_x, g_cur_y);
         TV.print(' ');
-        TV.set_cursor(cx, cy);
-        g_cur_x = cx; g_cur_y = cy;
+        TV.set_cursor(g_cur_x, g_cur_y);
         cur_on = false;
       }
       blink_ms = millis();
