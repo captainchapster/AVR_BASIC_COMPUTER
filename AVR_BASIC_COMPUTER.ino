@@ -72,7 +72,7 @@ TVout TV;
 #endif
 
 #define kAutorunFilename  "autorun.bas"
-#define kPiezoPin 40
+#define kPiezoPin 0
 
 // Font selection — change both the font name and the pixel dimensions together.
 // Available: font4x6 (4,6)  font6x8 (6,8)  font8x8 (8,8)  font8x8ext (8,8)
