@@ -612,7 +612,21 @@ static void getln(char prompt)
       if(txtpos == program_end + sizeof(LINENUM))  // don't backspace past start of input
         break;
       txtpos--;
-      printmsgNoNL(backspacemsg);
+#ifndef PC_BUILD
+      if(inStream == kStreamSerial && g_cur_x == 0 && g_cur_y >= FONT_H) {
+        // cursor is at the start of a wrapped continuation row; TV's \b won't cross
+        // a row boundary, so jump back to the end of the prior row manually.
+        // sw may not be a multiple of fw (720 truncates to 208 via uint8_t, 208/6=34.67),
+        // so the last column before the wrap trigger is ((sw-1)/fw - 1)*fw, not sw-2*fw.
+        uint8_t sw = TV.hres();
+        g_cur_x = (uint8_t)(((sw - 1) / FONT_W - 1) * FONT_W);
+        g_cur_y -= FONT_H;
+        TV.set_cursor(g_cur_x, g_cur_y);
+        TV.print_char(g_cur_x, g_cur_y, ' ');
+        TV.set_cursor(g_cur_x, g_cur_y);
+      } else
+#endif
+        printmsgNoNL(backspacemsg);
       break;
     default:
       // Leave one spare byte so the line can be shuffled into the program
