@@ -190,6 +190,37 @@ Assign a value to a variable. `LET` is optional.
 20 B = A * 2 + 1
 ```
 
+#### `DIM name(size)`
+Declare a 1-D integer array of `size` elements, indexed `0` to `size-1`. Maximum 255 elements per array, 8 arrays total. Array data is carved out of free program memory (shown by `MEM`).
+
+Read an element with `name(index)` anywhere an expression is expected. Write with `name(index) = expr`.
+
+Re-running `DIM` on an already-declared array of the same size zeroes it in place (safe to put at the top of a program). Changing size requires `NEW` first.
+
+```basic
+10 DIM A(10)
+20 FOR I = 0 TO 9
+30   A(I) = I * I
+40 NEXT I
+50 FOR I = 0 TO 9
+60   PRINT A(I)
+70 NEXT I
+```
+
+```basic
+' Bubble sort
+10 DIM D(8)
+20 D(0)=5 : D(1)=3 : D(2)=8 : D(3)=1
+30 D(4)=9 : D(5)=2 : D(6)=7 : D(7)=4
+40 FOR I=0 TO 6
+50   FOR J=0 TO 6-I
+60     IF D(J) <= D(J+1) GOTO 90
+70     T=D(J) : D(J)=D(J+1) : D(J+1)=T
+90   NEXT J
+100 NEXT I
+110 FOR I=0 TO 7 : PRINT D(I) : NEXT I
+```
+
 ---
 
 ### Input & Output
@@ -235,9 +266,10 @@ PRINT ABS(-7)     ' 7
 ```
 
 #### `RND(n)`
-Random integer in the range 1 to `n` inclusive.
+Random integer in the range 0 to `n-1` inclusive.
 ```basic
-10 PRINT RND(6)   ' simulates a die roll
+10 PRINT RND(6)   ' returns 0..5
+20 PRINT RND(6)+1 ' simulates a die roll (1..6)
 ```
 
 #### `SQR(n)`
@@ -511,7 +543,7 @@ RUN
 ### Guess the Number
 ```basic
 10 RSEED AREAD(0)
-20 S = RND(100)
+20 S = RND(100)+1
 30 PRINT "GUESS 1-100"
 40 INPUT "? "; G
 50 IF G = S GOTO 90

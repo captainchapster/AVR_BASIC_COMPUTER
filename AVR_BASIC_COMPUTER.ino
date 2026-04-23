@@ -62,9 +62,9 @@ TVout TV;
 ////////////////////////////////////////////////////////////////////////////////
 // Feature configuration — uncomment a line to enable that feature.
 
-// #define ENABLE_FILEIO   // SD card LOAD/SAVE/FILES support (+9KB flash)
-// #define ENABLE_AUTORUN  // auto-run autorun.bas from SD card on boot
-// #define ENABLE_TONES    // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
+// #define ENABLE_FILEIO      // SD card LOAD/SAVE/FILES support (+9KB flash)
+// #define ENABLE_AUTORUN     // auto-run autorun.bas from SD card on boot
+#define ENABLE_TONES          // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
 
 #ifndef PC_BUILD
 #define ENABLE_EEPROM         // internal/external EEPROM save/load (disable for non-AVR)
@@ -120,8 +120,9 @@ File fp;
 //
 // Current calibration (ATmega 1284p, TVout font8x8ext + PS2uartKeyboard + SPIEEPROM):
 //   7732 bytes free  ->  program[] = 7836  ->  kRamStaticUsage = 16639 - 7836 = 8803
+//   +35 bytes for array support (array_tab[8]=32, num_arrays=1, arrays_top=2)
 //   Compiler reports 8059 bytes static = 7836 (program[]) + 223 (other globals)
-#define kRamStaticUsage 8803
+#define kRamStaticUsage 8838
 
 #ifdef ENABLE_FILEIO
 #define kRamFileIO 1100
@@ -243,6 +244,7 @@ static const unsigned char keywords[] PROGMEM = {
   'O','N'+0x80,
   'W','H','I','L','E'+0x80,
   'W','E','N','D'+0x80,
+  'D','I','M'+0x80,
   'P','L','O','T'+0x80,
   0
 };
@@ -278,6 +280,7 @@ enum {
   KW_PIXEL, KW_LINE, KW_BOX, KW_CIRCLE,
   KW_ON,
   KW_WHILE, KW_WEND,
+  KW_DIM,
   KW_PLOT,
   KW_DEFAULT /* always the final one*/
 };
@@ -387,6 +390,19 @@ static unsigned char *stack; // Software stack for things that should go on the 
 static unsigned char *variables_begin;
 static unsigned char *current_line;
 static unsigned char *sp1;
+
+// Integer array support: data carved downward from variables_begin.
+// arrays_top starts at variables_begin and moves down as arrays are DIMmed.
+// Free BASIC memory = arrays_top - program_end.
+#define MAX_ARRAYS 8
+struct array_entry_t {
+  unsigned char  name;   // 'A'..'Z'
+  uint8_t        size;   // element count (1..255)
+  unsigned char *data;   // pointer into program[] below variables_begin
+};
+static struct array_entry_t array_tab[MAX_ARRAYS];
+static uint8_t              num_arrays;
+static unsigned char       *arrays_top;
 #define STACK_GOSUB_FLAG  'G'
 #define STACK_FOR_FLAG    'F'
 #define STACK_WHILE_FLAG  'W'
@@ -432,6 +448,18 @@ static bool at_eol(void)
   if(*txtpos == NL || *txtpos == ':') return true;
   return txtpos[0]=='E' && txtpos[1]=='L' && txtpos[2]=='S' && txtpos[3]=='E' &&
          (txtpos[4] < 'A' || txtpos[4] > 'Z');
+}
+
+// Return pointer to array element name[idx], or NULL if not found / out of bounds.
+static short int *array_ptr(unsigned char name, short int idx)
+{
+  for(uint8_t i = 0; i < num_arrays; i++) {
+    if(array_tab[i].name == name) {
+      if(idx < 0 || idx >= (short int)array_tab[i].size) return NULL;
+      return ((short int *)array_tab[i].data) + idx;
+    }
+  }
+  return NULL;
 }
 
 
@@ -640,7 +668,7 @@ static void getln(char prompt)
       break;
     default:
       // Leave one spare byte so the line can be shuffled into the program
-      if(txtpos == variables_begin - 2)
+      if(txtpos == arrays_top - 2)
         outchar(BELL);
       else
       {
@@ -742,12 +770,22 @@ static short int expr4(void)
   if(txtpos[0] >= 'A' && txtpos[0] <= 'Z')
   {
     short int a;
-    // Is it a variable reference (single alpha)
+    // Is it a variable or array reference (single alpha, possibly followed by '(')
     if(txtpos[1] < 'A' || txtpos[1] > 'Z')
     {
-      a = ((short int *)variables_begin)[*txtpos - 'A'];
-      txtpos++;
-      return a;
+      unsigned char vname = *txtpos++;
+      if(*txtpos == '(') {
+        // array element read: A(idx)
+        txtpos++;
+        expression_error = 0;
+        short int idx = expression();
+        if(expression_error || *txtpos != ')') goto expr4_error;
+        txtpos++;
+        short int *elem = array_ptr(vname, idx);
+        if(!elem) goto expr4_error;
+        return *elem;
+      }
+      return ((short int *)variables_begin)[vname - 'A'];
     }
 
     // Is it a function with a single parameter
@@ -988,9 +1026,11 @@ void loop()
   sp1 = program+sizeof(program);  // Needed for printnum
   stack_limit = program+sizeof(program)-STACK_SIZE;
   variables_begin = stack_limit - 27*VAR_SIZE;
+  arrays_top = variables_begin;
+  num_arrays = 0;
 
   // memory free
-  printnum(variables_begin-program_end);
+  printnum(arrays_top-program_end);
   printmsg(memorymsg);
 
 warmstart:
@@ -1018,7 +1058,7 @@ prompt:
   // Move it to the end of program_memory
   {
     unsigned char *dest;
-    dest = variables_begin-1;
+    dest = arrays_top-1;
     while(1)
     {
       *dest = *txtpos;
@@ -1197,6 +1237,8 @@ interperateAtTxtpos:
     if(txtpos[0] != NL)
       goto qwhat;
     program_end = program_start;
+    arrays_top = variables_begin;
+    num_arrays = 0;
     goto prompt;
   case KW_RUN:
     current_line = program_start;
@@ -1335,6 +1377,8 @@ interperateAtTxtpos:
     goto do_box;
   case KW_CIRCLE:
     goto do_circle;
+  case KW_DIM:
+    goto dim_stmt;
   case KW_PLOT:
     goto do_plot;
   case KW_ON:
@@ -1440,6 +1484,8 @@ echain:
 eload:
   // clear the program
   program_end = program_start;
+  arrays_top = variables_begin;
+  num_arrays = 0;
 
   // load from a file into memory
   eepos = 0;
@@ -1636,20 +1682,30 @@ assignment:
 
     if(*txtpos < 'A' || *txtpos > 'Z')
       goto qhow;
-    var = (short int *)variables_begin + *txtpos - 'A';
-    txtpos++;
-
-    ignore_blanks();
-
-    if (*txtpos != '=')
-      goto qwhat;
+    {
+      unsigned char vname = *txtpos++;
+      ignore_blanks();
+      if(*txtpos == '(') {
+        // array element write: A(idx) = value
+        txtpos++;
+        expression_error = 0;
+        short int idx = expression();
+        if(expression_error) goto qwhat;
+        if(*txtpos != ')') goto qwhat;
+        txtpos++;
+        ignore_blanks();
+        var = array_ptr(vname, idx);
+        if(!var) goto qwhat;
+      } else {
+        var = (short int *)variables_begin + vname - 'A';
+      }
+    }
+    if(*txtpos != '=') goto qwhat;
     txtpos++;
     ignore_blanks();
     expression_error = 0;
     value = expression();
-    if(expression_error)
-      goto qwhat;
-    // Check that we are at the end of the statement
+    if(expression_error) goto qwhat;
     if(!at_eol()) goto qwhat;
     *var = value;
   }
@@ -1775,7 +1831,7 @@ print:
 
 mem:
   // memory free
-  printnum(variables_begin-program_end);
+  printnum(arrays_top-program_end);
   printmsg(memorymsg);
 #ifdef ENABLE_EEPROM
   {
@@ -1866,6 +1922,8 @@ chain:
 load:
   // clear the program
   program_end = program_start;
+  arrays_top = variables_begin;
+  num_arrays = 0;
 
   // load from a file into memory
 #ifdef ENABLE_FILEIO
@@ -2097,6 +2155,48 @@ do_circle:
 #ifndef PC_BUILD
     TV.draw_circle((uint8_t)x, (uint8_t)y, (uint8_t)r, (char)c);
 #endif
+  }
+  goto run_next_statement;
+
+dim_stmt:
+  {
+    // DIM name(size)  — allocates a 1-D integer array of 'size' elements (0-indexed).
+    // Data is carved downward from arrays_top (just below variables_begin).
+    // Re-DIM with the same name and size zeros the array in place; different size = error.
+    ignore_blanks();
+    if(*txtpos < 'A' || *txtpos > 'Z') goto qwhat;
+    unsigned char arr_name = *txtpos++;
+    ignore_blanks();
+    if(*txtpos != '(') goto qwhat;
+    txtpos++;
+    expression_error = 0;
+    short int arr_size = expression();
+    if(expression_error || arr_size <= 0 || arr_size > 255) goto qwhat;
+    if(*txtpos != ')') goto qwhat;
+    txtpos++;
+    if(!at_eol()) goto qwhat;
+
+    // Check for existing array with the same name
+    for(uint8_t i = 0; i < num_arrays; i++) {
+      if(array_tab[i].name == arr_name) {
+        if(array_tab[i].size != (uint8_t)arr_size) goto qsorry; // can't resize; use NEW
+        unsigned char *p = array_tab[i].data;
+        for(uint8_t j = 0; j < arr_size * 2; j++) *p++ = 0;
+        goto run_next_statement; // already allocated, just cleared
+      }
+    }
+
+    // New allocation: carve from arrays_top downward
+    if(num_arrays >= MAX_ARRAYS) goto qsorry;
+    unsigned int bytes = (unsigned int)arr_size * 2;
+    if(arrays_top - program_end < (int)bytes + (int)sizeof(LINENUM) + 4) goto qsorry;
+
+    arrays_top -= bytes;
+    { unsigned char *p = arrays_top; for(unsigned int j = 0; j < bytes; j++) *p++ = 0; }
+    array_tab[num_arrays].name = arr_name;
+    array_tab[num_arrays].size = (uint8_t)arr_size;
+    array_tab[num_arrays].data = arrays_top;
+    num_arrays++;
   }
   goto run_next_statement;
 
