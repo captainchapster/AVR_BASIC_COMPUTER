@@ -64,7 +64,7 @@ TVout TV;
 
 // #define ENABLE_FILEIO      // SD card LOAD/SAVE/FILES support (+9KB flash)
 // #define ENABLE_AUTORUN     // auto-run autorun.bas from SD card on boot
-#define ENABLE_TONES          // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
+// #define ENABLE_TONES          // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
 
 #ifndef PC_BUILD
 #define ENABLE_EEPROM         // internal/external EEPROM save/load (disable for non-AVR)
@@ -72,7 +72,7 @@ TVout TV;
 #endif
 
 #define kAutorunFilename  "autorun.bas"
-#define kPiezoPin 0
+#define kPiezoPin 13
 
 // Font selection — change both the font name and the pixel dimensions together.
 // Available: font4x6 (4,6)  font6x8 (6,8)  font8x8 (8,8)  font8x8ext (8,8)
