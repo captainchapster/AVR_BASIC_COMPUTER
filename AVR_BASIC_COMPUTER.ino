@@ -64,7 +64,7 @@ TVout TV;
 
 // #define ENABLE_FILEIO      // SD card LOAD/SAVE/FILES support (+9KB flash)
 // #define ENABLE_AUTORUN     // auto-run autorun.bas from SD card on boot
-// #define ENABLE_TONES          // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
+#define ENABLE_TONES          // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
 
 #ifndef PC_BUILD
 #define ENABLE_EEPROM         // internal/external EEPROM save/load (disable for non-AVR)
