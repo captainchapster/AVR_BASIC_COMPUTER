@@ -72,7 +72,7 @@ TVout TV;
 #endif
 
 #define kAutorunFilename  "autorun.bas"
-#define kPiezoPin 13
+#define kPiezoPin 15  // PD7 = OC2A = TVout SND_PIN; unused in AVR build (TV.tone() has no pin arg)
 
 // Font selection — change both the font name and the pixel dimensions together.
 // Available: font4x6 (4,6)  font6x8 (6,8)  font8x8 (8,8)  font8x8ext (8,8)
@@ -1018,7 +1018,7 @@ void loop()
   int val;
 
 #ifdef ENABLE_TONES
-  noTone( kPiezoPin );
+  TV.noTone();
 #endif
 
   program_start = program;
@@ -2001,7 +2001,7 @@ rseed:
 
 #ifdef ENABLE_TONES
 tonestop:
-  noTone( kPiezoPin );
+  TV.noTone();
   goto run_next_statement;
 
 tonegen:
@@ -2033,9 +2033,10 @@ tonegen:
     if( freq == 0 || duration == 0 )
       goto tonestop;
 
-    tone( kPiezoPin, freq, duration );
+    TV.tone( freq, duration );
     if( alsoWait ) {
       delay( duration );
+      TV.noTone();
       alsoWait = false;
     }
     goto run_next_statement;
@@ -2226,11 +2227,16 @@ do_plot:
     ignore_blanks();
     expr_pos = txtpos;
 
-    // Dummy-evaluate with X=0 to advance txtpos past the expression, check syntax
+    // Dummy-evaluate to advance txtpos past the expression so we can parse
+    // any trailing range parameters.  The X value does not matter — runtime
+    // errors (division by zero, out-of-bounds) still leave txtpos correctly
+    // positioned after the full expression.  Clear expression_error afterwards;
+    // the per-column loop handles singularities by skipping that pixel.
+    // True syntax errors are caught by the parameter-parsing code below.
     ((short int *)variables_begin)['X' - 'A'] = 0;
     expression_error = 0;
     expression();
-    if(expression_error) goto qwhat;
+    expression_error = 0;
 
     // Optional: , xmin, xmax
     ignore_blanks();
