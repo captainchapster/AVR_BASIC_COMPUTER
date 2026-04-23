@@ -1257,6 +1257,23 @@ interperateAtTxtpos:
             txtpos++;
           }
         }
+        // ELSE not on the IF line; check if the very next program line starts with ELSE
+        if(current_line != NULL) {
+          unsigned char *next_ln = current_line + current_line[sizeof(LINENUM)];
+          if(next_ln != program_end) {
+            unsigned char *p = next_ln + sizeof(LINENUM) + sizeof(char);
+            while(*p == SPACE || *p == TAB) p++;
+            if(p[0]=='E' && p[1]=='L' && p[2]=='S' && p[3]=='E' &&
+               (p[4] < 'A' || p[4] > 'Z')) {
+              p += 4;
+              while(*p == SPACE || *p == TAB) p++;
+              current_line = next_ln;
+              txtpos = p;
+              if(*txtpos != NL) goto interperateAtTxtpos;
+              goto execnextline;
+            }
+          }
+        }
         goto execnextline;
       }
     }
