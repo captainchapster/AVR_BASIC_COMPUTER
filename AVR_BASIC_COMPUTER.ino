@@ -243,6 +243,7 @@ static const unsigned char keywords[] PROGMEM = {
   'O','N'+0x80,
   'W','H','I','L','E'+0x80,
   'W','E','N','D'+0x80,
+  'P','L','O','T'+0x80,
   0
 };
 
@@ -277,6 +278,7 @@ enum {
   KW_PIXEL, KW_LINE, KW_BOX, KW_CIRCLE,
   KW_ON,
   KW_WHILE, KW_WEND,
+  KW_PLOT,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -1304,6 +1306,8 @@ interperateAtTxtpos:
     goto do_box;
   case KW_CIRCLE:
     goto do_circle;
+  case KW_PLOT:
+    goto do_plot;
   case KW_ON:
     goto on_stmt;
   case KW_WHILE:
@@ -2062,6 +2066,108 @@ do_circle:
 #ifndef PC_BUILD
     TV.draw_circle((uint8_t)x, (uint8_t)y, (uint8_t)r, (char)c);
 #endif
+  }
+  goto run_next_statement;
+
+do_plot:
+  {
+    // PLOT expr [, xmin, xmax [, ymin, ymax]]
+    // Evaluates expr for each screen column with variable X set to the domain value.
+    // Without range params: X = pixel column (0..sw-1), result = pixel row directly.
+    // With xmin/xmax: X is mapped linearly across [xmin..xmax].
+    // With ymin/ymax: result is mapped so ymax=screen top, ymin=screen bottom.
+    // All arithmetic is integer; scale expressions accordingly.
+    unsigned char *expr_pos;
+    unsigned char *stmt_end;
+    short int xmin = 0, xmax_v;
+    short int ymin_v = 0, ymax_v = 0;
+    bool has_xrange = false, has_yrange = false;
+
+#ifndef PC_BUILD
+    uint8_t sw = TV.hres();
+    uint8_t sh = TV.vres();
+#else
+    uint8_t sw = 80; uint8_t sh = 24;
+#endif
+
+    xmax_v = (short int)(sw - 1);
+
+    ignore_blanks();
+    expr_pos = txtpos;
+
+    // Dummy-evaluate with X=0 to advance txtpos past the expression, check syntax
+    ((short int *)variables_begin)['X' - 'A'] = 0;
+    expression_error = 0;
+    expression();
+    if(expression_error) goto qwhat;
+
+    // Optional: , xmin, xmax
+    ignore_blanks();
+    if(*txtpos == ',') {
+      txtpos++;
+      expression_error = 0;
+      xmin = expression();
+      if(expression_error) goto qwhat;
+      ignore_blanks();
+      if(*txtpos != ',') goto qwhat;
+      txtpos++;
+      expression_error = 0;
+      xmax_v = expression();
+      if(expression_error) goto qwhat;
+      has_xrange = true;
+
+      // Optional: , ymin, ymax
+      ignore_blanks();
+      if(*txtpos == ',') {
+        txtpos++;
+        expression_error = 0;
+        ymin_v = expression();
+        if(expression_error) goto qwhat;
+        ignore_blanks();
+        if(*txtpos != ',') goto qwhat;
+        txtpos++;
+        expression_error = 0;
+        ymax_v = expression();
+        if(expression_error) goto qwhat;
+        has_yrange = true;
+      }
+    }
+
+    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    stmt_end = txtpos;
+
+    for(int px = 0; px < (int)sw; px++) {
+      short int x_val;
+      if(!has_xrange) {
+        x_val = (short int)px;
+      } else {
+        // long arithmetic to avoid int16 overflow in the scaling multiply
+        x_val = (short int)((long)xmin + (long)(xmax_v - xmin) * px / (sw - 1));
+      }
+      ((short int *)variables_begin)['X' - 'A'] = x_val;
+
+      txtpos = expr_pos;
+      expression_error = 0;
+      short int val = expression();
+      if(expression_error) continue;  // skip bad column, don't abort
+
+      int py;
+      if(!has_yrange) {
+        py = (int)val;
+      } else {
+        long y_range = (long)ymax_v - (long)ymin_v;
+        if(y_range == 0) continue;
+        py = (int)((long)(ymax_v - val) * (sh - 1) / y_range);
+      }
+
+      if(py >= 0 && py < (int)sh) {
+#ifndef PC_BUILD
+        TV.set_pixel((uint8_t)px, (uint8_t)py, 1);
+#endif
+      }
+    }
+
+    txtpos = stmt_end;
   }
   goto run_next_statement;
 

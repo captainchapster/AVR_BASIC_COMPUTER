@@ -378,6 +378,39 @@ Draw a circle with centre `(x, y)` and radius `r`.
 CIRCLE 104, 112, 40
 ```
 
+#### `PLOT expr [, xmin, xmax [, ymin, ymax]]`
+Graph a mathematical function across the full screen width (208 pixels). The expression is evaluated once per pixel column with variable `X` set to the current domain value; the result is used as the Y coordinate.
+
+All arithmetic is integer — scale expressions to avoid losing precision.
+
+| Form | X range | Y interpretation |
+|---|---|---|
+| `PLOT expr` | 0 to 207 (pixel columns) | result is a pixel row directly |
+| `PLOT expr, xmin, xmax` | xmin to xmax | result is a pixel row directly |
+| `PLOT expr, xmin, xmax, ymin, ymax` | xmin to xmax | result mapped: ymax=screen top, ymin=screen bottom |
+
+`PLOT` does not clear the screen first — use `CLS` beforehand if needed, and `LOCATE` / `PRINT` afterwards to add labels.
+
+```basic
+' Straight line (direct pixel mode)
+CLS
+PLOT 112 - X / 2
+
+' Parabola mapped to a math domain
+CLS
+PLOT X * X, -100, 100, 0, 10000
+
+' Triangle wave
+CLS
+PLOT 112 - ABS(X - 104), 0, 207
+
+' Draw axes then overlay a sine approximation (integer: sin≈x - x^3/6)
+10 CLS
+20 LINE 0, 112, 207, 112    ' x-axis
+30 LINE 104, 0, 104, 223    ' y-axis
+40 PLOT (X - X*X*X/600)*112/100, -100, 100, -112, 112
+```
+
 ---
 
 ### Sound  *(requires `ENABLE_TONES`)*
