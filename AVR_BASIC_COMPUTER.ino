@@ -426,6 +426,14 @@ static void ignore_blanks(void)
     txtpos++;
 }
 
+static bool at_eol(void)
+{
+  ignore_blanks();
+  if(*txtpos == NL || *txtpos == ':') return true;
+  return txtpos[0]=='E' && txtpos[1]=='L' && txtpos[2]=='S' && txtpos[3]=='E' &&
+         (txtpos[4] < 'A' || txtpos[4] > 'Z');
+}
+
 
 /***************************************************************************/
 static void scantable(const unsigned char *table)
@@ -1145,6 +1153,10 @@ run_next_statement:
   while(*txtpos == ':')
     txtpos++;
   ignore_blanks();
+  // if the ELSE clause follows, skip it — the true branch just completed
+  if(txtpos[0]=='E' && txtpos[1]=='L' && txtpos[2]=='S' && txtpos[3]=='E' &&
+     (txtpos[4] < 'A' || txtpos[4] > 'Z'))
+    while(*txtpos != NL) txtpos++;
   if(*txtpos == NL)
     goto execnextline;
   goto interperateAtTxtpos;
@@ -1440,8 +1452,7 @@ input:
     var = *txtpos;
     txtpos++;
     ignore_blanks();
-    if(*txtpos != NL && *txtpos != ':')
-      goto qwhat;
+    if(!at_eol()) goto qwhat;
 
     saved_txtpos = txtpos;
 
@@ -1497,8 +1508,7 @@ forloop:
     else
       step = 1;
     ignore_blanks();
-    if(*txtpos != NL && *txtpos != ':')
-      goto qwhat;
+    if(!at_eol()) goto qwhat;
 
 
     if(!expression_error && (*txtpos == NL || *txtpos == ':'))
@@ -1623,8 +1633,7 @@ assignment:
     if(expression_error)
       goto qwhat;
     // Check that we are at the end of the statement
-    if(*txtpos != NL && *txtpos != ':')
-      goto qwhat;
+    if(!at_eol()) goto qwhat;
     *var = value;
   }
   goto run_next_statement;
@@ -1652,8 +1661,7 @@ poke:
     value = expression();
     if(expression_error)
       goto qwhat;
-    if(*txtpos != NL && *txtpos != ':')
-      goto qwhat;
+    if(!at_eol()) goto qwhat;
     *address = (unsigned char)value;
   }
   goto run_next_statement;
@@ -1722,7 +1730,8 @@ print:
       printnum(e);
     }
 
-    // Separator: comma (continue), semicolon (concatenate), NL/colon (end)
+    // Separator: comma (continue), semicolon (concatenate), NL/colon/ELSE (end)
+    ignore_blanks();
     if(*txtpos == ',')
       txtpos++;  // skip comma, loop for next item
     else if(*txtpos == ';')
@@ -1733,6 +1742,11 @@ print:
       // else continue looping — items are concatenated with no separator
     }
     else if(*txtpos == NL || *txtpos == ':')
+    {
+      line_terminator();
+      break;
+    }
+    else if(at_eol())  // ELSE keyword follows — true branch of IF completed
     {
       line_terminator();
       break;
@@ -1976,7 +1990,7 @@ locate:
     expression_error = 0;
     col = expression();
     if(expression_error) goto qwhat;
-    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    if(!at_eol()) goto qwhat;
 #ifdef PC_BUILD
     printf("\033[%d;%dH", row + 1, col + 1); fflush(stdout);
 #else
@@ -1998,7 +2012,7 @@ do_pixel:
     ignore_blanks();
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
-    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    if(!at_eol()) goto qwhat;
 #ifndef PC_BUILD
     TV.set_pixel((uint8_t)x, (uint8_t)y, (char)c);
 #endif
@@ -2020,7 +2034,7 @@ do_line:
     ignore_blanks();
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
-    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    if(!at_eol()) goto qwhat;
 #ifndef PC_BUILD
     TV.draw_line((uint8_t)x0, (uint8_t)y0, (uint8_t)x1, (uint8_t)y1, (char)c);
 #endif
@@ -2042,7 +2056,7 @@ do_box:
     ignore_blanks();
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
-    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    if(!at_eol()) goto qwhat;
 #ifndef PC_BUILD
     TV.draw_rect((uint8_t)x, (uint8_t)y, (uint8_t)w, (uint8_t)h, (char)c);
 #endif
@@ -2062,7 +2076,7 @@ do_circle:
     ignore_blanks();
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
-    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    if(!at_eol()) goto qwhat;
 #ifndef PC_BUILD
     TV.draw_circle((uint8_t)x, (uint8_t)y, (uint8_t)r, (char)c);
 #endif
@@ -2133,7 +2147,7 @@ do_plot:
       }
     }
 
-    if(*txtpos != NL && *txtpos != ':') goto qwhat;
+    if(!at_eol()) goto qwhat;
     stmt_end = txtpos;
 
     for(int px = 0; px < (int)sw; px++) {
