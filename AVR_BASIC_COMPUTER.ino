@@ -2650,6 +2650,10 @@ static unsigned char breakcheck(void)
   if(pending_key == -1 && keyboard.available())
     pending_key = (unsigned char)kb_read();
 #endif
+  // CR/NL pressed during execution has no meaning and would permanently block
+  // the pending_key slot, preventing ESC from being seen. Discard it.
+  if(pending_key == CR || pending_key == NL)
+    pending_key = -1;
   if(pending_key == KEY_ESC) {
     pending_key = -1;
     return 1;
