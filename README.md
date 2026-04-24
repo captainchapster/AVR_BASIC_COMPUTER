@@ -308,6 +308,14 @@ Return the ASCII code of the next key in the keyboard buffer, or 0 if no key is 
 30 PRINT CHR(K)
 ```
 
+#### `SCRW()` / `SCRH()`
+Return the screen width (columns) and height (rows) in characters, calculated from the current font and display resolution. Useful for centering output or adapting layouts to the active font. The boot message also prints these as `WxH` on the version line.
+```basic
+10 PRINT "SCREEN IS"; SCRW(); "x"; SCRH()
+20 LOCATE 0, (SCRW() - 5) / 2
+30 PRINT "HELLO"
+```
+
 ---
 
 ### Memory
@@ -368,7 +376,7 @@ RSEED AREAD(0)    ' seed from floating analogue pin
 
 ### Display  *(AVR only)*
 
-The display is ~34 columns × 28 rows of text (6×8 pixel font). Pixel coordinates run from (0,0) top-left to (207,223) bottom-right.
+The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime. With the default 6×8 font: 34 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (207,223) bottom-right.
 
 Color values: `0` = black (erase), `1` = white (draw), `2` = invert.
 

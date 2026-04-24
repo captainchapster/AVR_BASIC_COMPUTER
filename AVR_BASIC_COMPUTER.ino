@@ -317,6 +317,8 @@ static const unsigned char func_tab[] PROGMEM = {
   'I','N','K','E','Y'+0x80,
   'M','I','L','L','I','S'+0x80,
   'C','H','R'+0x80,
+  'S','C','R','W'+0x80,
+  'S','C','R','H'+0x80,
   0
 };
 #define FUNC_PEEK    0
@@ -329,7 +331,9 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_INKEY   7
 #define FUNC_MILLIS  8
 #define FUNC_CHR     9
-#define FUNC_UNKNOWN 10
+#define FUNC_SCRW    10
+#define FUNC_SCRH    11
+#define FUNC_UNKNOWN 12
 
 static const unsigned char to_tab[] PROGMEM = {
   'T','O'+0x80,
@@ -820,6 +824,22 @@ static short int expr4(void)
     if(f == FUNC_MILLIS) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
       return (short int)millis();
+    }
+    if(f == FUNC_SCRW) {
+      if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+#ifdef PC_BUILD
+      return 80;
+#else
+      return (short int)(TV.hres() / FONT_W);
+#endif
+    }
+    if(f == FUNC_SCRH) {
+      if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+#ifdef PC_BUILD
+      return 24;
+#else
+      return (short int)(TV.vres() / FONT_H);
+#endif
     }
 
     if(*txtpos != '(')
@@ -2614,7 +2634,12 @@ void setup()
   TV.set_hbi_hook(keyboard.begin());
   TV.println(sentinel);
   g_cur_x = 0; g_cur_y = FONT_H;  // seed shadow cursor after direct TV.println
-  printmsg(initmsg);
+  printmsgNoNL(initmsg);
+  outchar(' ');
+  printnum(TV.hres() / FONT_W);
+  outchar('x');
+  printnum(TV.vres() / FONT_H);
+  line_terminator();
 
   delay(10);
   pinMode(9, INPUT);
