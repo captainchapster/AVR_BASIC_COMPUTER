@@ -34,7 +34,7 @@ All features are toggled via `#define` near the top of `AVR_BASIC_COMPUTER.ino`.
 ## Memory
 
 On boot the interpreter prints `N bytes free` — this is the BASIC program space.  
-Previous reading was **7732 bytes free** at 208px wide. The framebuffer was widened to 240px (+896 bytes heap), so the new expected reading is **~6836 bytes free** — but this needs field-calibration after the next flash (boot, note N, then follow the `kRamStaticUsage` recalibration comment in the sketch).  
+Current reading: **6761 bytes free** (ATmega 1284p @ 16 MHz, 240×224 framebuffer, font6x8, ENABLE_TONES on). Previous reading was 7732 bytes at 208px wide; widening to 240px cost 896 bytes of heap (framebuffer 5824 → 6720 bytes).  
 See the `kRamStaticUsage` comment in the sketch for recalibration instructions.
 
 ## Architecture

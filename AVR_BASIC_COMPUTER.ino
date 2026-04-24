@@ -134,9 +134,7 @@ File fp;
 //
 // Current calibration (ATmega 1284p @ 16 MHz, 240x224 framebuffer, font6x8, PS2uartKeyboard, SPIEEPROM):
 //   TVout framebuffer: 30 bytes/row × 224 rows = 6720 bytes (heap-allocated by TVout::begin).
-//   Previous calibration used 208px (26 bytes/row = 5824 bytes); increasing to 240px added 896 bytes
-//   to the framebuffer, so kRamStaticUsage increased by 896 (8838 → 9734).
-//   Boot "bytes free" will be ~896 fewer than the old reading (~6836 expected; recalibrate after flash).
+//   6761 bytes free  ->  program[] = 6865  ->  kRamStaticUsage = 16639 - 6865 - 40 (kRamTones) = 9734
 #define kRamStaticUsage 9734
 
 #ifdef ENABLE_FILEIO
@@ -2693,25 +2691,26 @@ void setup()
 /***********************************************************/
 static unsigned char breakcheck(void)
 {
+  // Drain the entire keyboard buffer every call so ESC is never buried behind
+  // other keys. Any key that is ESC breaks immediately; the last printable key
+  // is kept in pending_key for INKEY(); CR/NL/0 are silently discarded.
 #ifdef PC_BUILD
-  if(pending_key == -1 && _kbhit()) {
+  while (_kbhit()) {
     int c = _getch();
-    if(c == 0 || c == 0xE0) { if(_kbhit()) _getch(); }
-    else pending_key = (unsigned char)c;
+    if (c == 0 || c == 0xE0) { if (_kbhit()) _getch(); continue; }
+    if ((unsigned char)c == KEY_ESC) { pending_key = -1; return 1; }
+    if (c != CR && c != NL) pending_key = (unsigned char)c;
   }
 #else
-  if(pending_key == -1 && keyboard.available())
-    pending_key = (unsigned char)kb_read();
-#endif
-  // Discard keys that have no meaning during execution (CR, NL, and the 0
-  // returned by kb_read() for unrecognised controls like arrow keys / Tab).
-  // Any of these left in pending_key would block the slot and prevent ESC.
-  if(pending_key == 0 || pending_key == CR || pending_key == NL)
-    pending_key = -1;
-  if(pending_key == KEY_ESC) {
-    pending_key = -1;
-    return 1;
+  while (keyboard.available()) {
+    int k = kb_read();
+    if (k == KEY_ESC) { pending_key = -1; return 1; }
+    if (k != 0 && k != CR && k != NL) pending_key = k;
   }
+#endif
+  // Also check a key that was pre-loaded into pending_key by a prior INKEY() path.
+  if (pending_key == KEY_ESC) { pending_key = -1; return 1; }
+  if (pending_key == 0 || pending_key == CR || pending_key == NL) pending_key = -1;
   return 0;
 }
 /***********************************************************/
