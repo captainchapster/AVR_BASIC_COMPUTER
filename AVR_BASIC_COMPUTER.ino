@@ -640,6 +640,8 @@ static void getln(char prompt)
 
     switch(c)
     {
+    case 0:
+      break;  // unrecognised key from kb_read() — ignore silently
     case NL:
       //break;
     case CR:
@@ -2540,9 +2542,14 @@ static void shadow_advance(uint8_t c) {
 }
 
 // Translate raw PS/2 library keycodes to values the interpreter expects.
+// Unrecognised control characters (e.g. arrow keys, Tab, PgUp/PgDn) are
+// returned as 0 so callers can silently discard them.
 static int kb_read() {
     int k = keyboard.read();
     if (k == 0x7F) k = 0x08;  // PS2 library sends DEL for backspace; interpreter wants CTRLH
+    // Keep only: printable ASCII (0x20-0x7E), backspace (0x08), NL (0x0A), CR (0x0D), ESC (0x1B).
+    if (k > 0 && k < 0x20 && k != 0x08 && k != 0x0A && k != 0x0D && k != 0x1B)
+        k = 0;
     return k;
 }
 
@@ -2650,9 +2657,10 @@ static unsigned char breakcheck(void)
   if(pending_key == -1 && keyboard.available())
     pending_key = (unsigned char)kb_read();
 #endif
-  // CR/NL pressed during execution has no meaning and would permanently block
-  // the pending_key slot, preventing ESC from being seen. Discard it.
-  if(pending_key == CR || pending_key == NL)
+  // Discard keys that have no meaning during execution (CR, NL, and the 0
+  // returned by kb_read() for unrecognised controls like arrow keys / Tab).
+  // Any of these left in pending_key would block the slot and prevent ESC.
+  if(pending_key == 0 || pending_key == CR || pending_key == NL)
     pending_key = -1;
   if(pending_key == KEY_ESC) {
     pending_key = -1;
