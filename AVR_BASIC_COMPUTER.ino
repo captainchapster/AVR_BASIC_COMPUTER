@@ -2551,6 +2551,7 @@ static int kb_read() {
 // PS/2 CLK = PB0 (XCK0), PS/2 DATA = PD0 (RXD0).
 static void ps2_host_send(uint8_t data) {
     uint8_t parity = 1;
+    uint16_t t;
     for (uint8_t i = 0; i < 8; i++) if (data & (1 << i)) parity ^= 1;
 
     cli();
@@ -2567,22 +2568,31 @@ static void ps2_host_send(uint8_t data) {
 
     // Clock out 8 data bits then the parity bit on each falling CLK edge
     for (uint8_t i = 0; i < 9; i++) {
-        while (!(PINB & (1 << PB0)));  // wait CLK high
-        while  (PINB & (1 << PB0));   // wait CLK falling edge
+        for (t = 60000; t && !(PINB & (1 << PB0)); t--);  // wait CLK high
+        if (!t) goto ps2_abort;
+        for (t = 60000; t &&  (PINB & (1 << PB0)); t--);  // wait CLK falling edge
+        if (!t) goto ps2_abort;
         uint8_t bit = (i < 8) ? ((data >> i) & 1) : parity;
         if (bit) PORTD |=  (1 << PD0);
         else     PORTD &= ~(1 << PD0);
     }
 
     // Release DATA for stop bit
-    while (!(PINB & (1 << PB0)));  // wait CLK high
-    while  (PINB & (1 << PB0));   // wait CLK falling edge
+    for (t = 60000; t && !(PINB & (1 << PB0)); t--); if (!t) goto ps2_abort;
+    for (t = 60000; t &&  (PINB & (1 << PB0)); t--); if (!t) goto ps2_abort;
     DDRD  &= ~(1 << PD0); PORTD |= (1 << PD0);
 
     // Wait for keyboard ACK (DATA pulled low then released)
-    while  (PIND & (1 << PD0));   // wait DATA low
-    while (!(PIND & (1 << PD0))); // wait DATA high
+    for (t = 60000; t &&  (PIND & (1 << PD0)); t--); if (!t) goto ps2_abort;
+    for (t = 60000; t && !(PIND & (1 << PD0)); t--);
 
+    sei();
+    return;
+
+ps2_abort:
+    // No keyboard detected — restore pins to inputs with pull-ups and continue booting
+    DDRB &= ~(1 << PB0); PORTB |= (1 << PB0);
+    DDRD &= ~(1 << PD0); PORTD |= (1 << PD0);
     sei();
 }
 
