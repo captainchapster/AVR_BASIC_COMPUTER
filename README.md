@@ -556,11 +556,11 @@ RUN
 ```basic
 10 CLS
 20 X = 10 : Y = 10
-30 DX = 1 : DY = 1
+30 P = 1 : Q = 1
 40 PIXEL X, Y, 0
-50 X = X + DX : Y = Y + DY
-60 IF X <= 0 OR X >= 207 THEN DX = -DX
-70 IF Y <= 0 OR Y >= 223 THEN DY = -DY
+50 X = X + P : Y = Y + Q
+60 IF X <= 0 OR X >= 207 THEN P = -P
+70 IF Y <= 0 OR Y >= 223 THEN Q = -Q
 80 PIXEL X, Y
 90 GOTO 40
 ```
