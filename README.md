@@ -51,7 +51,14 @@ Edit the `#define` block near the top of `AVR_BASIC_COMPUTER.ino`:
 | `ENABLE_AUTORUN` | off | Auto-run `autorun.bas` from SD on boot |
 | `ENABLE_TONES` | off | `TONE` / `TONEW` / `NOTONE` via piezo (+1.5 KB flash) |
 
-Font can be changed by editing `DISPLAY_FONT`, `FONT_W`, `FONT_H` together:
+Font can be changed by editing `DISPLAY_FONT`, `FONT_W`, `FONT_H` together. Two additional optional defines let you tune the position of the image on your composite monitor — uncomment them in the `#define` block to use:
+
+| Define | Effect |
+|---|---|
+| `DISPLAY_H_START_US` | Horizontal output start in µs after sync (TVout default ≈ 12.5). Lower → image shifts left, shrinks left border. Safe: 10–14. At 16 MHz / 3c render: 1 µs ≈ 5 pixels of shift. |
+| `DISPLAY_V_START_LINE` | First rendered scan line (TVout default ≈ 44 for 224-line display). Lower → image shifts up. Safe: 10–50. |
+
+Note: these controls shift the existing pixel area rather than enlarging it. The 208×224 px render area is a hard limit of the 20 MHz AVR's pixel-clock budget (~230 px max in the 46 µs active window). If your monitor has a Position/Size menu, adjusting it there may be more effective.
 
 | Font | W | H | Columns | Rows |
 |---|---|---|---|---|
@@ -376,7 +383,7 @@ RSEED AREAD(0)    ' seed from floating analogue pin
 
 ### Display  *(AVR only)*
 
-The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime. With the default 6×8 font: 34 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (207,223) bottom-right.
+The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime. With the default 6×8 font: 40 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (239,223) bottom-right.
 
 Color values: `0` = black (erase), `1` = white (draw), `2` = invert.
 

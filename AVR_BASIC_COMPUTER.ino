@@ -80,6 +80,20 @@ TVout TV;
 #define FONT_W 6
 #define FONT_H 8
 
+// Composite video position tuning — adjust if your monitor shows large borders.
+// Both are optional: comment them out to use TVout's auto-calculated defaults.
+//
+// DISPLAY_H_START_US  — horizontal output start time in µs after the sync pulse.
+//   TVout PAL default ≈ 12.5 µs.  Lower = image shifts left (shrinks left border).
+//   Safe range: 10–14.  At 16 MHz / 3c render: 1 µs ≈ 5 pixels of shift.
+//
+// DISPLAY_V_START_LINE — first rendered scan line (0-based within the PAL frame).
+//   TVout auto-centres at ≈ line 44 for 224 vres, leaving a large top gap.
+//   Lower = image shifts up.  Safe range: 10–50.
+//
+// #define DISPLAY_H_START_US   10
+// #define DISPLAY_V_START_LINE 24
+
 ////////////////////////////////////////////////////////////////////////////////
 
 #ifndef PC_BUILD
@@ -118,11 +132,12 @@ File fp;
 //   2. program_array_size = N + STACK_SIZE + 27*VAR_SIZE  (currently N + 104)
 //   3. kRamStaticUsage    = RAMEND - program_array_size
 //
-// Current calibration (ATmega 1284p, TVout font8x8ext + PS2uartKeyboard + SPIEEPROM):
-//   7732 bytes free  ->  program[] = 7836  ->  kRamStaticUsage = 16639 - 7836 = 8803
-//   +35 bytes for array support (array_tab[8]=32, num_arrays=1, arrays_top=2)
-//   Compiler reports 8059 bytes static = 7836 (program[]) + 223 (other globals)
-#define kRamStaticUsage 8838
+// Current calibration (ATmega 1284p @ 16 MHz, 240x224 framebuffer, font6x8, PS2uartKeyboard, SPIEEPROM):
+//   TVout framebuffer: 30 bytes/row × 224 rows = 6720 bytes (heap-allocated by TVout::begin).
+//   Previous calibration used 208px (26 bytes/row = 5824 bytes); increasing to 240px added 896 bytes
+//   to the framebuffer, so kRamStaticUsage increased by 896 (8838 → 9734).
+//   Boot "bytes free" will be ~896 fewer than the old reading (~6836 expected; recalibrate after flash).
+#define kRamStaticUsage 9734
 
 #ifdef ENABLE_FILEIO
 #define kRamFileIO 1100
@@ -2629,7 +2644,13 @@ void setup()
   ps2_host_send(0xF4);      // Enable Scanning — modern keyboards need this
   delay(10);
 
-  TV.begin(PAL, 720, 480);
+  TV.begin(PAL, 240, 224);  // 240px wide (30 bytes/row, max for render_line3c at 16 MHz), 224 lines
+#ifdef DISPLAY_H_START_US
+  TV.force_outstart(DISPLAY_H_START_US);
+#endif
+#ifdef DISPLAY_V_START_LINE
+  TV.force_linestart(DISPLAY_V_START_LINE);
+#endif
   TV.select_font(DISPLAY_FONT);
   TV.set_hbi_hook(keyboard.begin());
   TV.println(sentinel);
