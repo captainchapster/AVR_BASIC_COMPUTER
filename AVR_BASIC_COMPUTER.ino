@@ -176,10 +176,50 @@ static boolean triggerRun = false;
 enum {
   kStreamSerial = 0,
   kStreamEEProm,
-  kStreamFile
+  kStreamFile,
+  kStreamMemory
 };
 static unsigned char inStream = kStreamSerial;
 static unsigned char outStream = kStreamSerial;
+static const char * memPtr = NULL;
+
+const char welcome_program[] PROGMEM = 
+"10 CLS\n"
+"20 SDEF 1, $3C, $42, $BD, $81, $A5, $81, $42, $3C\n"
+"30 SDEF 2, $18, $18, $3C, $3C, $7E, $7E, $DB, $00\n"
+"40 SDEF 3, $10, $38, $54, $10, $10, $00, $00, $00\n"
+"50 LOCATE 2,5: PRINT \"LUNAR LANDER: SPRITE\"\n"
+"60 LOCATE 5,2: PRINT \"KEYS 0-5: THRUST\"\n"
+"70 LOCATE 6,2: PRINT \"SPACE: MAX THRUST\"\n"
+"80 LOCATE 8,2: PRINT \"LND VEL < 5 TO WIN\"\n"
+"90 LOCATE 11,5: PRINT \"PRESS ANY KEY...\"\n"
+"100 K = INKEY(): IF K = 0 THEN 100\n"
+"110 CLS: PY = 20: PX = 100: V = 0: F = 250: G = 1: T = 0\n"
+"120 LINE 0,180,50,160: LINE 50,160,110,160: LINE 110,160,160,180: LINE 160,180,207,170\n"
+"130 LINE 0,181,207,181: LOCATE 26,10: PRINT \"[ LANDING PAD ]\"\n"
+"140 WHILE PY < 144\n"
+"150 LOCATE 0,0: PRINT \"ALT:\";144-PY;\" VEL:\";V;\" FUEL:\";F;\"  \"\n"
+"160 K = INKEY()\n"
+"170 IF K >= 48 AND K <= 53 THEN T = K - 48\n"
+"180 IF K = 32 THEN T = 5\n"
+"190 IF T > F THEN T = F\n"
+"200 IF T > 0 THEN F = F - T\n"
+"210 SPRITE 1, PX, PY, 2: SPRITE 2, PX, PY+8, 2\n"
+"220 IF OT > 0 THEN SPRITE 3, PX, PY+14, 2\n"
+"230 V = V + G - T: PY = PY + V\n"
+"240 IF PY < 0 THEN PY = 0: V = 0\n"
+"250 SPRITE 1, PX, PY, 2: SPRITE 2, PX, PY+8, 2\n"
+"260 IF T > 0 THEN SPRITE 3, PX, PY+14, 2\n"
+"270 OT = T: DELAY 100\n"
+"280 WEND\n"
+"290 SPRITE 1, PX, PY, 1: SPRITE 2, PX, PY+8, 1\n"
+"300 IF V <= 5 AND PX > 50 AND PX < 110 THEN GOSUB 400 ELSE GOSUB 500\n"
+"310 LOCATE 20,5: PRINT \"PLAY AGAIN? (Y/N)\"\n"
+"320 K = INKEY(): IF K = 0 THEN 320\n"
+"330 IF K = 89 OR K = 121 THEN 110\n"
+"340 END\n"
+"400 LOCATE 15,4: PRINT \"CLEAN LANDING! VEL:\";V: RETURN\n"
+"500 LOCATE 15,4: PRINT \"CRASH! MISSION FAILED.\": RETURN\n";
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1098,6 +1138,13 @@ void loop()
   // memory free
   printnum(arrays_top-program_end);
   printmsg(memorymsg);
+
+  // If memory is empty on boot, auto-load the welcome program
+  if(program_end == program_start) {
+    inStream = kStreamMemory;
+    memPtr = welcome_program;
+    inhibitOutput = true;
+  }
 
 warmstart:
   // this signifies that it is running in 'direct' mode.
@@ -2845,6 +2892,12 @@ static int inchar()
       goto inchar_loadfinish;
     return v;
 #endif
+
+  case kStreamMemory:
+    v = pgm_read_byte(memPtr++);
+    if(v == '\0')
+      goto inchar_loadfinish;
+    return v;
 
   case kStreamSerial:
   default:
