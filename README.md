@@ -383,7 +383,9 @@ RSEED AREAD(0)    ' seed from floating analogue pin
 
 ### Display  *(AVR only)*
 
-The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime. With the default 6×8 font: 40 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (239,223) bottom-right.
+The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime. With the default 6×8 font: 34 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (207,223) bottom-right.
+
+**Resolution limit:** 208px wide (26 bytes/row) is the maximum for correct timing at 16 MHz. `render_line3c` at 28+ bytes/row overruns the 1024-cycle Timer1 period, locking out the Timer0 ISR and breaking `millis()`/`delay()`.
 
 Color values: `0` = black (erase), `1` = white (draw), `2` = invert.
 

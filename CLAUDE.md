@@ -34,7 +34,7 @@ All features are toggled via `#define` near the top of `AVR_BASIC_COMPUTER.ino`.
 ## Memory
 
 On boot the interpreter prints `N bytes free` — this is the BASIC program space.  
-Current reading: **6761 bytes free** (ATmega 1284p @ 16 MHz, 240×224 framebuffer, font6x8, ENABLE_TONES on). Previous reading was 7732 bytes at 208px wide; widening to 240px cost 896 bytes of heap (framebuffer 5824 → 6720 bytes).  
+Current reading: **~7732 bytes free** (ATmega 1284p @ 16 MHz, 208×224 framebuffer, font6x8, ENABLE_TONES on). The framebuffer is locked at 26 bytes/row (208px) — 28+ bytes/row causes render_line3c to overrun the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay() timing.  
 See the `kRamStaticUsage` comment in the sketch for recalibration instructions.
 
 ## Architecture
