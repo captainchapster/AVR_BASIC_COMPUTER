@@ -306,6 +306,7 @@ static const unsigned char keywords[] PROGMEM = {
   'P','L','O','T'+0x80,
   'S','D','E','F'+0x80,
   'S','P','R','I','T','E'+0x80,
+  'S','E','D','I','T'+0x80,
   0
 };
 
@@ -344,6 +345,7 @@ enum {
   KW_PLOT,
   KW_SDEF,
   KW_SPRITE,
+  KW_SEDIT,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -1611,6 +1613,75 @@ interperateAtTxtpos:
   case KW_ECHAIN:
     goto echain;
 #endif
+
+  case KW_SEDIT:
+    {
+      short int id;
+      expression_error = 0;
+      id = expression();
+      if(expression_error || id < 0 || id > 255) goto qwhat;
+
+      // Find or create sprite data
+      int idx = -1;
+      for(int i=0; i<num_sprites; i++) {
+        if(sprite_tab[i].id == (unsigned char)id) { idx = i; break; }
+      }
+
+      unsigned char *sdata;
+      if(idx == -1) {
+        if(num_sprites >= MAX_SPRITES) goto qsorry;
+        if(arrays_top - program_end < SPRITE_SIZE + 10) goto qsorry;
+        arrays_top -= SPRITE_SIZE;
+        sdata = arrays_top;
+        for(int i=0; i<8; i++) sdata[i] = 0; // init empty
+        sprite_tab[num_sprites].id = (unsigned char)id;
+        sprite_tab[num_sprites].data = sdata;
+        num_sprites++;
+      } else {
+        sdata = sprite_tab[idx].data;
+      }
+
+#ifndef PC_BUILD
+      TV.clear_screen();
+      TV.select_font(font4x6);
+      TV.set_cursor(0,0); TV.print("SPRITE EDITOR - ID:"); TV.print(id);
+      TV.set_cursor(0,210); TV.print("WASD:MOVE SPACE:TOGGLE ENTER:SAVE");
+
+      uint8_t cx = 0, cy = 0;
+      bool editing = true;
+      while(editing) {
+        // Draw 8x8 grid (zoomed)
+        for(int r=0; r<8; r++) {
+          for(int c=0; c<8; c++) {
+            bool set = (sdata[r] & (0x80 >> c));
+            TV.draw_rect(c*16 + 40, r*16 + 30, 14, 14, 1, set ? 1 : 0);
+          }
+        }
+        // Draw cursor (XOR box)
+        TV.draw_rect(cx*16 + 40, cy*16 + 30, 14, 14, 2);
+
+        // Wait for key
+        while(!keyboard.available());
+        int k = kb_read();
+        
+        // Erase cursor for next move
+        TV.draw_rect(cx*16 + 40, cy*16 + 30, 14, 14, 2);
+
+        if(k == 'w' || k == 'W') { if(cy > 0) cy--; }
+        else if(k == 's' || k == 'S') { if(cy < 7) cy++; }
+        else if(k == 'a' || k == 'A') { if(cx > 0) cx--; }
+        else if(k == 'd' || k == 'D') { if(cx < 7) cx++; }
+        else if(k == ' ') { sdata[cy] ^= (0x80 >> cx); }
+        else if(k == 'c' || k == 'C') { for(int i=0; i<8; i++) sdata[i] = 0; }
+        else if(k == 'i' || k == 'I') { for(int i=0; i<8; i++) sdata[i] = ~sdata[i]; }
+        else if(k == CR || k == NL || k == KEY_ESC) { editing = false; }
+      }
+      TV.select_font(DISPLAY_FONT);
+      TV.clear_screen();
+      g_cur_x = 0; g_cur_y = 0;
+#endif
+      goto warmstart;
+    }
 
   case KW_DEFAULT:
     goto assignment;
