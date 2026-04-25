@@ -184,6 +184,7 @@ static unsigned char outStream = kStreamSerial;
 static const char * memPtr = NULL;
 
 const char welcome_program[] PROGMEM = 
+"NEW\n"
 "10 CLS\n"
 "20 SDEF 1, $3C, $42, $BD, $81, $A5, $81, $42, $3C\n"
 "30 SDEF 2, $18, $18, $3C, $3C, $7E, $7E, $DB, $00\n"
@@ -205,21 +206,21 @@ const char welcome_program[] PROGMEM =
 "190 IF K = 32 THEN T = 5\n"
 "200 IF T > F THEN T = F\n"
 "210 IF T > 0 THEN F = F - T\n"
-"220 SPRITE 1, X, Y, 2: SPRITE 2, X, Y+8, 2\n"
-"230 IF O > 0 THEN SPRITE 3, X, Y+14, 2\n"
-"240 V = V + G - T: Y = Y + V\n"
+"220 SPRITE 1, X, Y/100, 2: SPRITE 2, X, Y/100+8, 2\n"
+"230 IF O > 0 THEN SPRITE 3, X, Y/100+14, 2\n"
+"240 V = V + G - (T * 3): Y = Y + V\n"
 "250 IF Y < 0 THEN Y = 0: V = 0\n"
-"260 SPRITE 1, X, Y, 2: SPRITE 2, X, Y+8, 2\n"
-"270 IF T > 0 THEN SPRITE 3, X, Y+14, 2\n"
-"280 O = T: DELAY 100\n"
+"260 SPRITE 1, X, Y/100, 2: SPRITE 2, X, Y/100+8, 2\n"
+"270 IF T > 0 THEN SPRITE 3, X, Y/100+14, 2\n"
+"280 O = T: DELAY 50\n"
 "290 WEND\n"
-"300 SPRITE 1, X, Y, 1: SPRITE 2, X, Y+8, 1\n"
-"310 IF V <= 5 AND X > 50 AND X < 110 THEN GOSUB 400 ELSE GOSUB 500\n"
+"300 SPRITE 1, X, Y/100, 1: SPRITE 2, X, Y/100+8, 1\n"
+"310 IF V <= 200 AND X > 50 AND X < 110 THEN GOSUB 400 ELSE GOSUB 500\n"
 "320 LOCATE 20,5: PRINT \"PLAY AGAIN? (Y/N)\"\n"
 "330 K = INKEY(): IF K = 0 THEN 330\n"
 "340 IF K = 89 OR K = 121 THEN 110\n"
 "350 END\n"
-"400 LOCATE 15,4: PRINT \"CLEAN LANDING! VEL:\";V: RETURN\n"
+"400 LOCATE 15,4: PRINT \"CLEAN LANDING! VEL:\";V/10: RETURN\n"
 "500 LOCATE 15,4: PRINT \"CRASH! MISSION FAILED.\": RETURN\n";
 
 
