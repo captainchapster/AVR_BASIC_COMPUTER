@@ -261,6 +261,8 @@ static const unsigned char keywords[] PROGMEM = {
   'W','E','N','D'+0x80,
   'D','I','M'+0x80,
   'P','L','O','T'+0x80,
+  'S','D','E','F'+0x80,
+  'S','P','R','I','T','E'+0x80,
   0
 };
 
@@ -297,6 +299,8 @@ enum {
   KW_WHILE, KW_WEND,
   KW_DIM,
   KW_PLOT,
+  KW_SDEF,
+  KW_SPRITE,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -422,6 +426,17 @@ struct array_entry_t {
 static struct array_entry_t array_tab[MAX_ARRAYS];
 static uint8_t              num_arrays;
 static unsigned char       *arrays_top;
+
+// Sprite support: data carved downward from arrays_top.
+#define MAX_SPRITES 16
+#define SPRITE_SIZE 8
+struct sprite_entry_t {
+  unsigned char  id;
+  unsigned char *data;
+};
+static struct sprite_entry_t sprite_tab[MAX_SPRITES];
+static uint8_t               num_sprites;
+
 #define STACK_GOSUB_FLAG  'G'
 #define STACK_FOR_FLAG    'F'
 #define STACK_WHILE_FLAG  'W'
@@ -1065,6 +1080,7 @@ void loop()
   variables_begin = stack_limit - 27*VAR_SIZE;
   arrays_top = variables_begin;
   num_arrays = 0;
+  num_sprites = 0;
 
   // memory free
   printnum(arrays_top-program_end);
@@ -1276,6 +1292,7 @@ interperateAtTxtpos:
     program_end = program_start;
     arrays_top = variables_begin;
     num_arrays = 0;
+    num_sprites = 0;
     goto prompt;
   case KW_RUN:
     current_line = program_start;
@@ -1418,6 +1435,82 @@ interperateAtTxtpos:
     goto dim_stmt;
   case KW_PLOT:
     goto do_plot;
+  case KW_SDEF:
+    {
+      short int id;
+      expression_error = 0;
+      id = expression();
+      if(expression_error || id < 0 || id > 255) goto qwhat;
+
+      // Find or create
+      int idx = -1;
+      for(int i=0; i<num_sprites; i++) {
+        if(sprite_tab[i].id == (unsigned char)id) { idx = i; break; }
+      }
+
+      unsigned char *sdata;
+      if(idx == -1) {
+        if(num_sprites >= MAX_SPRITES) goto qsorry;
+        if(arrays_top - program_end < SPRITE_SIZE + 10) goto qsorry;
+        arrays_top -= SPRITE_SIZE;
+        sdata = arrays_top;
+        sprite_tab[num_sprites].id = (unsigned char)id;
+        sprite_tab[num_sprites].data = sdata;
+        num_sprites++;
+      } else {
+        sdata = sprite_tab[idx].data;
+      }
+
+      for(int i=0; i<SPRITE_SIZE; i++) {
+        ignore_blanks();
+        if(*txtpos != ',') goto qwhat;
+        txtpos++;
+        expression_error = 0;
+        short int b = expression();
+        if(expression_error) goto qwhat;
+        sdata[i] = (unsigned char)b;
+      }
+      goto run_next_statement;
+    }
+
+  case KW_SPRITE:
+    {
+      short int id, x, y, c = 1;
+      expression_error = 0;
+      id = expression();
+      if(expression_error) goto qwhat;
+      ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+      x = expression(); if(expression_error) goto qwhat;
+      ignore_blanks(); if(*txtpos != ',') goto qwhat; txtpos++;
+      y = expression(); if(expression_error) goto qwhat;
+      ignore_blanks();
+      if(*txtpos == ',') {
+        txtpos++;
+        c = expression();
+        if(expression_error) goto qwhat;
+      }
+      if(!at_eol()) goto qwhat;
+      
+      // Find sprite
+      unsigned char *sdata = NULL;
+      for(int i=0; i<num_sprites; i++) {
+        if(sprite_tab[i].id == (unsigned char)id) { sdata = sprite_tab[i].data; break; }
+      }
+      if(!sdata) goto qhow;
+
+#ifndef PC_BUILD
+      for(int i=0; i<SPRITE_SIZE; i++) {
+        unsigned char b = sdata[i];
+        for(int j=0; j<8; j++) {
+          if(b & (0x80 >> j)) {
+            TV.set_pixel((uint8_t)x+j, (uint8_t)y+i, (char)c);
+          }
+        }
+      }
+#endif
+      goto run_next_statement;
+    }
+
   case KW_ON:
     goto on_stmt;
   case KW_WHILE:
