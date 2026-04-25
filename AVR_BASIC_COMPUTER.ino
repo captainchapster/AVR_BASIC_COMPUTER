@@ -1562,11 +1562,17 @@ interperateAtTxtpos:
       if(!sdata) goto qhow;
 
 #ifndef PC_BUILD
+      uint8_t sw = TV.hres();
+      uint8_t sh = TV.vres();
       for(int i=0; i<SPRITE_SIZE; i++) {
+        int py = y + i;
+        if(py < 0 || py >= sh) continue;
         unsigned char b = sdata[i];
         for(int j=0; j<8; j++) {
+          int px = x + j;
+          if(px < 0 || px >= sw) continue;
           if(b & (0x80 >> j)) {
-            TV.set_pixel((uint8_t)x+j, (uint8_t)y+i, (char)c);
+            TV.set_pixel((uint8_t)px, (uint8_t)py, (char)c);
           }
         }
       }
