@@ -143,8 +143,12 @@ static unsigned char inStream = kStreamSerial;
 static unsigned char outStream = kStreamSerial;
 static const char * memPtr = NULL;
 
-const char welcome_program[] PROGMEM = 
-"NEW\n"
+// ---- Built-in demo library (flash storage) ----------------------------------
+
+static const char demo0_name[] PROGMEM = "LUNAR LANDER";
+static const char demo1_name[] PROGMEM = "BOUNCE BALL";
+
+static const char prog_lander[] PROGMEM =
 "10 CLS\n"
 "20 SDEF 1, $3C, $42, $BD, $81, $A5, $81, $42, $3C\n"
 "30 SDEF 2, $18, $18, $3C, $3C, $7E, $7E, $DB, $00\n"
@@ -183,7 +187,27 @@ const char welcome_program[] PROGMEM =
 "400 LOCATE 15,4: PRINT \"CLEAN LANDING! VEL:\";V/10;\".\";V%10: RETURN\n"
 "500 LOCATE 15,4: PRINT \"CRASH! MISSION FAILED.\": RETURN\n";
 
+static const char prog_bounce[] PROGMEM =
+"10 CLS\n"
+"20 SDEF 1,$18,$3C,$7E,$FF,$FF,$7E,$3C,$18\n"
+"30 X=50: Y=50: DX=3: DY=2\n"
+"40 SPRITE 1,X,Y,1\n"
+"50 K=INKEY(): IF K<>0 THEN END\n"
+"60 SPRITE 1,X,Y,2\n"
+"70 X=X+DX: Y=Y+DY\n"
+"80 IF X<0 THEN DX=ABS(DX)\n"
+"90 IF X>199 THEN DX=0-ABS(DX)\n"
+"100 IF Y<0 THEN DY=ABS(DY)\n"
+"110 IF Y>215 THEN DY=0-ABS(DY)\n"
+"120 SPRITE 1,X,Y,2\n"
+"130 DELAY 16\n"
+"140 GOTO 50\n";
 
+#define NUM_DEMOS 2
+static const char * const demo_names[NUM_DEMOS] PROGMEM = { demo0_name, demo1_name };
+static const char * const demo_progs[NUM_DEMOS] PROGMEM = { prog_lander, prog_bounce };
+
+// -----------------------------------------------------------------------------
 
 ////////////////////////////////////////////////////////////////////////////////
 // ASCII Characters
@@ -265,6 +289,7 @@ static const unsigned char keywords[] PROGMEM = {
   'S','D','E','F'+0x80,
   'S','P','R','I','T','E'+0x80,
   'S','E','D','I','T'+0x80,
+  'D','E','M','O','S'+0x80,
   0
 };
 
@@ -304,6 +329,7 @@ enum {
   KW_SDEF,
   KW_SPRITE,
   KW_SEDIT,
+  KW_DEMOS,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -1080,13 +1106,6 @@ void loop()
   printnum(arrays_top-program_end);
   printmsg(memorymsg);
 
-  // If memory is empty on boot, auto-load the welcome program
-  if(program_end == program_start) {
-    inStream = kStreamMemory;
-    memPtr = welcome_program;
-    inhibitOutput = true;
-  }
-
 warmstart:
   // this signifies that it is running in 'direct' mode.
   current_line = 0;
@@ -1614,6 +1633,9 @@ interperateAtTxtpos:
       g_cur_x = 0; g_cur_y = 0;
       goto warmstart;
     }
+
+  case KW_DEMOS:
+    goto demos_menu;
 
   case KW_DEFAULT:
     goto assignment;
@@ -2609,6 +2631,54 @@ wend_stmt:
       }
     }
     goto qhow; // no matching WHILE frame
+  }
+
+demos_menu:
+  {
+    TV.clear_screen();
+    TV.select_font(DISPLAY_FONT);
+    g_cur_x = 0; g_cur_y = 0;
+
+    uint8_t demos_sel = 0;
+    while(true) {
+      TV.set_cursor(0, 0);
+      TV.print("  BUILT-IN DEMOS");
+      TV.set_cursor(0, FONT_H);
+      TV.print("W/S:MOVE  ENTER:RUN  ESC:EXIT");
+      TV.set_cursor(0, 2 * FONT_H);
+      TV.print("------------------------------");
+
+      for(uint8_t di = 0; di < NUM_DEMOS; di++) {
+        TV.set_cursor(0, (di + 3) * FONT_H);
+        TV.print(di == demos_sel ? "> " : "  ");
+        const char *nm = (const char *)pgm_read_word(&demo_names[di]);
+        uint8_t j = 0; char ch;
+        while((ch = pgm_read_byte(nm + j++))) TV.print(ch);
+        TV.print("                ");  // clear line remainder
+      }
+
+      while(!keyboard.available());
+      int k = kb_read();
+
+      if(k == 'w' || k == 'W') { if(demos_sel > 0) demos_sel--; }
+      else if(k == 's' || k == 'S') { if(demos_sel < NUM_DEMOS - 1) demos_sel++; }
+      else if(k == CR || k == NL) {
+        program_end = program_start;
+        arrays_top = variables_begin;
+        num_arrays = 0;
+        num_sprites = 0;
+        inStream = kStreamMemory;
+        memPtr = (const char *)pgm_read_word(&demo_progs[demos_sel]);
+        inhibitOutput = true;
+        runAfterLoad = true;
+        goto warmstart;
+      }
+      else if(k == KEY_ESC) {
+        TV.clear_screen();
+        g_cur_x = 0; g_cur_y = 0;
+        goto warmstart;
+      }
+    }
   }
 }
 
