@@ -7,37 +7,6 @@
 
 #define kVersion "v0.26"
 
-// Uncomment to build as a native Windows console app (no hardware required).
-// #define PC_BUILD
-
-#ifdef PC_BUILD
-// ---- PC host stubs -------------------------------------------------------
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <math.h>
-#include <windows.h>
-#include <conio.h>
-#define PROGMEM
-#define pgm_read_byte(addr) (*(const unsigned char *)(addr))
-#define RAMEND 0xFFFF
-#define INPUT  0
-#define OUTPUT 1
-// windows.h defines boolean as unsigned char — reuse it, don't redefine
-static unsigned long _pc_start_ms;
-static unsigned long millis()              { return GetTickCount() - _pc_start_ms; }
-static void          delay(unsigned long ms) { Sleep(ms); }
-static void randomSeed(long s)             { srand((unsigned int)s); }
-static long random(long n)                 { return n ? rand() % n : 0; }
-static void pinMode(int, int)              {}
-static int  digitalRead(int)               { return 0; }
-static int  analogRead(int)                { return 0; }
-static void digitalWrite(int, int)         {}
-static void analogWrite(int, int)          {}
-static void tone(int, int, int)            {}
-static void noTone(int)                    {}
-// --------------------------------------------------------------------------
-#else
 /*
 * Additional Libraries
 */
@@ -54,7 +23,6 @@ static void noTone(int)                    {}
 
 PS2uartKeyboard keyboard;
 TVout TV;
-#endif // PC_BUILD
 
 
 #define ARDUINO 1
@@ -66,10 +34,8 @@ TVout TV;
 // #define ENABLE_AUTORUN     // auto-run autorun.bas from SD card on boot
 #define ENABLE_TONES          // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
 
-#ifndef PC_BUILD
 #define ENABLE_EEPROM         // internal/external EEPROM save/load (disable for non-AVR)
 // #define ENABLE_EAUTORUN    // auto-run EEPROM-saved program on boot
-#endif
 
 #define kAutorunFilename  "autorun.bas"
 #define kPiezoPin 15  // PD7 = OC2A = TVout SND_PIN; unused in AVR build (TV.tone() has no pin arg)
@@ -96,9 +62,7 @@ TVout TV;
 
 ////////////////////////////////////////////////////////////////////////////////
 
-#ifndef PC_BUILD
 #include <avr/pgmspace.h>
-#endif
 
 #ifdef ENABLE_EEPROM
 #include <EEPROM.h>
@@ -151,11 +115,7 @@ File fp;
 #define kRamTones 0
 #endif
 
-#ifdef PC_BUILD
-#define kRamSize 8192
-#else
 #define kRamSize (RAMEND - kRamStaticUsage - kRamFileIO - kRamTones)
-#endif
 
 #ifdef ENABLE_FILEIO
 void cmd_Files(void);
@@ -244,10 +204,8 @@ static unsigned char expression_error;
 static unsigned char *tempsp;
 static int pending_key = -1; // one-key lookahead shared by breakcheck and INKEY
 
-#ifndef PC_BUILD
-static uint8_t g_cur_x = 0, g_cur_y = 0;  // shadow of TVout's private cursor position
-static void shadow_advance(uint8_t c);     // defined near outchar()
-#endif
+static uint8_t g_cur_x = 0, g_cur_y = 0;
+static void shadow_advance(uint8_t c);
 
 /***********************************************************/
 // Keyword table and constants - the last character has 0x80 added to it
@@ -683,16 +641,13 @@ static void getln(char prompt)
   outchar(prompt);
   txtpos = program_end + sizeof(LINENUM);
 
-#ifndef PC_BUILD
   unsigned long blink_ms = millis();
   bool cur_on = false;
-#endif
 
   while(1)
   {
     char c;
 
-#ifndef PC_BUILD
     if(inStream == kStreamSerial) {
       while(pending_key == -1 && !keyboard.available()) {
         if(millis() - blink_ms >= 500) {
@@ -714,7 +669,6 @@ static void getln(char prompt)
       if(pending_key != -1) { c = pending_key; pending_key = -1; }
       else c = kb_read();
     } else
-#endif
     c = inchar();
 
     switch(c)
@@ -731,7 +685,6 @@ static void getln(char prompt)
       if(txtpos == program_end + sizeof(LINENUM))  // don't backspace past start of input
         break;
       txtpos--;
-#ifndef PC_BUILD
       if(inStream == kStreamSerial && g_cur_x == 0 && g_cur_y >= FONT_H) {
         // cursor is at the start of a wrapped continuation row; TV's \b won't cross
         // a row boundary, so jump back to the end of the prior row manually.
@@ -744,7 +697,6 @@ static void getln(char prompt)
         TV.print_char(g_cur_x, g_cur_y, ' ');
         TV.set_cursor(g_cur_x, g_cur_y);
       } else
-#endif
         printmsgNoNL(backspacemsg);
       break;
     default:
@@ -892,16 +844,8 @@ static short int expr4(void)
     // Zero-argument functions — handle before the '(' check
     if(f == FUNC_INKEY) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-#ifdef PC_BUILD
-      if(pending_key == -1 && _kbhit()) {
-        int c = _getch();
-        if(c == 0 || c == 0xE0) { if(_kbhit()) _getch(); }
-        else pending_key = (unsigned char)c;
-      }
-#else
       if(pending_key == -1 && keyboard.available())
         pending_key = (unsigned char)kb_read();
-#endif
       if(pending_key != -1) {
         short int k = (short int)pending_key;
         pending_key = -1;
@@ -915,19 +859,11 @@ static short int expr4(void)
     }
     if(f == FUNC_SCRW) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-#ifdef PC_BUILD
-      return 80;
-#else
       return (short int)(TV.hres() / FONT_W);
-#endif
     }
     if(f == FUNC_SCRH) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-#ifdef PC_BUILD
-      return 24;
-#else
       return (short int)(TV.vres() / FONT_H);
-#endif
     }
 
     if(*txtpos != '(')
@@ -1563,7 +1499,6 @@ interperateAtTxtpos:
       }
       if(!sdata) goto qhow;
 
-#ifndef PC_BUILD
       uint8_t sw = TV.hres();
       uint8_t sh = TV.vres();
       for(int i=0; i<SPRITE_SIZE; i++) {
@@ -1578,7 +1513,6 @@ interperateAtTxtpos:
           }
         }
       }
-#endif
       goto run_next_statement;
     }
 
@@ -1641,7 +1575,6 @@ interperateAtTxtpos:
         sdata = sprite_tab[idx].data;
       }
 
-#ifndef PC_BUILD
       TV.clear_screen();
       TV.select_font(font4x6);
       TV.set_cursor(0,0); TV.print("SPRITE EDITOR - ID:"); TV.print(id);
@@ -1663,7 +1596,7 @@ interperateAtTxtpos:
         // Wait for key
         while(!keyboard.available());
         int k = kb_read();
-        
+
         // Erase cursor for next move
         TV.draw_rect(cx*16 + 40, cy*16 + 30, 14, 14, 2);
 
@@ -1679,7 +1612,6 @@ interperateAtTxtpos:
       TV.select_font(DISPLAY_FONT);
       TV.clear_screen();
       g_cur_x = 0; g_cur_y = 0;
-#endif
       goto warmstart;
     }
 
@@ -2314,12 +2246,8 @@ tonegen:
 #endif /* ENABLE_TONES */
 
 cls:
-#ifdef PC_BUILD
-  printf("\033[2J\033[H"); fflush(stdout);
-#else
   TV.clear_screen();
   g_cur_x = 0; g_cur_y = 0;
-#endif
   goto run_next_statement;
 
 locate:
@@ -2337,13 +2265,9 @@ locate:
     col = expression();
     if(expression_error) goto qwhat;
     if(!at_eol()) goto qwhat;
-#ifdef PC_BUILD
-    printf("\033[%d;%dH", row + 1, col + 1); fflush(stdout);
-#else
     TV.set_cursor(col * FONT_W, row * FONT_H);
     g_cur_x = (uint8_t)(col * FONT_W);
     g_cur_y = (uint8_t)(row * FONT_H);
-#endif
     goto run_next_statement;
   }
 
@@ -2359,9 +2283,7 @@ do_pixel:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-#ifndef PC_BUILD
     TV.set_pixel((uint8_t)x, (uint8_t)y, (char)c);
-#endif
   }
   goto run_next_statement;
 
@@ -2381,9 +2303,7 @@ do_line:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-#ifndef PC_BUILD
     TV.draw_line((uint8_t)x0, (uint8_t)y0, (uint8_t)x1, (uint8_t)y1, (char)c);
-#endif
   }
   goto run_next_statement;
 
@@ -2403,9 +2323,7 @@ do_box:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-#ifndef PC_BUILD
     TV.draw_rect((uint8_t)x, (uint8_t)y, (uint8_t)w, (uint8_t)h, (char)c);
-#endif
   }
   goto run_next_statement;
 
@@ -2423,9 +2341,7 @@ do_circle:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-#ifndef PC_BUILD
     TV.draw_circle((uint8_t)x, (uint8_t)y, (uint8_t)r, (char)c);
-#endif
   }
   goto run_next_statement;
 
@@ -2485,12 +2401,8 @@ do_plot:
     short int ymin_v = 0, ymax_v = 0;
     bool has_xrange = false, has_yrange = false;
 
-#ifndef PC_BUILD
     uint8_t sw = TV.hres();
     uint8_t sh = TV.vres();
-#else
-    uint8_t sw = 80; uint8_t sh = 24;
-#endif
 
     xmax_v = (short int)(sw - 1);
 
@@ -2568,9 +2480,7 @@ do_plot:
       }
 
       if(py >= 0 && py < (int)sh) {
-#ifndef PC_BUILD
         TV.set_pixel((uint8_t)px, (uint8_t)py, 1);
-#endif
       }
     }
 
@@ -2752,35 +2662,6 @@ static void line_terminator(void)
 
 /***********************************************************/
 
-#ifdef PC_BUILD
-void setup()
-{
-  _pc_start_ms = GetTickCount();
-
-  // Enable ANSI escape codes and raw (no-echo, no-line-buffer) input
-  HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-  DWORD  omode = 0;
-  GetConsoleMode(hOut, &omode);
-  SetConsoleMode(hOut, omode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-
-  HANDLE hIn  = GetStdHandle(STD_INPUT_HANDLE);
-  DWORD  imode = 0;
-  GetConsoleMode(hIn, &imode);
-  SetConsoleMode(hIn, imode & ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT));
-
-  printf("\n%s\n", sentinel);
-  printmsg(initmsg);
-}
-
-int main()
-{
-  setup();
-  loop();
-  return 0;
-}
-
-#else // AVR build
-
 static void shadow_advance(uint8_t c) {
     uint8_t fw = FONT_W;
     uint8_t fh = FONT_H;
@@ -2920,8 +2801,6 @@ void setup()
 #endif
 }
 
-#endif // PC_BUILD
-
 
 /***********************************************************/
 static unsigned char breakcheck(void)
@@ -2929,20 +2808,11 @@ static unsigned char breakcheck(void)
   // Drain the entire keyboard buffer every call so ESC is never buried behind
   // other keys. Any key that is ESC breaks immediately; the last printable key
   // is kept in pending_key for INKEY(); CR/NL/0 are silently discarded.
-#ifdef PC_BUILD
-  while (_kbhit()) {
-    int c = _getch();
-    if (c == 0 || c == 0xE0) { if (_kbhit()) _getch(); continue; }
-    if ((unsigned char)c == KEY_ESC) { pending_key = -1; return 1; }
-    if (c != CR && c != NL) pending_key = (unsigned char)c;
-  }
-#else
   while (keyboard.available()) {
     int k = kb_read();
     if (k == KEY_ESC) { pending_key = -1; return 1; }
     if (k != 0 && k != CR && k != NL) pending_key = k;
   }
-#endif
   // Also check a key that was pre-loaded into pending_key by a prior INKEY() path.
   if (pending_key == KEY_ESC) { pending_key = -1; return 1; }
   if (pending_key == 0 || pending_key == CR || pending_key == NL) pending_key = -1;
@@ -2981,17 +2851,6 @@ static int inchar()
 
   case kStreamSerial:
   default:
-#ifdef PC_BUILD
-    {
-      int c;
-      do {
-        if(pending_key != -1) { c = pending_key; pending_key = -1; return c; }
-        c = _getch();
-        if(c == 0 || c == 0xE0) { if(_kbhit()) _getch(); c = 0; }
-      } while(c == 0);
-      return c;
-    }
-#else
     while(pending_key == -1 && !keyboard.available()) {}
     if(pending_key != -1) {
       int k = pending_key;
@@ -2999,7 +2858,6 @@ static int inchar()
       return k;
     }
     return kb_read();
-#endif
   }
 
 inchar_loadfinish:
@@ -3030,12 +2888,8 @@ static void outchar(unsigned char c)
     return;
   }
 #endif
-#ifdef PC_BUILD
-  putchar(c); fflush(stdout);
-#else
   TV.print((char)c);
   shadow_advance(c);
-#endif
 }
 
 /***********************************************************/
