@@ -791,6 +791,19 @@ static short int expr4(void)
     return 0;
   }
 
+  if(*txtpos == '$')
+  {
+    short int a = 0;
+    txtpos++;
+    while(1) {
+      if(*txtpos >= '0' && *txtpos <= '9') a = a*16 + (*txtpos - '0');
+      else if(*txtpos >= 'A' && *txtpos <= 'F') a = a*16 + (*txtpos - 'A' + 10);
+      else break;
+      txtpos++;
+    }
+    return a;
+  }
+
   if(*txtpos >= '1' && *txtpos <= '9')
   {
     short int a = 0;
