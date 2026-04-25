@@ -132,10 +132,12 @@ File fp;
 //   2. program_array_size = N + STACK_SIZE + 27*VAR_SIZE  (currently N + 104)
 //   3. kRamStaticUsage    = RAMEND - program_array_size
 //
-// Current calibration (ATmega 1284p @ 16 MHz, 240x224 framebuffer, font6x8, PS2uartKeyboard, SPIEEPROM):
-//   TVout framebuffer: 30 bytes/row × 224 rows = 6720 bytes (heap-allocated by TVout::begin).
-//   6761 bytes free  ->  program[] = 6865  ->  kRamStaticUsage = 16639 - 6865 - 40 (kRamTones) = 9734
-#define kRamStaticUsage 9734
+// Current calibration (ATmega 1284p @ 16 MHz, 224x224 framebuffer, font6x8, PS2uartKeyboard, SPIEEPROM):
+//   TVout framebuffer: 28 bytes/row × 224 rows = 6272 bytes (heap-allocated by TVout::begin).
+//   240px (30 bytes/row) caused Timer0/millis malfunction — 51-cycle ISR headroom was too narrow.
+//   224px (28 bytes/row) gives ~98-cycle headroom; timing correct.
+//   Theoretical: kRamSize = 16639 - 9286 - 40 = 7313; bytes_free ≈ 7313 - 104 = 7209. Calibrate after flash.
+#define kRamStaticUsage 9286
 
 #ifdef ENABLE_FILEIO
 #define kRamFileIO 1100
@@ -2642,7 +2644,7 @@ void setup()
   ps2_host_send(0xF4);      // Enable Scanning — modern keyboards need this
   delay(10);
 
-  TV.begin(PAL, 240, 224);  // 240px wide (30 bytes/row, max for render_line3c at 16 MHz), 224 lines
+  TV.begin(PAL, 224, 224);  // 224px wide (28 bytes/row); 30 bytes caused Timer0/millis conflict
 #ifdef DISPLAY_H_START_US
   TV.force_outstart(DISPLAY_H_START_US);
 #endif
