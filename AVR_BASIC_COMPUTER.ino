@@ -194,10 +194,11 @@ const char welcome_program[] PROGMEM =
 "80 LOCATE 8,2: PRINT \"LND VEL < 5 TO WIN\"\n"
 "90 LOCATE 11,5: PRINT \"PRESS ANY KEY...\"\n"
 "100 K = INKEY(): IF K = 0 THEN 100\n"
-"110 CLS: Y = 20: X = 100: V = 0: F = 250: G = 1: T = 0\n"
-"120 LINE 0,180,50,160: LINE 50,160,110,160: LINE 110,160,160,180: LINE 160,180,207,170\n"
-"130 LINE 0,181,207,181: LOCATE 26,10: PRINT \"[ LANDING PAD ]\"\n"
-"140 WHILE Y < 144\n"
+"110 CLS: Y = 20: X = 100: V = 0: F = 250: G = 1: T = 0: O = 0\n"
+"120 SPRITE 1, X, Y, 1: SPRITE 2, X, Y+8, 1\n"
+"130 LINE 0,180,50,160: LINE 50,160,110,160: LINE 110,160,160,180: LINE 160,180,207,170\n"
+"140 LINE 0,181,207,181: LOCATE 26,10: PRINT \"[ LANDING PAD ]\"\n"
+"150 WHILE Y < 144\n"
 "150 LOCATE 0,0: PRINT \"ALT:\";144-Y;\" VEL:\";V;\" FUEL:\";F;\"  \"\n"
 "160 K = INKEY()\n"
 "170 IF K >= 48 AND K <= 53 THEN T = K - 48\n"
@@ -1440,7 +1441,7 @@ interperateAtTxtpos:
   case KW_GOTO:
     expression_error = 0;
     linenum = expression();
-    if(expression_error || *txtpos != NL)
+    if(expression_error || !at_eol())
       goto qhow;
     current_line = findline();
     goto execline;
@@ -1787,7 +1788,7 @@ forloop:
 gosub:
   expression_error = 0;
   linenum = expression();
-  if(!expression_error && *txtpos == NL)
+  if(!expression_error && at_eol())
   {
     struct stack_gosub_frame *f;
     if(sp1 - sizeof(struct stack_gosub_frame) < stack_limit)
