@@ -707,6 +707,8 @@ static void getln(char prompt)
       line_terminator();
       txtpos[0] = NL;
       return;
+    case KEY_ESC:
+      break;  // ignore at the prompt; ESC is only meaningful as a break during execution
     case CTRLH:
       if(txtpos == program_end + sizeof(LINENUM))  // don't backspace past start of input
         break;
