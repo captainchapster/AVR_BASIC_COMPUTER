@@ -3222,10 +3222,10 @@ static void boot_splash() {
     TV.draw_line(8, 188, 199, 188, WHITE);
     delay(100);
 
-    // Stage 7 — blinking footer; wait up to 4 s or any keypress
+    // Stage 7 — blinking footer; wait up to 10 s or any keypress
     unsigned long t0 = millis(), blink_t = millis();
     bool blink_on = true;
-    while (!keyboard.available() && millis() - t0 < 4000UL) {
+    while (!keyboard.available() && millis() - t0 < 10000UL) {
         if (millis() - blink_t >= 500UL) {
             blink_t = millis();
             blink_on = !blink_on;
@@ -3263,6 +3263,19 @@ void setup()
 #endif
 
   boot_splash();
+
+  TV.println(sentinel);
+  g_cur_x = 0; g_cur_y = FONT_H;  // seed shadow cursor after direct TV.println
+  printmsgNoNL(initmsg);
+  outchar(' ');
+  printnum(TV.hres() / FONT_W);
+  outchar('x');
+  printnum(TV.vres() / FONT_H);
+  line_terminator();
+#ifdef ENABLE_EEPROM
+  printnum(use_ecard ? 8192 : (E2END + 1));
+  printmsg(eeprommsg);
+#endif
 
 #ifdef ENABLE_EEPROM
   if (g_settings.flags & SETTINGS_FLAG_AUTORUN) {
