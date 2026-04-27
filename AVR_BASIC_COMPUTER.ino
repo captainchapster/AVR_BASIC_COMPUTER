@@ -40,11 +40,17 @@ TVout TV;
 #define kAutorunFilename  "autorun.bas"
 #define kPiezoPin 15  // PD7 = OC2A = TVout SND_PIN; unused in AVR build (TV.tone() has no pin arg)
 
-// Font selection — change both the font name and the pixel dimensions together.
-// Available: font4x6 (4,6)  font6x8 (6,8)  font8x8 (8,8)  font8x8ext (8,8)
-#define DISPLAY_FONT font6x8
-#define FONT_W 6
-#define FONT_H 8
+// Font selection — changed at runtime via SETTINGS (persisted to EEPROM).
+// These tables are indexed by settings_t.font (0..3).
+static const unsigned char * const font_table[]   = { font4x6, font6x8, font8x8, font8x8ext };
+static const uint8_t               font_w_table[] = { 4, 6, 8, 8 };
+static const uint8_t               font_h_table[] = { 6, 8, 8, 8 };
+static const unsigned char *g_font_ptr = font6x8;  // updated by settings_apply()
+static uint8_t              g_font_w   = 6;
+static uint8_t              g_font_h   = 8;
+#define DISPLAY_FONT g_font_ptr
+#define FONT_W       g_font_w
+#define FONT_H       g_font_h
 
 // Composite video position tuning — adjust if your monitor shows large borders.
 // Both are optional: comment them out to use TVout's auto-calculated defaults.
@@ -236,6 +242,42 @@ static uint8_t history_len = 0;
 static uint8_t g_cur_x = 0, g_cur_y = 0;
 static void shadow_advance(uint8_t c);
 
+// ---- Persistent user settings ----
+// Stored in the top SETTINGS_SIZE bytes of internal EEPROM (always internal,
+// regardless of whether programs use the external SPI EEPROM).
+// FORMAT stops before SETTINGS_ADDR so these survive a program format.
+struct settings_t { uint8_t font; uint8_t blink; };
+#define SETTINGS_MAGIC 0xBB
+#define SETTINGS_SIZE  3                             // 1 byte magic + 2 bytes data
+#define SETTINGS_ADDR  (E2END - SETTINGS_SIZE + 1)  // first reserved address
+
+static settings_t g_settings = { 1, 1 };            // defaults: font6x8, 500ms blink
+
+#ifdef ENABLE_EEPROM
+static void settings_load() {
+    if (EEPROM.read(SETTINGS_ADDR) != SETTINGS_MAGIC) return;
+    uint8_t f = EEPROM.read(SETTINGS_ADDR + 1);
+    uint8_t b = EEPROM.read(SETTINGS_ADDR + 2);
+    g_settings.font  = (f < 4) ? f : 1;
+    g_settings.blink = (b < 4) ? b : 1;
+}
+static void settings_save() {
+    EEPROM.write(SETTINGS_ADDR,     SETTINGS_MAGIC);
+    EEPROM.write(SETTINGS_ADDR + 1, g_settings.font);
+    EEPROM.write(SETTINGS_ADDR + 2, g_settings.blink);
+}
+#else
+static void settings_load() {}
+static void settings_save() {}
+#endif
+
+static void settings_apply() {
+    g_font_ptr = font_table[g_settings.font];
+    g_font_w   = font_w_table[g_settings.font];
+    g_font_h   = font_h_table[g_settings.font];
+    TV.select_font(g_font_ptr);
+}
+
 /***********************************************************/
 // Keyword table and constants - the last character has 0x80 added to it
 static const unsigned char keywords[] PROGMEM = {
@@ -294,6 +336,7 @@ static const unsigned char keywords[] PROGMEM = {
   'S','D','E','F'+0x80,
   'S','P','R','I','T','E'+0x80,
   'S','E','D','I','T'+0x80,
+  'S','E','T','T','I','N','G','S'+0x80,
   'D','E','M','O','S'+0x80,
   0
 };
@@ -334,6 +377,7 @@ enum {
   KW_SDEF,
   KW_SPRITE,
   KW_SEDIT,
+  KW_SETTINGS,
   KW_DEMOS,
   KW_DEFAULT /* always the final one*/
 };
@@ -672,6 +716,8 @@ static void getln(char prompt)
   outchar(prompt);
   txtpos = program_end + sizeof(LINENUM);
 
+  static const uint16_t blink_rate_table[4] = { 250, 500, 1000, 0 };
+  uint16_t blink_interval = blink_rate_table[g_settings.blink];
   unsigned long blink_ms = millis();
   bool cur_on = false;
 
@@ -681,7 +727,7 @@ static void getln(char prompt)
 
     if(inStream == kStreamSerial) {
       while(pending_key == -1 && !keyboard.available()) {
-        if(millis() - blink_ms >= 500) {
+        if(blink_interval > 0 && millis() - blink_ms >= blink_interval) {
           blink_ms = millis();
           cur_on = !cur_on;
           // g_cur_x/g_cur_y are kept exact by shadow_advance() in outchar()
@@ -1669,6 +1715,9 @@ interperateAtTxtpos:
       goto warmstart;
     }
 
+  case KW_SETTINGS:
+    goto settings_menu;
+
   case KW_DEMOS:
     goto demos_menu;
 
@@ -1709,7 +1758,7 @@ elist:
 
 eformat:
   {
-    int eformat_max = use_ecard ? 8191 : E2END;
+    int eformat_max = use_ecard ? 8191 : SETTINGS_ADDR;  // preserve settings bytes
     for(int i = 0; i < eformat_max; i++)
     {
       if((i & 0x03f) == 0x20) outchar('.');
@@ -2668,6 +2717,70 @@ wend_stmt:
     goto qhow; // no matching WHILE frame
   }
 
+settings_menu:
+  {
+    static const char sm_fn0[] PROGMEM = "font4x6 ";
+    static const char sm_fn1[] PROGMEM = "font6x8 ";
+    static const char sm_fn2[] PROGMEM = "font8x8 ";
+    static const char sm_fn3[] PROGMEM = "8x8ext  ";
+    static const char * const sm_fonts[] PROGMEM = { sm_fn0, sm_fn1, sm_fn2, sm_fn3 };
+    static const char sm_bl0[] PROGMEM = "250ms ";
+    static const char sm_bl1[] PROGMEM = "500ms ";
+    static const char sm_bl2[] PROGMEM = "1000ms";
+    static const char sm_bl3[] PROGMEM = "off   ";
+    static const char * const sm_blinks[] PROGMEM = { sm_bl0, sm_bl1, sm_bl2, sm_bl3 };
+
+    TV.clear_screen();
+    g_cur_x = 0; g_cur_y = 0;
+
+    settings_t tmp = g_settings;
+    uint8_t sel = 0;  // 0 = Font, 1 = Blink
+
+    while (true) {
+      const char *nm; uint8_t j; char ch;
+
+      TV.set_cursor(0, 0);
+      TV.print("    SETTINGS");
+      TV.set_cursor(0, FONT_H);
+      TV.print("------------------------------");
+
+      TV.set_cursor(0, 2 * FONT_H);
+      TV.print(sel == 0 ? "> Font:  " : "  Font:  ");
+      nm = (const char *)pgm_read_word(&sm_fonts[tmp.font]);
+      j = 0; while ((ch = pgm_read_byte(nm + j++))) TV.print(ch);
+
+      TV.set_cursor(0, 3 * FONT_H);
+      TV.print(sel == 1 ? "> Blink: " : "  Blink: ");
+      nm = (const char *)pgm_read_word(&sm_blinks[tmp.blink]);
+      j = 0; while ((ch = pgm_read_byte(nm + j++))) TV.print(ch);
+
+      TV.set_cursor(0, 4 * FONT_H);
+      TV.print("------------------------------");
+      TV.set_cursor(0, 5 * FONT_H);
+      TV.print("W/S:MOVE  SPC:CHANGE");
+      TV.set_cursor(0, 6 * FONT_H);
+      TV.print("ENTER/ESC:SAVE & EXIT");
+
+      while (!keyboard.available());
+      int k = kb_read();
+
+      if      (k == 'w' || k == 'W' || k == KEY_UP) { if (sel > 0) sel--; }
+      else if (k == 's' || k == 'S' || k == NL)      { if (sel < 1) sel++; }
+      else if (k == ' ') {
+        if (sel == 0) tmp.font  = (tmp.font  + 1) & 3;
+        else          tmp.blink = (tmp.blink + 1) & 3;
+      }
+      else if (k == CR || k == KEY_ESC) {
+        g_settings = tmp;
+        settings_save();
+        settings_apply();
+        TV.clear_screen();
+        g_cur_x = 0; g_cur_y = 0;
+        goto warmstart;
+      }
+    }
+  }
+
 demos_menu:
   {
     TV.clear_screen();
@@ -2870,7 +2983,8 @@ void setup()
 #ifdef DISPLAY_V_START_LINE
   TV.force_linestart(DISPLAY_V_START_LINE);
 #endif
-  TV.select_font(DISPLAY_FONT);
+  settings_load();
+  settings_apply();  // sets g_font_ptr/w/h from EEPROM and calls TV.select_font()
   TV.set_hbi_hook(keyboard.begin());
   TV.println(sentinel);
   g_cur_x = 0; g_cur_y = FONT_H;  // seed shadow cursor after direct TV.println
