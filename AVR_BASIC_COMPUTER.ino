@@ -217,6 +217,7 @@ static const char * const demo_progs[NUM_DEMOS] PROGMEM = { prog_lander, prog_bo
 #define BELL  '\a'
 #define SPACE ' '
 #define KEY_ESC 0x1B // ESC key — break/interrupt signal
+#define KEY_UP  PS2_UPARROW // 0x0B — recall last input line
 #define CTRLH   0x08
 
 typedef short unsigned LINENUM;
@@ -227,6 +228,10 @@ static unsigned char *txtpos,*list_line;
 static unsigned char expression_error;
 static unsigned char *tempsp;
 static int pending_key = -1; // one-key lookahead shared by breakcheck and INKEY
+
+#define HISTORY_LEN 80
+static char    history_buf[HISTORY_LEN];
+static uint8_t history_len = 0;
 
 static uint8_t g_cur_x = 0, g_cur_y = 0;
 static void shadow_advance(uint8_t c);
@@ -702,11 +707,39 @@ static void getln(char prompt)
     case 0:
       break;  // unrecognised key from kb_read() — ignore silently
     case NL:
-      //break;
     case CR:
+      {
+        uint8_t len = (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
+        if (len > 0) {
+          if (len > HISTORY_LEN - 1) len = HISTORY_LEN - 1;
+          memcpy(history_buf, program_end + sizeof(LINENUM), len);
+          history_len = len;
+        }
+      }
       line_terminator();
       txtpos[0] = NL;
       return;
+    case KEY_UP:
+      if (history_len == 0) break;
+      while (txtpos > program_end + sizeof(LINENUM)) {
+        txtpos--;
+        if (inStream == kStreamSerial && g_cur_x == 0 && g_cur_y >= FONT_H) {
+          uint8_t sw = TV.hres();
+          g_cur_x = (uint8_t)(((sw - 1) / FONT_W - 1) * FONT_W);
+          g_cur_y -= FONT_H;
+          TV.set_cursor(g_cur_x, g_cur_y);
+          TV.print_char(g_cur_x, g_cur_y, ' ');
+          TV.set_cursor(g_cur_x, g_cur_y);
+        } else {
+          printmsgNoNL(backspacemsg);
+        }
+      }
+      for (uint8_t i = 0; i < history_len && txtpos < arrays_top - 2; i++) {
+        txtpos[0] = history_buf[i];
+        txtpos++;
+        outchar(history_buf[i]);
+      }
+      break;
     case KEY_ESC:
       break;  // ignore at the prompt; ESC is only meaningful as a break during execution
     case CTRLH:
@@ -2768,8 +2801,8 @@ static void shadow_advance(uint8_t c) {
 static int kb_read() {
     int k = keyboard.read();
     if (k == 0x7F) k = 0x08;  // PS2 library sends DEL for backspace; interpreter wants CTRLH
-    // Keep only: printable ASCII (0x20-0x7E), backspace (0x08), NL (0x0A), CR (0x0D), ESC (0x1B).
-    if (k > 0 && k < 0x20 && k != 0x08 && k != 0x0A && k != 0x0D && k != 0x1B)
+    // Keep only: printable ASCII (0x20-0x7E), backspace (0x08), NL (0x0A), CR (0x0D), ESC (0x1B), UP arrow (0x0B).
+    if (k > 0 && k < 0x20 && k != 0x08 && k != 0x0A && k != 0x0D && k != 0x1B && k != KEY_UP)
         k = 0;
     return k;
 }
