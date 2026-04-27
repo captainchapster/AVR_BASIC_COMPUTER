@@ -1,11 +1,11 @@
 ////////////////////////////////////////////////////////////////////////////////
-// TinyBasic Plus — Single Chip Computer
+// 1284 BASIC — Single Chip Computer
 // Authors: Mike Field <hamster@snap.net.nz>, Scott Lawrence <yorgle@gmail.com>, 
 // Dan, Alex Higgins
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.27"
+#define kVersion "v0.28"
 
 /*
 * Additional Libraries
@@ -137,6 +137,7 @@ static boolean sd_is_initialized = false;
 boolean inhibitOutput = false;
 static boolean runAfterLoad = false;
 static boolean triggerRun = false;
+static int16_t g_load_line_count = -1;  // >=0 after a load completes: triggers "N LINES LOADED" + READY.
 
 // these will select, at runtime, where IO happens through for load/save
 enum {
@@ -229,7 +230,6 @@ static const char * const demo_progs[NUM_DEMOS] PROGMEM = { prog_lander, prog_bo
 typedef short unsigned LINENUM;
 
 static unsigned char program[kRamSize];
-static const char *  sentinel = "AVR BASIC COMPUTER";
 static unsigned char *txtpos,*list_line;
 static unsigned char expression_error;
 static unsigned char *tempsp;
@@ -249,6 +249,7 @@ static void shadow_advance(uint8_t c);
 struct settings_t {
     uint8_t font;    // 0..3: font4x6, font6x8, font8x8, 8x8ext
     uint8_t blink;   // 0..3: 250ms, 500ms, 1000ms, off
+    uint8_t cursor;  // 0..2: underscore, block, bar
     uint8_t flags;   // bit0=autorun on boot, bit1=beep on boot
     uint8_t h_start; // TVout force_outstart value (µs); default 12
     uint8_t v_start; // TVout force_linestart value (scanline); default 44
@@ -256,8 +257,8 @@ struct settings_t {
 #define SETTINGS_FLAG_AUTORUN   0x01
 #define SETTINGS_FLAG_BOOT_BEEP 0x02
 
-#define SETTINGS_MAGIC 0xBC              // bumped from 0xBB — struct layout changed
-#define SETTINGS_SIZE  6                 // 1 byte magic + 5 bytes data
+#define SETTINGS_MAGIC 0xBD              // bumped from 0xBC — cursor field added
+#define SETTINGS_SIZE  7                 // 1 byte magic + 6 bytes data
 #define SETTINGS_ADDR  (E2END - SETTINGS_SIZE + 1)
 
 // Default h_start/v_start: honour compile-time overrides if present, else TVout PAL defaults.
@@ -272,18 +273,20 @@ struct settings_t {
   #define SETTINGS_DEFAULT_V 44
 #endif
 
-static settings_t g_settings = { 1, 1, 0, SETTINGS_DEFAULT_H, SETTINGS_DEFAULT_V };
+static settings_t g_settings = { 1, 1, 0, 0, SETTINGS_DEFAULT_H, SETTINGS_DEFAULT_V };
 
 #ifdef ENABLE_EEPROM
 static void settings_load() {
     if (EEPROM.read(SETTINGS_ADDR) != SETTINGS_MAGIC) return;
     uint8_t f = EEPROM.read(SETTINGS_ADDR + 1);
     uint8_t b = EEPROM.read(SETTINGS_ADDR + 2);
-    uint8_t fl= EEPROM.read(SETTINGS_ADDR + 3);
-    uint8_t h = EEPROM.read(SETTINGS_ADDR + 4);
-    uint8_t v = EEPROM.read(SETTINGS_ADDR + 5);
+    uint8_t c = EEPROM.read(SETTINGS_ADDR + 3);
+    uint8_t fl= EEPROM.read(SETTINGS_ADDR + 4);
+    uint8_t h = EEPROM.read(SETTINGS_ADDR + 5);
+    uint8_t v = EEPROM.read(SETTINGS_ADDR + 6);
     g_settings.font    = (f  < 4)  ? f  : 1;
     g_settings.blink   = (b  < 4)  ? b  : 1;
+    g_settings.cursor  = (c  < 3)  ? c  : 0;
     g_settings.flags   = fl & (SETTINGS_FLAG_AUTORUN | SETTINGS_FLAG_BOOT_BEEP);
     g_settings.h_start = (h  >= 8 && h  <= 20) ? h  : SETTINGS_DEFAULT_H;
     g_settings.v_start = (v  >= 10 && v <= 80)  ? v  : SETTINGS_DEFAULT_V;
@@ -292,9 +295,10 @@ static void settings_save() {
     EEPROM.write(SETTINGS_ADDR,     SETTINGS_MAGIC);
     EEPROM.write(SETTINGS_ADDR + 1, g_settings.font);
     EEPROM.write(SETTINGS_ADDR + 2, g_settings.blink);
-    EEPROM.write(SETTINGS_ADDR + 3, g_settings.flags);
-    EEPROM.write(SETTINGS_ADDR + 4, g_settings.h_start);
-    EEPROM.write(SETTINGS_ADDR + 5, g_settings.v_start);
+    EEPROM.write(SETTINGS_ADDR + 3, g_settings.cursor);
+    EEPROM.write(SETTINGS_ADDR + 4, g_settings.flags);
+    EEPROM.write(SETTINGS_ADDR + 5, g_settings.h_start);
+    EEPROM.write(SETTINGS_ADDR + 6, g_settings.v_start);
 }
 #else
 static void settings_load() {}
@@ -555,12 +559,12 @@ static uint8_t               num_sprites;
 static unsigned char table_index;
 static LINENUM linenum;
 
-static const unsigned char okmsg[]            PROGMEM = "OK";
+static const unsigned char okmsg[]            PROGMEM = "READY.";
 static const unsigned char whatmsg[]          PROGMEM = "What? ";
 static const unsigned char howmsg[]           PROGMEM =	"How?";
 static const unsigned char sorrymsg[]         PROGMEM = "Sorry!";
-static const unsigned char initmsg[]          PROGMEM = "TinyBasic Plus " kVersion;
 static const unsigned char memorymsg[]        PROGMEM = " bytes free.";
+static const unsigned char linesloadedmsg[]   PROGMEM = " LINES LOADED";
 #ifdef ENABLE_EEPROM
 static const unsigned char eeprommsg[]        PROGMEM = " EEProm bytes total.";
 static const unsigned char eepromamsg[]       PROGMEM = " EEProm bytes available.";
@@ -574,6 +578,9 @@ static const unsigned char sdfilemsg[]        PROGMEM = "SD file error.";
 static const unsigned char dirextmsg[]        PROGMEM = "(dir)";
 static const unsigned char slashmsg[]         PROGMEM = "/";
 static const unsigned char spacemsg[]         PROGMEM = " ";
+static const unsigned char kbdmsg[]           PROGMEM = "Keyboard: ";
+static const unsigned char kbdFound[]         PROGMEM = "FOUND";
+static const unsigned char kbdNotFound[]      PROGMEM = "NOT FOUND";
 
 static void boot_splash(void);
 
@@ -746,6 +753,24 @@ void printmsg(const unsigned char *msg)
   line_terminator();
 }
 
+static void cursor_draw(bool on) {
+    switch (g_settings.cursor) {
+    case 1: // BLOCK
+        TV.draw_rect(g_cur_x, g_cur_y, FONT_W, FONT_H,
+                     on ? WHITE : BLACK, on ? WHITE : BLACK);
+        break;
+    case 2: // BAR
+        TV.draw_line(g_cur_x, g_cur_y, g_cur_x, g_cur_y + FONT_H - 1,
+                     on ? WHITE : BLACK);
+        break;
+    default: // UNDER
+        TV.set_cursor(g_cur_x, g_cur_y);
+        TV.print(on ? '_' : ' ');
+        TV.set_cursor(g_cur_x, g_cur_y);
+        break;
+    }
+}
+
 /***************************************************************************/
 static void getln(char prompt)
 {
@@ -766,16 +791,11 @@ static void getln(char prompt)
         if(blink_interval > 0 && millis() - blink_ms >= blink_interval) {
           blink_ms = millis();
           cur_on = !cur_on;
-          // g_cur_x/g_cur_y are kept exact by shadow_advance() in outchar()
-          TV.set_cursor(g_cur_x, g_cur_y);
-          TV.print(cur_on ? '_' : ' ');
-          TV.set_cursor(g_cur_x, g_cur_y);  // reposition without erasing
+          cursor_draw(cur_on);
         }
       }
       if(cur_on) {
-        TV.set_cursor(g_cur_x, g_cur_y);
-        TV.print(' ');
-        TV.set_cursor(g_cur_x, g_cur_y);
+        cursor_draw(false);
         cur_on = false;
       }
       blink_ms = millis();
@@ -1219,10 +1239,6 @@ void loop()
   num_arrays = 0;
   num_sprites = 0;
 
-  // memory free
-  printnum(arrays_top-program_end);
-  printmsg(memorymsg);
-
 warmstart:
   // this signifies that it is running in 'direct' mode.
   current_line = 0;
@@ -1234,6 +1250,13 @@ prompt:
     triggerRun = false;
     current_line = program_start;
     goto execline;
+  }
+  if( g_load_line_count >= 0 ) {
+    int16_t n = g_load_line_count;
+    g_load_line_count = -1;
+    printnum((int)n);
+    printmsg(linesloadedmsg);
+    goto warmstart;
   }
 
   getln( '>' );
@@ -1430,7 +1453,7 @@ interperateAtTxtpos:
     arrays_top = variables_begin;
     num_arrays = 0;
     num_sprites = 0;
-    goto prompt;
+    goto warmstart;
   case KW_RUN:
     current_line = program_start;
     goto execline;
@@ -1548,6 +1571,7 @@ interperateAtTxtpos:
   case KW_BYE:
     // Leave the basic interperater
     boot_splash();
+    print_welcome_setup();
     return;
 
   case KW_AWRITE:  // AWRITE <pin>, HIGH|LOW
@@ -2855,15 +2879,15 @@ help_menu:
     while (true) {
       TV.clear_screen();
       TV.set_cursor(0, 0);
-      TV.printPGM((const char *)pgm_read_word(&help_pages[pg]));
+      tv_print_pgm_upper((const char *)pgm_read_word(&help_pages[pg]));
 
       uint8_t fy = TV.vres() - 2 * (uint8_t)FONT_H;
       TV.set_cursor(0, fy);
-      TV.print("SPC/S:next  W:prev  ESC:exit");
+      TV.print("SPC/S:NEXT  W:PREV  ESC:EXIT");
       TV.set_cursor(0, fy + FONT_H);
-      TV.print("Page ");
+      TV.print("PAGE ");
       TV.print((int)(pg + 1));
-      TV.print(" of ");
+      TV.print(" OF ");
       TV.print((int)N_PAGES);
 
       while (!keyboard.available());
@@ -2893,15 +2917,19 @@ settings_menu:
     static const char sm_bl2[] PROGMEM = "1000ms";
     static const char sm_bl3[] PROGMEM = "off   ";
     static const char * const sm_blinks[] PROGMEM = { sm_bl0, sm_bl1, sm_bl2, sm_bl3 };
+    static const char sm_cur0[] PROGMEM = "UNDER ";
+    static const char sm_cur1[] PROGMEM = "BLOCK ";
+    static const char sm_cur2[] PROGMEM = "BAR   ";
+    static const char * const sm_cursors[] PROGMEM = { sm_cur0, sm_cur1, sm_cur2 };
 
     TV.clear_screen();
     g_cur_x = 0; g_cur_y = 0;
 
     settings_t tmp = g_settings;
-    uint8_t sel = 0;  // 0=Font 1=Blink 2=Autorun 3=Beep 4=H-start 5=V-start
+    uint8_t sel = 0;  // 0=Font 1=Blink 2=Cursor 3=Autorun 4=Beep 5=H-start 6=V-start
 
     while (true) {
-      const char *nm; uint8_t j; char ch;
+      const char *nm;
 
       TV.set_cursor(0, 0);
       TV.print("    SETTINGS");
@@ -2909,56 +2937,62 @@ settings_menu:
       TV.print("------------------------------");
 
       TV.set_cursor(0, 2 * FONT_H);
-      TV.print(sel == 0 ? "> Font:    " : "  Font:    ");
+      TV.print(sel == 0 ? "> FONT:    " : "  FONT:    ");
       nm = (const char *)pgm_read_word(&sm_fonts[tmp.font]);
-      j = 0; while ((ch = pgm_read_byte(nm + j++))) TV.print(ch);
+      tv_print_pgm_upper(nm);
 
       TV.set_cursor(0, 3 * FONT_H);
-      TV.print(sel == 1 ? "> Blink:   " : "  Blink:   ");
+      TV.print(sel == 1 ? "> BLINK:   " : "  BLINK:   ");
       nm = (const char *)pgm_read_word(&sm_blinks[tmp.blink]);
-      j = 0; while ((ch = pgm_read_byte(nm + j++))) TV.print(ch);
+      tv_print_pgm_upper(nm);
 
       TV.set_cursor(0, 4 * FONT_H);
-      TV.print(sel == 2 ? "> Autorun: " : "  Autorun: ");
-      TV.print((tmp.flags & SETTINGS_FLAG_AUTORUN)   ? "ON " : "OFF");
+      TV.print(sel == 2 ? "> CURSOR:  " : "  CURSOR:  ");
+      nm = (const char *)pgm_read_word(&sm_cursors[tmp.cursor]);
+      tv_print_pgm_upper(nm);
 
       TV.set_cursor(0, 5 * FONT_H);
-      TV.print(sel == 3 ? "> Beep:    " : "  Beep:    ");
-      TV.print((tmp.flags & SETTINGS_FLAG_BOOT_BEEP) ? "ON " : "OFF");
+      TV.print(sel == 3 ? "> AUTORUN: " : "  AUTORUN: ");
+      TV.print((tmp.flags & SETTINGS_FLAG_AUTORUN)   ? "ON " : "OFF");
 
       TV.set_cursor(0, 6 * FONT_H);
-      TV.print(sel == 4 ? "> H-start: " : "  H-start: ");
-      TV.print((int)tmp.h_start); TV.print("  ");
+      TV.print(sel == 4 ? "> BEEP:    " : "  BEEP:    ");
+      TV.print((tmp.flags & SETTINGS_FLAG_BOOT_BEEP) ? "ON " : "OFF");
 
       TV.set_cursor(0, 7 * FONT_H);
-      TV.print(sel == 5 ? "> V-start: " : "  V-start: ");
-      TV.print((int)tmp.v_start); TV.print("  ");
+      TV.print(sel == 5 ? "> H-START: " : "  H-START: ");
+      TV.print((int)tmp.h_start); TV.print("  ");
 
       TV.set_cursor(0, 8 * FONT_H);
-      TV.print("------------------------------");
+      TV.print(sel == 6 ? "> V-START: " : "  V-START: ");
+      TV.print((int)tmp.v_start); TV.print("  ");
+
       TV.set_cursor(0, 9 * FONT_H);
-      TV.print("W/S:MOVE  SPC:CHANGE");
+      TV.print("------------------------------");
       TV.set_cursor(0, 10 * FONT_H);
+      TV.print("W/S:MOVE  SPC:CHANGE");
+      TV.set_cursor(0, 11 * FONT_H);
       TV.print("A/D:NUDGE  ESC:SAVE&EXIT");
 
       while (!keyboard.available());
       int k = kb_read();
 
       if      (k == 'w' || k == 'W' || k == KEY_UP) { if (sel > 0) sel--; }
-      else if (k == 's' || k == 'S' || k == NL)      { if (sel < 5) sel++; }
+      else if (k == 's' || k == 'S' || k == NL)      { if (sel < 6) sel++; }
       else if (k == ' ') {
-        if      (sel == 0) tmp.font  = (tmp.font  + 1) & 3;
-        else if (sel == 1) tmp.blink = (tmp.blink + 1) & 3;
-        else if (sel == 2) tmp.flags ^= SETTINGS_FLAG_AUTORUN;
-        else if (sel == 3) tmp.flags ^= SETTINGS_FLAG_BOOT_BEEP;
+        if      (sel == 0) tmp.font   = (tmp.font   + 1) & 3;
+        else if (sel == 1) tmp.blink  = (tmp.blink  + 1) & 3;
+        else if (sel == 2) tmp.cursor = (tmp.cursor  + 1) % 3;
+        else if (sel == 3) tmp.flags ^= SETTINGS_FLAG_AUTORUN;
+        else if (sel == 4) tmp.flags ^= SETTINGS_FLAG_BOOT_BEEP;
       }
       else if (k == 'a' || k == 'A') {
-        if      (sel == 4 && tmp.h_start > 8)  tmp.h_start--;
-        else if (sel == 5 && tmp.v_start > 10) tmp.v_start--;
+        if      (sel == 5 && tmp.h_start > 8)  tmp.h_start--;
+        else if (sel == 6 && tmp.v_start > 10) tmp.v_start--;
       }
       else if (k == 'd' || k == 'D') {
-        if      (sel == 4 && tmp.h_start < 20) tmp.h_start++;
-        else if (sel == 5 && tmp.v_start < 80) tmp.v_start++;
+        if      (sel == 5 && tmp.h_start < 20) tmp.h_start++;
+        else if (sel == 6 && tmp.v_start < 80) tmp.v_start++;
       }
       else if (k == CR || k == KEY_ESC) {
         g_settings = tmp;
@@ -2989,9 +3023,7 @@ demos_menu:
       for(uint8_t di = 0; di < NUM_DEMOS; di++) {
         TV.set_cursor(0, (di + 3) * FONT_H);
         TV.print(di == demos_sel ? "> " : "  ");
-        const char *nm = (const char *)pgm_read_word(&demo_names[di]);
-        uint8_t j = 0; char ch;
-        while((ch = pgm_read_byte(nm + j++))) TV.print(ch);
+        tv_print_pgm_upper((const char *)pgm_read_word(&demo_names[di]));
         TV.print("                ");  // clear line remainder
       }
 
@@ -3110,10 +3142,12 @@ static int kb_read() {
     return k;
 }
 
+static bool g_keyboard_found = false;
+
 // Bit-bang one byte from host to PS/2 keyboard.
 // Must be called before keyboard.begin() hands the pins to the UART.
 // PS/2 CLK = PB0 (XCK0), PS/2 DATA = PD0 (RXD0).
-static void ps2_host_send(uint8_t data) {
+static bool ps2_host_send(uint8_t data) {
     uint8_t parity = 1;
     uint16_t t;
     for (uint8_t i = 0; i < 8; i++) if (data & (1 << i)) parity ^= 1;
@@ -3151,13 +3185,14 @@ static void ps2_host_send(uint8_t data) {
     for (t = 60000; t && !(PIND & (1 << PD0)); t--);
 
     sei();
-    return;
+    return true;
 
 ps2_abort:
     // No keyboard detected — restore pins to inputs with pull-ups and continue booting
     DDRB &= ~(1 << PB0); PORTB |= (1 << PB0);
     DDRD &= ~(1 << PD0); PORTD |= (1 << PD0);
     sei();
+    return false;
 }
 
 static void boot_splash() {
@@ -3178,8 +3213,8 @@ static void boot_splash() {
 
     // Stage 3 — subtitle + first rule
     TV.select_font(font6x8);
-    TV.set_cursor(44, 34);   // 20×6=120px, centred
-    TV.printPGM(PSTR("TINYBASIC PLUS " kVersion));
+    TV.set_cursor(56, 34);   // "1284 BASIC vX.XX" = 16×6=96px, centred
+    TV.printPGM(PSTR("1284 BASIC " kVersion));
     TV.draw_line(8, 46, 199, 46, WHITE);
     delay(100);
 
@@ -3208,19 +3243,19 @@ static void boot_splash() {
     delay(150);
 
     // Stage 6 — chip model label + system info
-    TV.set_cursor(80, 156);   // "ATmega 1284P": 12×4=48px, centred
-    TV.printPGM(PSTR("ATmega 1284P"));
+    TV.set_cursor(80, 156);   // "ATMEGA 1284P": 12×4=48px, centred
+    TV.printPGM(PSTR("ATMEGA 1284P"));
     TV.draw_line(8, 164, 199, 164, WHITE);
 
     uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u * VAR_SIZE;
     TV.set_cursor(20, 170);
     TV.print((int)free_bytes);
-    TV.printPGM(PSTR(" bytes free"));
+    TV.printPGM(PSTR(" BYTES FREE"));
 
 #ifdef ENABLE_EEPROM
     TV.set_cursor(20, 178);
     TV.print((int)(use_ecard ? 8192 : (E2END + 1)));
-    TV.printPGM(PSTR(" bytes EEPROM"));
+    TV.printPGM(PSTR(" BYTES EEPROM"));
 #endif
     TV.draw_line(8, 188, 199, 188, WHITE);
     delay(100);
@@ -3244,10 +3279,42 @@ static void boot_splash() {
     g_cur_x = 0; g_cur_y = 0;
 }
 
+static void print_welcome_setup()
+{
+  static const unsigned char wl_title[]  PROGMEM = "**** AVR BASIC COMPUTER " kVersion " ****";
+  static const unsigned char wl_blank[]  PROGMEM = "";
+  static const unsigned char wl_auth1[]  PROGMEM = "  1284 BASIC BY ALEX HIGGINS";
+  static const unsigned char wl_auth2[]  PROGMEM = "  AN EXTENSION OF TINYBASIC";
+  static const unsigned char wl_auth3[]  PROGMEM = "  PLUS BY HAMSTER & YORGLE";
+  static const unsigned char wl_free[]   PROGMEM = " BYTES FREE";
+#ifdef ENABLE_EEPROM
+  static const unsigned char wl_eeprom[] PROGMEM = " BYTES EEPROM";
+#endif
+
+  g_cur_x = 0; g_cur_y = 0;
+  printmsg(wl_title);
+  printmsg(wl_blank);
+  printmsg(wl_auth1);
+  printmsg(wl_auth2);
+  printmsg(wl_auth3);
+  printmsg(wl_blank);
+
+  uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u * VAR_SIZE;
+  outchar(' '); outchar(' ');
+  printnum((int)free_bytes);
+  printmsg(wl_free);
+
+#ifdef ENABLE_EEPROM
+  outchar(' '); outchar(' ');
+  printnum(use_ecard ? 8192 : (E2END + 1));
+  printmsg(wl_eeprom);
+#endif
+}
+
 void setup()
 {
   delay(750);               // allow keyboard to finish its BAT self-test
-  ps2_host_send(0xF4);      // Enable Scanning — modern keyboards need this
+  g_keyboard_found = ps2_host_send(0xF4);      // Enable Scanning — modern keyboards need this
   delay(10);
 
   TV.begin(PAL, 208, 224);
@@ -3267,18 +3334,7 @@ void setup()
 
   boot_splash();
 
-  TV.println(sentinel);
-  g_cur_x = 0; g_cur_y = FONT_H;  // seed shadow cursor after direct TV.println
-  printmsgNoNL(initmsg);
-  outchar(' ');
-  printnum(TV.hres() / FONT_W);
-  outchar('x');
-  printnum(TV.vres() / FONT_H);
-  line_terminator();
-#ifdef ENABLE_EEPROM
-  printnum(use_ecard ? 8192 : (E2END + 1));
-  printmsg(eeprommsg);
-#endif
+  print_welcome_setup();
 
 #ifdef ENABLE_EEPROM
   if (g_settings.flags & SETTINGS_FLAG_AUTORUN) {
@@ -3359,6 +3415,11 @@ inchar_loadfinish:
   if(runAfterLoad) {
     runAfterLoad = false;
     triggerRun = true;
+  } else {
+    uint16_t n = 0;
+    unsigned char *p = program_start;
+    while (p < program_end) { n++; p += p[sizeof(LINENUM)]; }
+    g_load_line_count = (int16_t)n;
   }
   return NL;
 }
@@ -3381,8 +3442,19 @@ static void outchar(unsigned char c)
     return;
   }
 #endif
+  if (c >= 'a' && c <= 'z') c -= 32;
   TV.print((char)c);
   shadow_advance(c);
+}
+
+// Print a PROGMEM string to TVout, converting lowercase to uppercase.
+// Used for menus and help pages that call TV.print/TV.printPGM directly.
+static void tv_print_pgm_upper(const char *p) {
+    char c;
+    while ((c = pgm_read_byte(p++))) {
+        if (c >= 'a' && c <= 'z') c -= 32;
+        TV.print(c);
+    }
 }
 
 /***********************************************************/

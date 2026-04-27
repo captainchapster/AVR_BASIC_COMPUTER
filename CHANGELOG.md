@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.28 — 2026-04-27
+
+### New Features
+
+- **Cursor Style Setting** — `SETTINGS` menu now includes a Cursor option (UNDER / BLOCK / BAR). BLOCK renders a filled character-cell rectangle; BAR renders a left-edge vertical line; UNDER is the classic underscore (default). Persisted to EEPROM.
+
+### Improvements
+
+- **C64-style welcome screen** — boot text redesigned: title banner `**** AVR BASIC COMPUTER vX.XX ****`, author credits (Mike Field & Scott Lawrence), and memory/EEPROM totals. "READY." replaces "OK" at the interpreter prompt.
+- **SETTINGS_MAGIC bumped to 0xBD** — cursor field added; existing EEPROM settings reset to defaults on first boot.
+- **Load confirmation** — `ELOAD` and `LOAD` now print `N LINES LOADED` followed by `READY.` on success instead of silently returning to the prompt.
+- **`NEW` now shows READY.** — clearing the program goes through `warmstart` so `READY.` is printed, consistent with all other state-changing commands.
+
+---
+
 ## v0.27 — 2026-04-27
 
 ### New Features
@@ -11,6 +26,7 @@
 - **Runtime Settings Menu** — `SETTINGS` command opens a menu to adjust font, blink rate, auto-run, and display timing (H/V start) without re-flashing. Settings are persisted to internal EEPROM.
 - **Built-in Demo Library** — `DEMOS` command allows loading and running pre-installed example programs (Lunar Lander, Bouncing Ball) from Flash.
 - **On-device Help System** — `HELP` command provides a 6-page command reference and quick-start guide.
+- **Keyboard Detection** — The system now reports whether a PS/2 keyboard was successfully detected during boot.
 
 ### Improvements
 
