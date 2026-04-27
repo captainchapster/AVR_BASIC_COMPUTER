@@ -3160,9 +3160,9 @@ ps2_abort:
 static void boot_splash() {
     TV.clear_screen();
 
-    // Stage 1 — double border
-    TV.draw_rect(1, 1, 206, 222, WHITE);
-    TV.draw_rect(4, 4, 200, 216, WHITE);
+    // Stage 1 — double border (bottom kept clear of CRT overscan region)
+    TV.draw_rect(1, 1, 206, 208, WHITE);
+    TV.draw_rect(4, 4, 200, 202, WHITE);
     delay(120);
 
     // Stage 2 — machine name in font8x8
@@ -3229,7 +3229,7 @@ static void boot_splash() {
         if (millis() - blink_t >= 500UL) {
             blink_t = millis();
             blink_on = !blink_on;
-            TV.set_cursor(70, 207);  // "* PRESS ANY KEY *": 17×4=68px, centred
+            TV.set_cursor(70, 195);  // "* PRESS ANY KEY *": 17×4=68px, centred
             TV.printPGM(blink_on ? PSTR("* PRESS ANY KEY *")
                                  : PSTR("                 "));
         }
