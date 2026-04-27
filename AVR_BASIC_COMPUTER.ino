@@ -246,25 +246,55 @@ static void shadow_advance(uint8_t c);
 // Stored in the top SETTINGS_SIZE bytes of internal EEPROM (always internal,
 // regardless of whether programs use the external SPI EEPROM).
 // FORMAT stops before SETTINGS_ADDR so these survive a program format.
-struct settings_t { uint8_t font; uint8_t blink; };
-#define SETTINGS_MAGIC 0xBB
-#define SETTINGS_SIZE  3                             // 1 byte magic + 2 bytes data
-#define SETTINGS_ADDR  (E2END - SETTINGS_SIZE + 1)  // first reserved address
+struct settings_t {
+    uint8_t font;    // 0..3: font4x6, font6x8, font8x8, 8x8ext
+    uint8_t blink;   // 0..3: 250ms, 500ms, 1000ms, off
+    uint8_t flags;   // bit0=autorun on boot, bit1=beep on boot
+    uint8_t h_start; // TVout force_outstart value (µs); default 12
+    uint8_t v_start; // TVout force_linestart value (scanline); default 44
+};
+#define SETTINGS_FLAG_AUTORUN   0x01
+#define SETTINGS_FLAG_BOOT_BEEP 0x02
 
-static settings_t g_settings = { 1, 1 };            // defaults: font6x8, 500ms blink
+#define SETTINGS_MAGIC 0xBC              // bumped from 0xBB — struct layout changed
+#define SETTINGS_SIZE  6                 // 1 byte magic + 5 bytes data
+#define SETTINGS_ADDR  (E2END - SETTINGS_SIZE + 1)
+
+// Default h_start/v_start: honour compile-time overrides if present, else TVout PAL defaults.
+#ifdef DISPLAY_H_START_US
+  #define SETTINGS_DEFAULT_H DISPLAY_H_START_US
+#else
+  #define SETTINGS_DEFAULT_H 12
+#endif
+#ifdef DISPLAY_V_START_LINE
+  #define SETTINGS_DEFAULT_V DISPLAY_V_START_LINE
+#else
+  #define SETTINGS_DEFAULT_V 44
+#endif
+
+static settings_t g_settings = { 1, 1, 0, SETTINGS_DEFAULT_H, SETTINGS_DEFAULT_V };
 
 #ifdef ENABLE_EEPROM
 static void settings_load() {
     if (EEPROM.read(SETTINGS_ADDR) != SETTINGS_MAGIC) return;
     uint8_t f = EEPROM.read(SETTINGS_ADDR + 1);
     uint8_t b = EEPROM.read(SETTINGS_ADDR + 2);
-    g_settings.font  = (f < 4) ? f : 1;
-    g_settings.blink = (b < 4) ? b : 1;
+    uint8_t fl= EEPROM.read(SETTINGS_ADDR + 3);
+    uint8_t h = EEPROM.read(SETTINGS_ADDR + 4);
+    uint8_t v = EEPROM.read(SETTINGS_ADDR + 5);
+    g_settings.font    = (f  < 4)  ? f  : 1;
+    g_settings.blink   = (b  < 4)  ? b  : 1;
+    g_settings.flags   = fl & (SETTINGS_FLAG_AUTORUN | SETTINGS_FLAG_BOOT_BEEP);
+    g_settings.h_start = (h  >= 8 && h  <= 20) ? h  : SETTINGS_DEFAULT_H;
+    g_settings.v_start = (v  >= 10 && v <= 80)  ? v  : SETTINGS_DEFAULT_V;
 }
 static void settings_save() {
     EEPROM.write(SETTINGS_ADDR,     SETTINGS_MAGIC);
     EEPROM.write(SETTINGS_ADDR + 1, g_settings.font);
     EEPROM.write(SETTINGS_ADDR + 2, g_settings.blink);
+    EEPROM.write(SETTINGS_ADDR + 3, g_settings.flags);
+    EEPROM.write(SETTINGS_ADDR + 4, g_settings.h_start);
+    EEPROM.write(SETTINGS_ADDR + 5, g_settings.v_start);
 }
 #else
 static void settings_load() {}
@@ -276,6 +306,8 @@ static void settings_apply() {
     g_font_w   = font_w_table[g_settings.font];
     g_font_h   = font_h_table[g_settings.font];
     TV.select_font(g_font_ptr);
+    TV.force_outstart(g_settings.h_start);
+    TV.force_linestart(g_settings.v_start);
 }
 
 /***********************************************************/
@@ -338,6 +370,7 @@ static const unsigned char keywords[] PROGMEM = {
   'S','E','D','I','T'+0x80,
   'S','E','T','T','I','N','G','S'+0x80,
   'D','E','M','O','S'+0x80,
+  'H','E','L','P'+0x80,
   0
 };
 
@@ -379,6 +412,7 @@ enum {
   KW_SEDIT,
   KW_SETTINGS,
   KW_DEMOS,
+  KW_HELP,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -1721,6 +1755,9 @@ interperateAtTxtpos:
   case KW_DEMOS:
     goto demos_menu;
 
+  case KW_HELP:
+    goto help_menu;
+
   case KW_DEFAULT:
     goto assignment;
   default:
@@ -2717,6 +2754,130 @@ wend_stmt:
     goto qhow; // no matching WHILE frame
   }
 
+help_menu:
+  {
+    static const char hp0[] PROGMEM =
+      "== QUICK GUIDE ============\n"
+      "Store lines with a number:\n"
+      "  10 PRINT \"HELLO\"\n"
+      "  20 GOTO 10\n"
+      "Type RUN to execute.\n"
+      "No number = direct mode:\n"
+      "  PRINT 2+2    -> 4\n"
+      "  A=5: PRINT A -> 5\n"
+      "Variables A-Z (integers).\n"
+      "LIST / NEW / RUN\n"
+      "SAVE stores. LOAD retrieves.";
+    static const char hp1[] PROGMEM =
+      "== PROGRAM COMMANDS =======\n"
+      "NEW          clear program\n"
+      "RUN [line]   execute\n"
+      "LIST [s[-e]] show lines\n"
+      "SAVE / LOAD  EEPROM I/O\n"
+      "CHAIN n      run from line n\n"
+      "STOP / END   halt\n"
+      "BYE          system reset\n"
+      "MEM          free memory\n"
+      "FILES        SD card listing\n"
+      "DEMOS        built-in demos\n"
+      "SETTINGS     user settings\n"
+      "HELP         this guide";
+    static const char hp2[] PROGMEM =
+      "== FLOW CONTROL ===========\n"
+      "GOTO line\n"
+      "GOSUB line   /   RETURN\n"
+      "IF cond THEN stmt\n"
+      "IF cond THEN s1 ELSE s2\n"
+      "FOR v=s TO e [STEP n]\n"
+      "  <body>\n"
+      "NEXT [v]\n"
+      "WHILE cond\n"
+      "  <body>\n"
+      "WEND\n"
+      "ON expr GOTO l1[,l2,...]\n"
+      "ON expr GOSUB l1[,l2,...]\n"
+      "REM comment";
+    static const char hp3[] PROGMEM =
+      "== VARIABLES & I/O ========\n"
+      "LET v=expr  (LET optional)\n"
+      "DIM A(n)    declare array\n"
+      "A(i)=v      assign element\n"
+      "INPUT [prompt,] var\n"
+      "PRINT expr[;expr;...] / ?\n"
+      "PRINT TAB(n)   to column n\n"
+      "CHR(n)   char by ASCII code\n"
+      "ASC(\"x\") ASCII of char\n"
+      "INKEY    last key pressed\n"
+      "COLS / ROWS   screen size\n"
+      "ABS(n)  RND(n)  RSEED n\n"
+      "PEEK(a) / POKE a,val";
+    static const char hp4[] PROGMEM =
+      "== DISPLAY & SOUND ========\n"
+      "CLS           clear screen\n"
+      "LOCATE row,col  set cursor\n"
+      "PIXEL x,y [,v]\n"
+      "LINE x1,y1,x2,y2 [,v]\n"
+      "BOX  x1,y1,x2,y2 [,v]\n"
+      "CIRCLE x,y,r [,v]\n"
+      "PLOT data  8x8 pixel bitmap\n"
+      "v: 1=white  0=black  2=xor\n"
+      "Pixel coords are 0-based.\n"
+      "\n"
+      "TONE f,ms    start tone\n"
+      "TONEW f,ms   play & wait\n"
+      "NOTONE       stop tone";
+    static const char hp5[] PROGMEM =
+      "== SPRITES & EEPROM =======\n"
+      "SDEF n,hex8  define sprite\n"
+      "  (hex8: 8 hex byte pairs)\n"
+      "SPRITE n,x,y [,v]\n"
+      "  v:1=show  0=hide  2=flip\n"
+      "SEDIT  sprite bitmap editor\n"
+      "\n"
+      "ESAVE    save to EEPROM\n"
+      "ELOAD    load from EEPROM\n"
+      "ELIST    list EEPROM prog\n"
+      "EFORMAT  erase EEPROM\n"
+      "ECHAIN n load & run\n"
+      "Pin9: H=ext(8KB) L=int(4KB)";
+    static const char * const help_pages[] PROGMEM = {
+      hp0, hp1, hp2, hp3, hp4, hp5
+    };
+    const uint8_t N_PAGES = 6;
+
+    TV.clear_screen();
+    g_cur_x = 0; g_cur_y = 0;
+    uint8_t pg = 0;
+
+    while (true) {
+      TV.clear_screen();
+      TV.set_cursor(0, 0);
+      TV.printPGM((const char *)pgm_read_word(&help_pages[pg]));
+
+      uint8_t fy = TV.vres() - 2 * (uint8_t)FONT_H;
+      TV.set_cursor(0, fy);
+      TV.print("SPC/S:next  W:prev  ESC:exit");
+      TV.set_cursor(0, fy + FONT_H);
+      TV.print("Page ");
+      TV.print((int)(pg + 1));
+      TV.print(" of ");
+      TV.print(N_PAGES);
+
+      while (!keyboard.available());
+      int k = kb_read();
+
+      if      (k == ' ' || k == CR || k == 's' || k == 'S' || k == NL)
+        pg = (pg + 1 >= N_PAGES) ? 0 : pg + 1;
+      else if (k == 'w' || k == 'W' || k == 'b' || k == 'B' || k == KEY_UP)
+        pg = (pg == 0) ? N_PAGES - 1 : pg - 1;
+      else if (k == KEY_ESC) {
+        TV.clear_screen();
+        g_cur_x = 0; g_cur_y = 0;
+        goto warmstart;
+      }
+    }
+  }
+
 settings_menu:
   {
     static const char sm_fn0[] PROGMEM = "font4x6 ";
@@ -2734,7 +2895,7 @@ settings_menu:
     g_cur_x = 0; g_cur_y = 0;
 
     settings_t tmp = g_settings;
-    uint8_t sel = 0;  // 0 = Font, 1 = Blink
+    uint8_t sel = 0;  // 0=Font 1=Blink 2=Autorun 3=Beep 4=H-start 5=V-start
 
     while (true) {
       const char *nm; uint8_t j; char ch;
@@ -2745,30 +2906,56 @@ settings_menu:
       TV.print("------------------------------");
 
       TV.set_cursor(0, 2 * FONT_H);
-      TV.print(sel == 0 ? "> Font:  " : "  Font:  ");
+      TV.print(sel == 0 ? "> Font:    " : "  Font:    ");
       nm = (const char *)pgm_read_word(&sm_fonts[tmp.font]);
       j = 0; while ((ch = pgm_read_byte(nm + j++))) TV.print(ch);
 
       TV.set_cursor(0, 3 * FONT_H);
-      TV.print(sel == 1 ? "> Blink: " : "  Blink: ");
+      TV.print(sel == 1 ? "> Blink:   " : "  Blink:   ");
       nm = (const char *)pgm_read_word(&sm_blinks[tmp.blink]);
       j = 0; while ((ch = pgm_read_byte(nm + j++))) TV.print(ch);
 
       TV.set_cursor(0, 4 * FONT_H);
-      TV.print("------------------------------");
+      TV.print(sel == 2 ? "> Autorun: " : "  Autorun: ");
+      TV.print((tmp.flags & SETTINGS_FLAG_AUTORUN)   ? "ON " : "OFF");
+
       TV.set_cursor(0, 5 * FONT_H);
-      TV.print("W/S:MOVE  SPC:CHANGE");
+      TV.print(sel == 3 ? "> Beep:    " : "  Beep:    ");
+      TV.print((tmp.flags & SETTINGS_FLAG_BOOT_BEEP) ? "ON " : "OFF");
+
       TV.set_cursor(0, 6 * FONT_H);
-      TV.print("ENTER/ESC:SAVE & EXIT");
+      TV.print(sel == 4 ? "> H-start: " : "  H-start: ");
+      TV.print((int)tmp.h_start); TV.print("  ");
+
+      TV.set_cursor(0, 7 * FONT_H);
+      TV.print(sel == 5 ? "> V-start: " : "  V-start: ");
+      TV.print((int)tmp.v_start); TV.print("  ");
+
+      TV.set_cursor(0, 8 * FONT_H);
+      TV.print("------------------------------");
+      TV.set_cursor(0, 9 * FONT_H);
+      TV.print("W/S:MOVE  SPC:CHANGE");
+      TV.set_cursor(0, 10 * FONT_H);
+      TV.print("A/D:NUDGE  ESC:SAVE&EXIT");
 
       while (!keyboard.available());
       int k = kb_read();
 
       if      (k == 'w' || k == 'W' || k == KEY_UP) { if (sel > 0) sel--; }
-      else if (k == 's' || k == 'S' || k == NL)      { if (sel < 1) sel++; }
+      else if (k == 's' || k == 'S' || k == NL)      { if (sel < 5) sel++; }
       else if (k == ' ') {
-        if (sel == 0) tmp.font  = (tmp.font  + 1) & 3;
-        else          tmp.blink = (tmp.blink + 1) & 3;
+        if      (sel == 0) tmp.font  = (tmp.font  + 1) & 3;
+        else if (sel == 1) tmp.blink = (tmp.blink + 1) & 3;
+        else if (sel == 2) tmp.flags ^= SETTINGS_FLAG_AUTORUN;
+        else if (sel == 3) tmp.flags ^= SETTINGS_FLAG_BOOT_BEEP;
+      }
+      else if (k == 'a' || k == 'A') {
+        if      (sel == 4 && tmp.h_start > 8)  tmp.h_start--;
+        else if (sel == 5 && tmp.v_start > 10) tmp.v_start--;
+      }
+      else if (k == 'd' || k == 'D') {
+        if      (sel == 4 && tmp.h_start < 20) tmp.h_start++;
+        else if (sel == 5 && tmp.v_start < 80) tmp.v_start++;
       }
       else if (k == CR || k == KEY_ESC) {
         g_settings = tmp;
@@ -2977,17 +3164,14 @@ void setup()
   delay(10);
 
   TV.begin(PAL, 208, 224);  // 208px wide (26 bytes/row = 1664 bits); 28+ bytes overruns Timer1 period at 16 MHz
-#ifdef DISPLAY_H_START_US
-  TV.force_outstart(DISPLAY_H_START_US);
-#endif
-#ifdef DISPLAY_V_START_LINE
-  TV.force_linestart(DISPLAY_V_START_LINE);
-#endif
   settings_load();
-  settings_apply();  // sets g_font_ptr/w/h from EEPROM and calls TV.select_font()
+  settings_apply();  // font, H/V position from EEPROM (or defaults on first boot)
   TV.set_hbi_hook(keyboard.begin());
   TV.println(sentinel);
   g_cur_x = 0; g_cur_y = FONT_H;  // seed shadow cursor after direct TV.println
+#ifdef ENABLE_TONES
+  if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP) TV.tone(440, 80);
+#endif
   printmsgNoNL(initmsg);
   outchar(' ');
   printnum(TV.hres() / FONT_W);
@@ -3006,8 +3190,8 @@ void setup()
   printmsg(eeprommsg);
 #endif
 
-#ifdef ENABLE_EAUTORUN
-  {
+#ifdef ENABLE_EEPROM
+  if (g_settings.flags & SETTINGS_FLAG_AUTORUN) {
     int val = use_ecard ? disk1.read_byte(0) : EEPROM.read(0);
     if(val >= '0' && val <= '9') {
       program_end = program_start;
