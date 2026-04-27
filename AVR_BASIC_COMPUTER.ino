@@ -3157,38 +3157,112 @@ ps2_abort:
     sei();
 }
 
+static void boot_splash() {
+    TV.clear_screen();
+
+    // Stage 1 — double border
+    TV.draw_rect(1, 1, 206, 222, WHITE);
+    TV.draw_rect(4, 4, 200, 216, WHITE);
+    delay(120);
+
+    // Stage 2 — machine name in font8x8
+    TV.select_font(font8x8);
+    TV.set_cursor(68, 12);   // "AVR BASIC": 9×8=72px, centred
+    TV.printPGM(PSTR("AVR BASIC"));
+    TV.set_cursor(72, 22);   // "COMPUTER":  8×8=64px, centred
+    TV.printPGM(PSTR("COMPUTER"));
+    delay(80);
+
+    // Stage 3 — subtitle + first rule
+    TV.select_font(font6x8);
+    TV.set_cursor(44, 34);   // 20×6=120px, centred
+    TV.printPGM(PSTR("TINYBASIC PLUS " kVersion));
+    TV.draw_line(8, 46, 199, 46, WHITE);
+    delay(100);
+
+    // Stage 4 — DIP chip body + 10 pins each side
+    // Body occupies x=60..147 (88px), y=50..151 (102px)
+    TV.draw_rect(60, 50, 88, 102, WHITE);
+    for (uint8_t i = 0; i < 10; i++) {
+        uint8_t py = 57 + i * 10;
+        TV.draw_line( 40, py,  60, py,   WHITE);   // left pin
+        TV.draw_line( 40, py-1, 40, py+1, WHITE);  // left tip
+        TV.draw_line(147, py, 167, py,   WHITE);   // right pin
+        TV.draw_line(167, py-1, 167, py+1, WHITE); // right tip
+    }
+    delay(180);
+
+    // Stage 5 — internal die structure, pin-1 notch, quadrant labels
+    TV.draw_line(60, 101, 147, 101, WHITE);  // horizontal divide
+    TV.draw_line(104, 51, 104, 151, WHITE);  // vertical divide
+    TV.draw_circle(104, 50, 4, BLACK, BLACK); // pin-1 notch at top centre
+
+    TV.select_font(font4x6);
+    TV.set_cursor(75,  72);  TV.printPGM(PSTR("ALU")); // top-left
+    TV.set_cursor(119, 72);  TV.printPGM(PSTR("I/O")); // top-right
+    TV.set_cursor(75,  123); TV.printPGM(PSTR("RAM")); // bottom-left
+    TV.set_cursor(119, 123); TV.printPGM(PSTR("SPI")); // bottom-right
+    delay(150);
+
+    // Stage 6 — chip model label + system info
+    TV.set_cursor(80, 156);   // "ATmega 1284P": 12×4=48px, centred
+    TV.printPGM(PSTR("ATmega 1284P"));
+    TV.draw_line(8, 164, 199, 164, WHITE);
+
+    uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u * VAR_SIZE;
+    TV.set_cursor(20, 170);
+    TV.print((int)free_bytes);
+    TV.printPGM(PSTR(" bytes free"));
+
+#ifdef ENABLE_EEPROM
+    TV.set_cursor(20, 178);
+    TV.print((int)(use_ecard ? 8192 : (E2END + 1)));
+    TV.printPGM(PSTR(" bytes EEPROM"));
+#endif
+    TV.draw_line(8, 188, 199, 188, WHITE);
+    delay(100);
+
+    // Stage 7 — blinking footer; wait up to 4 s or any keypress
+    unsigned long t0 = millis(), blink_t = millis();
+    bool blink_on = true;
+    while (!keyboard.available() && millis() - t0 < 4000UL) {
+        if (millis() - blink_t >= 500UL) {
+            blink_t = millis();
+            blink_on = !blink_on;
+            TV.set_cursor(70, 207);  // "* PRESS ANY KEY *": 17×4=68px, centred
+            TV.printPGM(blink_on ? PSTR("* PRESS ANY KEY *")
+                                 : PSTR("                 "));
+        }
+    }
+    if (keyboard.available()) keyboard.read();
+
+    TV.clear_screen();
+    TV.select_font(g_font_ptr);  // restore user font
+    g_cur_x = 0; g_cur_y = 0;
+}
+
 void setup()
 {
   delay(750);               // allow keyboard to finish its BAT self-test
   ps2_host_send(0xF4);      // Enable Scanning — modern keyboards need this
   delay(10);
 
-  TV.begin(PAL, 208, 224);  // 208px wide (26 bytes/row = 1664 bits); 28+ bytes overruns Timer1 period at 16 MHz
+  TV.begin(PAL, 208, 224);
   settings_load();
-  settings_apply();  // font, H/V position from EEPROM (or defaults on first boot)
+  settings_apply();          // font + H/V position from EEPROM
   TV.set_hbi_hook(keyboard.begin());
-  TV.println(sentinel);
-  g_cur_x = 0; g_cur_y = FONT_H;  // seed shadow cursor after direct TV.println
-#ifdef ENABLE_TONES
-  if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP) TV.tone(440, 80);
-#endif
-  printmsgNoNL(initmsg);
-  outchar(' ');
-  printnum(TV.hres() / FONT_W);
-  outchar('x');
-  printnum(TV.vres() / FONT_H);
-  line_terminator();
 
+  // Detect EEPROM card before splash so the splash can display the size
   delay(10);
   pinMode(9, INPUT);
   use_ecard = (digitalRead(9) == HIGH);
-  if (use_ecard)
-    disk1.setup();
+  if (use_ecard) disk1.setup();
 
-#ifdef ENABLE_EEPROM
-  printnum(use_ecard ? 8192 : (E2END + 1));
-  printmsg(eeprommsg);
+#ifdef ENABLE_TONES
+  if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP) TV.tone(440, 80);
 #endif
+
+  boot_splash();
 
 #ifdef ENABLE_EEPROM
   if (g_settings.flags & SETTINGS_FLAG_AUTORUN) {
