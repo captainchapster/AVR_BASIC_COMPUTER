@@ -575,6 +575,8 @@ static const unsigned char dirextmsg[]        PROGMEM = "(dir)";
 static const unsigned char slashmsg[]         PROGMEM = "/";
 static const unsigned char spacemsg[]         PROGMEM = " ";
 
+static void boot_splash(void);
+
 static int inchar(void);
 static void outchar(unsigned char c);
 static void line_terminator(void);
@@ -1545,6 +1547,7 @@ interperateAtTxtpos:
     goto execline;
   case KW_BYE:
     // Leave the basic interperater
+    boot_splash();
     return;
 
   case KW_AWRITE:  // AWRITE <pin>, HIGH|LOW
