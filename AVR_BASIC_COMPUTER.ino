@@ -2861,7 +2861,7 @@ help_menu:
       TV.print("Page ");
       TV.print((int)(pg + 1));
       TV.print(" of ");
-      TV.print(N_PAGES);
+      TV.print((int)N_PAGES);
 
       while (!keyboard.available());
       int k = kb_read();
