@@ -756,7 +756,7 @@ void printmsg(const unsigned char *msg)
 static void cursor_draw(bool on) {
     switch (g_settings.cursor) {
     case 1: // BLOCK
-        TV.draw_rect(g_cur_x, g_cur_y, FONT_W, FONT_H,
+        TV.draw_rect(g_cur_x, g_cur_y, FONT_W - 1, FONT_H - 1,
                      on ? WHITE : BLACK, on ? WHITE : BLACK);
         break;
     case 2: // BAR
@@ -3309,6 +3309,7 @@ static void print_welcome_setup()
   printnum(use_ecard ? 8192 : (E2END + 1));
   printmsg(wl_eeprom);
 #endif
+  line_terminator();
 }
 
 void setup()
