@@ -49,7 +49,7 @@ Edit the `#define` block near the top of `AVR_BASIC_COMPUTER.ino`:
 | `ENABLE_EAUTORUN` | off | Auto-run EEPROM program on boot |
 | `ENABLE_FILEIO` | off | `LOAD` / `SAVE` / `FILES` / `CHAIN` via SD card (+9 KB flash) |
 | `ENABLE_AUTORUN` | off | Auto-run `autorun.bas` from SD on boot |
-| `ENABLE_TONES` | off | `TONE` / `TONEW` / `NOTONE` via piezo (+1.5 KB flash) |
+| `ENABLE_TONES` | **on** | `TONE` / `TONEW` / `NOTONE` via piezo (+1.5 KB flash) |
 
 Font can be changed by editing `DISPLAY_FONT`, `FONT_W`, `FONT_H` together. Two additional optional defines let you tune the position of the image on your composite monitor — uncomment them in the `#define` block to use:
 
@@ -80,7 +80,7 @@ Programs are stored by typing numbered lines. Direct commands (no line number) e
 RUN                    <- direct command, starts the program
 ```
 
-**Variables:** Single letters `A` to `Z`. All are 16-bit signed integers (−32768 to 32767). No arrays, no strings.
+**Variables:** Single letters `A` to `Z`. All are 16-bit signed integers (−32768 to 32767).
 
 **Line numbers:** 1 to 65535. Lines are stored sorted; entering an existing number replaces it. Entering a number with no statement deletes that line.
 
@@ -88,11 +88,11 @@ RUN                    <- direct command, starts the program
 
 | Type | Symbols |
 |---|---|
-| Arithmetic | `+`  `-`  `*`  `/` |
+| Arithmetic | `+`  `-`  `*`  `/`  `%` |
 | Relational | `=`  `>`  `<`  `>=`  `<=`  `<>`  `!=` |
 | Logical | `AND`  `OR` |
 
-Operator precedence (high to low): unary minus → `*` `/` → `+` `-` → relational → `AND` / `OR`.
+Operator precedence (high to low): unary minus → `*` `/` `%` → `+` `-` → relational → `AND` / `OR`.
 
 ---
 
@@ -118,6 +118,15 @@ Display free program memory (and EEPROM status if enabled).
 
 #### `BYE`
 Exit the BASIC interpreter (returns to the boot splash on AVR).
+
+#### `HELP`
+Open the built-in multi-page help guide and command reference.
+
+#### `SETTINGS`
+Open the interactive configuration menu to adjust font selection, cursor blink rate, auto-run behavior, and display alignment (H-start/V-start). Settings are persisted to internal EEPROM.
+
+#### `DEMOS`
+Open the built-in demo library menu to load and run example programs stored in Flash.
 
 ---
 
@@ -214,20 +223,6 @@ Re-running `DIM` on an already-declared array of the same size zeroes it in plac
 70 NEXT I
 ```
 
-```basic
-' Bubble sort
-10 DIM D(8)
-20 D(0)=5 : D(1)=3 : D(2)=8 : D(3)=1
-30 D(4)=9 : D(5)=2 : D(6)=7 : D(7)=4
-40 FOR I=0 TO 6
-50   FOR J=0 TO 6-I
-60     IF D(J) <= D(J+1) GOTO 90
-70     T=D(J) : D(J)=D(J+1) : D(J+1)=T
-90   NEXT J
-100 NEXT I
-110 FOR I=0 TO 7 : PRINT D(I) : NEXT I
-```
-
 ---
 
 ### Input & Output
@@ -316,7 +311,7 @@ Return the ASCII code of the next key in the keyboard buffer, or 0 if no key is 
 ```
 
 #### `SCRW()` / `SCRH()`
-Return the screen width (columns) and height (rows) in characters, calculated from the current font and display resolution. Useful for centering output or adapting layouts to the active font. The boot message also prints these as `WxH` on the version line.
+Return the screen width (columns) and height (rows) in characters, calculated from the current font and display resolution.
 ```basic
 10 PRINT "SCREEN IS"; SCRW(); "x"; SCRH()
 20 LOCATE 0, (SCRW() - 5) / 2
@@ -385,7 +380,7 @@ RSEED AREAD(0)    ' seed from floating analogue pin
 
 The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime. With the default 6×8 font: 34 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (207,223) bottom-right.
 
-**Resolution limit:** 208px wide (26 bytes/row) is the maximum for correct timing at 16 MHz. `render_line3c` at 28+ bytes/row overruns the 1024-cycle Timer1 period, locking out the Timer0 ISR and breaking `millis()`/`delay()`.
+**Resolution limit:** 208px wide (26 bytes/row) is the maximum for correct timing at 16 MHz.
 
 Color values: `0` = black (erase), `1` = white (draw), `2` = invert.
 
@@ -428,7 +423,7 @@ CIRCLE 104, 112, 40
 ```
 
 #### `PLOT expr [, xmin, xmax [, ymin, ymax]]`
-Graph a mathematical function across the full screen width (208 pixels). The expression is evaluated once per pixel column with variable `X` set to the current domain value; the result is used as the Y coordinate.
+Graph a mathematical function across the full screen width (208 pixels). The expression is evaluated once per pixel column with variable `X` set to the current domain value.
 
 All arithmetic is integer — scale expressions to avoid losing precision.
 
@@ -438,27 +433,27 @@ All arithmetic is integer — scale expressions to avoid losing precision.
 | `PLOT expr, xmin, xmax` | xmin to xmax | result is a pixel row directly |
 | `PLOT expr, xmin, xmax, ymin, ymax` | xmin to xmax | result mapped: ymax=screen top, ymin=screen bottom |
 
-`PLOT` does not clear the screen first — use `CLS` beforehand if needed, and `LOCATE` / `PRINT` afterwards to add labels.
+---
 
+### Sprites  *(AVR only)*
+
+Supports up to 16 user-defined 8×8 pixel sprites. Sprite data is stored in the free program memory.
+
+#### `SDEF id, b0, b1, b2, b3, b4, b5, b6, b7`
+Define a sprite with numeric ID (0–255). Eight bytes (0–255) define the rows from top to bottom.
 ```basic
-' Straight line (direct pixel mode)
-CLS
-PLOT 112 - X / 2
-
-' Parabola mapped to a math domain
-CLS
-PLOT X * X, -100, 100, 0, 10000
-
-' Triangle wave
-CLS
-PLOT 112 - ABS(X - 104), 0, 207
-
-' Draw axes then overlay a sine approximation (integer: sin≈x - x^3/6)
-10 CLS
-20 LINE 0, 112, 207, 112    ' x-axis
-30 LINE 104, 0, 104, 223    ' y-axis
-40 PLOT (X - X*X*X/600)*112/100, -100, 100, -112, 112
+' Define a ball sprite (ID 1)
+10 SDEF 1, $18, $3C, $7E, $FF, $FF, $7E, $3C, $18
 ```
+
+#### `SPRITE id, x, y [, color]`
+Draw sprite `id` at pixel coordinates `(x, y)`. Color defaults to 1.
+```basic
+20 SPRITE 1, 100, 112
+```
+
+#### `SEDIT id`
+Open the interactive sprite bitmap editor for sprite `id`. Use WASD to move, Space to toggle pixels, and Enter/Esc to exit and save to RAM.
 
 ---
 
@@ -484,8 +479,6 @@ Stop any currently playing tone.
 
 ### EEPROM Storage  *(requires `ENABLE_EEPROM`)*
 
-Supports both internal AVR EEPROM and an external 25LC640 SPI EEPROM (select via pin 9: HIGH = external).
-
 #### `ESAVE`
 Save the current program to EEPROM.
 
@@ -500,15 +493,6 @@ Print the raw contents of EEPROM to the screen.
 
 #### `EFORMAT`
 Erase all EEPROM contents (writes zeros). Progress dots are shown.
-
-```basic
-' Save and reload workflow:
-RUN             ' test your program first
-ESAVE           ' write to EEPROM
-NEW             ' clear RAM
-ELOAD           ' read back from EEPROM
-LIST            ' verify it loaded correctly
-```
 
 ---
 
@@ -526,13 +510,6 @@ Load a program from SD and run it immediately.
 #### `FILES`
 List all files on the SD card.
 
-```basic
-SAVE "GAME.BAS"
-FILES
-LOAD "GAME.BAS"
-RUN
-```
-
 ---
 
 ## Error Messages
@@ -542,65 +519,44 @@ RUN
 | `What?` | Unrecognised command or syntax error |
 | `How?` | Command understood but the operation is impossible (e.g. GOTO missing line, stack overflow) |
 | `Sorry!` | Out of memory |
-| `break!` | Ctrl+C pressed during RUN |
+| `break!` | Ctrl+C or ESC pressed during RUN |
 
 ---
 
 ## Example Programs
 
-### Countdown
-```basic
-10 FOR I = 10 TO 1 STEP -1
-20   PRINT I
-30   DELAY 500
-40 NEXT I
-50 PRINT "BLASTOFF"
-```
-
-### Guess the Number
-```basic
-10 RSEED AREAD(0)
-20 S = RND(100)+1
-30 PRINT "GUESS 1-100"
-40 INPUT "? "; G
-50 IF G = S GOTO 90
-60 IF G < S THEN PRINT "HIGHER" ELSE PRINT "LOWER"
-70 GOTO 40
-90 PRINT "CORRECT!"
-```
-
-### Bouncing Pixel
+### Lunar Lander (built-in demo)
 ```basic
 10 CLS
-20 X = 10 : Y = 10
-30 P = 1 : Q = 1
-40 PIXEL X, Y, 0
-50 X = X + P : Y = Y + Q
-60 IF X <= 0 OR X >= 207 THEN P = -P
-70 IF Y <= 0 OR Y >= 223 THEN Q = -Q
-80 PIXEL X, Y
-90 GOTO 40
+20 SDEF 1, $3C, $42, $BD, $81, $A5, $81, $42, $3C
+30 SDEF 2, $18, $18, $3C, $3C, $7E, $7E, $DB, $00
+110 CLS: Y = 2000: X = 100: V = 0: F = 500: G = 5: T = 0
+120 SPRITE 1, X, Y/100, 1: SPRITE 2, X, Y/100+8, 1
+150 WHILE Y < 20000
+160 LOCATE 0,0: PRINT "ALT:";(20000-Y)/100;" VEL:";V/10;" FUEL:";F
+170 K = INKEY()
+180 IF K >= 48 AND K <= 53 THEN T = K - 48
+220 SPRITE 1, X, Y/100, 2: SPRITE 2, X, Y/100+8, 2
+240 V = V + G - (T * 3): Y = Y + V
+260 SPRITE 1, X, Y/100, 2: SPRITE 2, X, Y/100+8, 2
+280 O = T: DELAY 50
+290 WEND
 ```
 
-### Sine-wave Plot (integer approximation)
+### Bouncing Sprite
 ```basic
 10 CLS
-20 FOR X = 0 TO 207
-30   A = X * 2
-40   IF A > 180 THEN A = A - 360
-50   Y = 112 + A * 110 / 360
-60   PIXEL X, Y
-70 NEXT X
+20 SDEF 1,$18,$3C,$7E,$FF,$FF,$7E,$3C,$18
+30 X=50: Y=50: D=3: E=2
+40 SPRITE 1,X,Y,1
+50 K=INKEY(): IF K<>0 THEN END
+60 SPRITE 1,X,Y,2
+70 X=X+D: Y=Y+E
+80 IF X<0 THEN D=ABS(D)
+90 IF X>199 THEN D=0-ABS(D)
+100 IF Y<0 THEN E=ABS(E)
+110 IF Y>215 THEN E=0-ABS(E)
+120 SPRITE 1,X,Y,2
+130 DELAY 16
+140 GOTO 50
 ```
-
----
-
-## Memory Layout
-
-```
-[ Program lines ] [ Stack ] [ Variables A–Z (26 × 2 bytes) ]
-```
-
-`MEM` reports the gap between the end of program storage and the start of the variable block — this is the usable program space. On boot with all optional features disabled: **7732 bytes free**.
-
-The software stack (FOR / GOSUB / WHILE frames) grows down from the variable block. Each `FOR` or `WHILE` frame uses 9 bytes; each `GOSUB` frame uses 5 bytes.

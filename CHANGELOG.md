@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.27 — 2026-04-27
+
+### New Features
+
+- **Interactive Sprite System** — added a complete sprite engine:
+  - `SDEF id, b0..b7` — define 8x8 bitmaps in RAM (up to 16 sprites).
+  - `SPRITE id, x, y [, color]` — draw sprites with optional color/mode.
+  - `SEDIT id` — interactive full-screen bitmap editor for rapid prototyping.
+- **Runtime Settings Menu** — `SETTINGS` command opens a menu to adjust font, blink rate, auto-run, and display timing (H/V start) without re-flashing. Settings are persisted to internal EEPROM.
+- **Built-in Demo Library** — `DEMOS` command allows loading and running pre-installed example programs (Lunar Lander, Bouncing Ball) from Flash.
+- **On-device Help System** — `HELP` command provides a 6-page command reference and quick-start guide.
+
+### Improvements
+
+- **`DIM` array limits** — formalised support for up to 8 integer arrays, max 255 elements each.
+- **`PLOT` command** — documented and refined integer-based function graphing.
+
 ## v0.26 — 2026-04-22
 
 ### Bug Fixes
