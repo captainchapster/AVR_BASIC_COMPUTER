@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.32 — 2026-04-28
+
+### New Features
+
+- **String variables `A$`–`Z$`** — 26 fixed-length string variables (32 chars each). Supports:
+  - `LET A$ = "literal"` or `LET A$ = B$` (bare assignment also works: `A$ = ...`)
+  - `PRINT A$` and mixed print lists: `PRINT "NAME: "; A$`
+  - `INPUT A$` — reads a line of text, stored uppercase
+  - `IF A$ = "YES" THEN ...` — all six relational operators (`=  <>  <  >  <=  >=`)
+  - `LEN(A$)` — returns string length as integer
+  - Strings persist across runs; `NEW` clears them. ~858 bytes carved from program space.
+- **`SIN(d)` / `COS(d)`** — integer trigonometry. Argument in degrees (0–359), returns –127..127. Backed by a 91-entry quarter-wave PROGMEM lookup table.
+- **SD card enabled** — `ENABLE_FILEIO` now on by default. `SAVE "name"` / `LOAD "name"` / `FILES` available when an SD card is present on pin 4.
+- **Boot jingle** — the boot-beep setting now plays a C-major arpeggio (C4–E4–G4–C5–E5, ~630 ms) instead of a single tone.
+
+---
+
 ## v0.31 — 2026-04-28
 
 ### New Features

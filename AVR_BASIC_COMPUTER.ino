@@ -1,11 +1,13 @@
 ////////////////////////////////////////////////////////////////////////////////
 // 1284 BASIC — Single Chip Computer
+// An extension of TinyBASIC Plus, optimised for the 1284 AVR chip
 // Authors: Mike Field <hamster@snap.net.nz>, Scott Lawrence <yorgle@gmail.com>, 
 // Dan, Alex Higgins
+// AI assistance from CLAUDE CODE & GEMINI
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.31"
+#define kVersion "v0.32"
 
 /*
 * Additional Libraries
@@ -30,7 +32,7 @@ TVout TV;
 ////////////////////////////////////////////////////////////////////////////////
 // Feature configuration — uncomment a line to enable that feature.
 
-// #define ENABLE_FILEIO      // SD card LOAD/SAVE/FILES support (+9KB flash)
+#define ENABLE_FILEIO         // SD card LOAD/SAVE/FILES support (+9KB flash)
 // #define ENABLE_AUTORUN     // auto-run autorun.bas from SD card on boot
 #define ENABLE_TONES          // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
 
@@ -516,6 +518,20 @@ struct stack_while_frame {
   unsigned char *txtpos;       // points at condition expression (after WHILE keyword)
 };
 
+// Quarter-wave SIN table: sin(d°)*127 for d = 0..90
+static const int8_t sin_table[] PROGMEM = {
+    0,  2,  4,  7,  9, 11, 13, 15, 18, 20,  //  0- 9
+   22, 24, 26, 29, 31, 33, 35, 37, 39, 41,  // 10-19
+   43, 46, 48, 50, 52, 54, 56, 58, 60, 62,  // 20-29
+   64, 65, 67, 69, 71, 73, 75, 76, 78, 80,  // 30-39
+   82, 83, 85, 87, 88, 90, 91, 93, 94, 96,  // 40-49
+   97, 99,100,101,103,104,105,107,108,109,  // 50-59
+  110,111,112,113,114,115,116,117,118,119,  // 60-69
+  119,120,121,122,122,123,123,124,124,125,  // 70-79
+  125,125,126,126,126,127,127,127,127,127,  // 80-89
+  127                                        // 90
+};
+
 static const unsigned char func_tab[] PROGMEM = {
   'P','E','E','K'+0x80,
   'A','B','S'+0x80,
@@ -529,6 +545,9 @@ static const unsigned char func_tab[] PROGMEM = {
   'C','H','R'+0x80,
   'S','C','R','W'+0x80,
   'S','C','R','H'+0x80,
+  'S','I','N'+0x80,
+  'C','O','S'+0x80,
+  'L','E','N'+0x80,
   0
 };
 #define FUNC_PEEK    0
@@ -543,7 +562,10 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_CHR     9
 #define FUNC_SCRW    10
 #define FUNC_SCRH    11
-#define FUNC_UNKNOWN 12
+#define FUNC_SIN     12
+#define FUNC_COS     13
+#define FUNC_LEN     14
+#define FUNC_UNKNOWN 15
 
 static const unsigned char to_tab[] PROGMEM = {
   'T','O'+0x80,
@@ -595,13 +617,15 @@ static const unsigned char highlow_tab[] PROGMEM = {
 #define HIGHLOW_UNKNOWN 4
 
 #define STACK_SIZE (sizeof(struct stack_for_frame)*5)
-#define VAR_SIZE sizeof(short int) // Size of variables in bytes
+#define VAR_SIZE   sizeof(short int)  // size of numeric variables
+#define STRING_SIZE 33                // 32 usable chars + null terminator
 
 static unsigned char *stack_limit;
 static unsigned char *program_start;
 static unsigned char *program_end;
 static unsigned char *stack; // Software stack for things that should go on the CPU stack
 static unsigned char *variables_begin;
+static unsigned char *string_begin;   // 26 string vars A$..Z$, each STRING_SIZE bytes
 static unsigned char *current_line;
 static unsigned char *sp1;
 
@@ -838,6 +862,36 @@ void printmsg(const unsigned char *msg)
 {
   printmsgNoNL(msg);
   line_terminator();
+}
+
+static short int sin_deg(short int d) {
+    d = d % 360; if(d < 0) d += 360;
+    if(d <= 90)  return  (short int)pgm_read_byte(&sin_table[d]);
+    if(d <= 180) return  (short int)pgm_read_byte(&sin_table[180 - d]);
+    if(d <= 270) return -(short int)pgm_read_byte(&sin_table[d - 180]);
+                 return -(short int)pgm_read_byte(&sin_table[360 - d]);
+}
+
+// Parse one string expression (literal or A$..Z$) and store in dest (STRING_SIZE bytes).
+// Advances txtpos past the expression. Returns true on success.
+static bool eval_str_to(unsigned char *dest) {
+    ignore_blanks();
+    if(*txtpos == '"' || *txtpos == '\'') {
+        unsigned char q = *txtpos++;
+        uint8_t i = 0;
+        while(*txtpos != q && *txtpos != NL && i < STRING_SIZE - 1)
+            dest[i++] = *txtpos++;
+        dest[i] = '\0';
+        if(*txtpos == q) txtpos++;
+        return true;
+    }
+    if(*txtpos >= 'A' && *txtpos <= 'Z' && txtpos[1] == '$') {
+        strncpy((char *)dest, (char *)(string_begin + (txtpos[0] - 'A') * STRING_SIZE), STRING_SIZE - 1);
+        dest[STRING_SIZE - 1] = '\0';
+        txtpos += 2;
+        return true;
+    }
+    return false;
 }
 
 static void cursor_draw(bool on) {
@@ -1123,6 +1177,20 @@ static short int expr4(void)
       return (short int)(TV.vres() / FONT_H);
     }
 
+    // LEN(A$) — string argument, handled before the generic numeric-arg path
+    if(f == FUNC_LEN) {
+      if(*txtpos != '(') goto expr4_error;
+      txtpos++;
+      ignore_blanks();
+      if(*txtpos < 'A' || *txtpos > 'Z' || txtpos[1] != '$') goto expr4_error;
+      unsigned char *s = string_begin + (*txtpos - 'A') * STRING_SIZE;
+      txtpos += 2;
+      ignore_blanks();
+      if(*txtpos != ')') goto expr4_error;
+      txtpos++;
+      return (short int)strlen((const char *)s);
+    }
+
     if(*txtpos != '(')
       goto expr4_error;
 
@@ -1162,6 +1230,12 @@ static short int expr4(void)
 
     case FUNC_CHR:
       return a; // returns the code unchanged; PRINT detects CHR and calls outchar
+
+    case FUNC_SIN:
+      return sin_deg(a);
+
+    case FUNC_COS:
+      return sin_deg(a + 90);
     }
   }
 
@@ -1329,7 +1403,8 @@ void loop()
   sp1 = program+sizeof(program);  // Needed for printnum
   stack_limit = program+sizeof(program)-STACK_SIZE;
   variables_begin = stack_limit - 27*VAR_SIZE;
-  arrays_top = variables_begin;
+  string_begin = variables_begin - 26*STRING_SIZE;
+  arrays_top = string_begin;
   num_arrays = 0;
   num_sprites = 0;
 
@@ -1544,7 +1619,8 @@ interperateAtTxtpos:
     if(txtpos[0] != NL)
       goto qwhat;
     program_end = program_start;
-    arrays_top = variables_begin;
+    memset(string_begin, 0, 26u * STRING_SIZE);
+    arrays_top = string_begin;
     num_arrays = 0;
     num_sprites = 0;
     goto warmstart;
@@ -1560,10 +1636,36 @@ interperateAtTxtpos:
   case KW_IF:
     {
       short int val;
-      expression_error = 0;
-      val = expression();
-      if(expression_error || *txtpos == NL)
-        goto qhow;
+      ignore_blanks();
+
+      // String comparison: IF A$ = "..." or IF A$ = B$ or IF "..." = A$
+      if((*txtpos >= 'A' && *txtpos <= 'Z' && txtpos[1] == '$') ||
+         *txtpos == '"' || *txtpos == '\'') {
+        char lbuf[STRING_SIZE], rbuf[STRING_SIZE];
+        if(!eval_str_to((unsigned char *)lbuf)) goto qhow;
+        ignore_blanks();
+        scantable(relop_tab);
+        if(table_index == RELOP_UNKNOWN) goto qhow;
+        unsigned char relop = table_index;
+        if(!eval_str_to((unsigned char *)rbuf)) goto qhow;
+        int cmp = strcmp(lbuf, rbuf);
+        switch(relop) {
+          case RELOP_EQ:      val = (cmp == 0); break;
+          case RELOP_NE:
+          case RELOP_NE_BANG: val = (cmp != 0); break;
+          case RELOP_LT:      val = (cmp <  0); break;
+          case RELOP_GT:      val = (cmp >  0); break;
+          case RELOP_LE:      val = (cmp <= 0); break;
+          case RELOP_GE:      val = (cmp >= 0); break;
+          default:            val = 0;          break;
+        }
+        if(*txtpos == NL) goto qhow;
+      } else {
+        expression_error = 0;
+        val = expression();
+        if(expression_error || *txtpos == NL)
+          goto qhow;
+      }
 
       // consume optional THEN (next char after THEN must not be A-Z)
       if(txtpos[0]=='T' && txtpos[1]=='H' && txtpos[2]=='E' && txtpos[3]=='N' &&
@@ -1981,6 +2083,25 @@ input:
 
     if(*txtpos < 'A' || *txtpos > 'Z')
       goto qwhat;
+
+    // String input: INPUT A$
+    if(txtpos[1] == '$') {
+      unsigned char sname = txtpos[0]; txtpos += 2;
+      ignore_blanks();
+      if(!at_eol()) goto qwhat;
+      getln('?');
+      unsigned char *src  = program_end + sizeof(LINENUM);
+      unsigned char *dest = string_begin + (sname - 'A') * STRING_SIZE;
+      uint8_t i = 0;
+      while(*src != NL && *src != CR && *src != '\0' && i < STRING_SIZE - 1) {
+        unsigned char c = *src++;
+        if(c >= 'a' && c <= 'z') c -= 32;
+        dest[i++] = c;
+      }
+      dest[i] = '\0';
+      goto run_next_statement;
+    }
+
     var = *txtpos;
     txtpos++;
     ignore_blanks();
@@ -2146,11 +2267,22 @@ gosub_return:
 
 assignment:
   {
-    short int value;
-    short int *var;
-
     if(*txtpos < 'A' || *txtpos > 'Z')
       goto qhow;
+
+    // String assignment: A$ = "literal" or A$ = B$
+    if(txtpos[1] == '$') {
+      unsigned char sname = txtpos[0]; txtpos += 2;
+      ignore_blanks();
+      if(*txtpos != '=') goto qwhat;
+      txtpos++; ignore_blanks();
+      if(!eval_str_to(string_begin + (sname - 'A') * STRING_SIZE)) goto qwhat;
+      if(!at_eol()) goto qwhat;
+      goto run_next_statement;
+    }
+
+    short int value;
+    short int *var;
     {
       unsigned char vname = *txtpos++;
       ignore_blanks();
@@ -2244,7 +2376,13 @@ print:
   while(1)
   {
     ignore_blanks();
-    if(print_quoted_string())
+    if(*txtpos >= 'A' && *txtpos <= 'Z' && txtpos[1] == '$')
+    {
+      unsigned char *s = string_begin + (txtpos[0] - 'A') * STRING_SIZE;
+      txtpos += 2;
+      while(*s) outchar(*s++);
+    }
+    else if(print_quoted_string())
     {
       ;
     }
@@ -2931,7 +3069,8 @@ help_menu:
       "NEW          clear program\n"
       "RUN [line]   execute\n"
       "LIST [s[-e]] show lines\n"
-      "SAVE / LOAD  EEPROM I/O\n"
+      "ESAVE/ELOAD  EEPROM I/O\n"
+      "SAVE/LOAD f  SD card I/O\n"
       "CHAIN n      run from line n\n"
       "STOP / END   halt\n"
       "BYE          system reset\n"
@@ -2967,9 +3106,12 @@ help_menu:
       "ASC(\"x\") ASCII of char\n"
       "INKEY    last key pressed\n"
       "COLS / ROWS   screen size\n"
-      "ABS(n)  RND(n)  RSEED n\n"
+      "ABS(n) RND(n) SQR(n) RSEED n\n"
+      "SIN(d) COS(d)  deg, -127..127\n"
       "PEEK(a) / POKE a,val\n"
-      "DUMP a,n  hex dump n bytes";
+      "DUMP a,n  hex dump n bytes\n"
+      "A$=\"str\"  LET/PRINT/INPUT/$\n"
+      "LEN(A$)   string length";
     static const char hp4[] PROGMEM =
       "== DISPLAY & SOUND ========\n"
       "CLS           clear screen\n"
@@ -3379,7 +3521,7 @@ static void boot_splash() {
     TV.printPGM(PSTR("ATMEGA 1284P"));
     TV.draw_line(8, 164, 199, 164, WHITE);
 
-    uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u * VAR_SIZE;
+    uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u*VAR_SIZE - 26u*STRING_SIZE;
     TV.set_cursor(20, 170);
     TV.print((int)free_bytes);
     TV.printPGM(PSTR(" BYTES FREE"));
@@ -3431,7 +3573,7 @@ static void print_welcome_setup()
   printmsg(wl_auth3);
   printmsg(wl_blank);
 
-  uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u * VAR_SIZE;
+  uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u*VAR_SIZE - 26u*STRING_SIZE;
   outchar(' '); outchar(' ');
   printnum((int)free_bytes);
   printmsg(wl_free);
@@ -3462,7 +3604,14 @@ void setup()
   if (use_ecard) disk1.setup();
 
 #ifdef ENABLE_TONES
-  if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP) TV.tone(440, 80);
+  if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP) {
+    // C major arpeggio: C4-E4-G4-C5-E5
+    TV.tone(262, 80);  delay(95);
+    TV.tone(330, 80);  delay(95);
+    TV.tone(392, 80);  delay(95);
+    TV.tone(523, 120); delay(135);
+    TV.tone(659, 200); delay(215);
+  }
 #endif
 
   boot_splash();
