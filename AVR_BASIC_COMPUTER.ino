@@ -2833,20 +2833,20 @@ do_plot:
   {
     // PLOT expr [, xmin, xmax [, ymin, ymax]]
     // Evaluates expr for each screen column with variable X set to the domain value.
-    // Without range params: X = pixel column (0..sw-1), result = pixel row directly.
+    // Default: origin centred on screen, 1 unit per pixel, all four quadrants visible.
     // With xmin/xmax: X is mapped linearly across [xmin..xmax].
     // With ymin/ymax: result is mapped so ymax=screen top, ymin=screen bottom.
-    // All arithmetic is integer; scale expressions accordingly.
     unsigned char *expr_pos;
     unsigned char *stmt_end;
-    short int xmin = 0, xmax_v;
-    short int ymin_v = 0, ymax_v = 0;
-    bool has_xrange = false, has_yrange = false;
 
     uint8_t sw = TV.hres();
     uint8_t sh = TV.vres();
 
-    xmax_v = (short int)(sw - 1);
+    // Default ranges: centred origin, 1 unit/pixel, equal proportions on both axes.
+    short int xmin   = -(short int)(sw / 2);
+    short int xmax_v = (short int)(sw - 1 - sw / 2);
+    short int ymin_v = -(short int)(sh / 2);
+    short int ymax_v = (short int)(sh - 1 - sh / 2);
 
     ignore_blanks();
     expr_pos = txtpos;
@@ -2875,7 +2875,6 @@ do_plot:
       expression_error = 0;
       xmax_v = expression();
       if(expression_error) goto qwhat;
-      has_xrange = true;
 
       // Optional: , ymin, ymax
       ignore_blanks();
@@ -2890,7 +2889,6 @@ do_plot:
         expression_error = 0;
         ymax_v = expression();
         if(expression_error) goto qwhat;
-        has_yrange = true;
       }
     }
 
@@ -2898,13 +2896,8 @@ do_plot:
     stmt_end = txtpos;
 
     for(int px = 0; px < (int)sw; px++) {
-      short int x_val;
-      if(!has_xrange) {
-        x_val = (short int)px;
-      } else {
-        // long arithmetic to avoid int16 overflow in the scaling multiply
-        x_val = (short int)((long)xmin + (long)(xmax_v - xmin) * px / (sw - 1));
-      }
+      // long arithmetic to avoid int16 overflow in the scaling multiply
+      short int x_val = (short int)((long)xmin + (long)(xmax_v - xmin) * px / (sw - 1));
       ((short int *)variables_begin)['X' - 'A'] = x_val;
 
       txtpos = expr_pos;
@@ -2912,14 +2905,9 @@ do_plot:
       short int val = expression();
       if(expression_error) continue;  // skip bad column, don't abort
 
-      int py;
-      if(!has_yrange) {
-        py = (int)(sh - 1) - (int)val;
-      } else {
-        long y_range = (long)ymax_v - (long)ymin_v;
-        if(y_range == 0) continue;
-        py = (int)((long)(ymax_v - val) * (sh - 1) / y_range);
-      }
+      long y_range = (long)ymax_v - (long)ymin_v;
+      if(y_range == 0) continue;
+      int py = (int)((long)(ymax_v - val) * (sh - 1) / y_range);
 
       if(py >= 0 && py < (int)sh) {
         TV.set_pixel((uint8_t)px, (uint8_t)py, 1);
