@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.29"
+#define kVersion "v0.30"
 
 /*
 * Additional Libraries
@@ -154,6 +154,12 @@ static const char * memPtr = NULL;
 
 static const char demo0_name[] PROGMEM = "LUNAR LANDER";
 static const char demo1_name[] PROGMEM = "BOUNCE BALL";
+static const char demo2_name[] PROGMEM = "RANDOM CIRCLES";
+static const char demo3_name[] PROGMEM = "RANDOM LINES";
+static const char demo4_name[] PROGMEM = "SIERPINSKI";
+#ifdef ENABLE_TONES
+static const char demo5_name[] PROGMEM = "ODE TO JOY";
+#endif
 
 static const char prog_lander[] PROGMEM =
 "10 CLS\n"
@@ -210,9 +216,76 @@ static const char prog_bounce[] PROGMEM =
 "130 DELAY 16\n"
 "140 GOTO 50\n";
 
-#define NUM_DEMOS 2
-static const char * const demo_names[NUM_DEMOS] PROGMEM = { demo0_name, demo1_name };
-static const char * const demo_progs[NUM_DEMOS] PROGMEM = { prog_lander, prog_bounce };
+static const char prog_circles[] PROGMEM =
+"10 CLS\n"
+"20 RSEED MILLIS()\n"
+"30 WHILE INKEY()=0\n"
+"40 X=RND(170)+18\n"
+"50 Y=RND(178)+22\n"
+"60 R=RND(18)+4\n"
+"70 CIRCLE X,Y,R\n"
+"80 WEND\n"
+"90 CLS\n";
+
+static const char prog_lines[] PROGMEM =
+"10 CLS\n"
+"20 RSEED MILLIS()\n"
+"30 WHILE INKEY()=0\n"
+"40 LINE RND(207),RND(223),RND(207),RND(223)\n"
+"50 WEND\n"
+"60 CLS\n";
+
+static const char prog_sierpinski[] PROGMEM =
+"10 CLS\n"
+"20 X=103: Y=110\n"
+"30 RSEED MILLIS()\n"
+"40 FOR I=1 TO 5000\n"
+"50 R=RND(3)\n"
+"60 IF R=1 THEN X=(X+103)/2: Y=(Y+4)/2\n"
+"70 IF R=2 THEN X=(X+4)/2: Y=(Y+219)/2\n"
+"80 IF R=3 THEN X=(X+203)/2: Y=(Y+219)/2\n"
+"90 PIXEL X,Y\n"
+"100 NEXT I\n"
+"110 WHILE INKEY()=0: WEND\n"
+"120 CLS\n";
+
+#ifdef ENABLE_TONES
+static const char prog_ode[] PROGMEM =
+"10 CLS\n"
+"20 LOCATE 12,12: PRINT \"ODE TO JOY\"\n"
+"30 LOCATE 14,10: PRINT \"BEETHOVEN 1824\"\n"
+"40 LOCATE 17,9: PRINT \"ANY KEY TO STOP\"\n"
+"50 WHILE INKEY()=0\n"
+"60 TONEW 330,300: TONEW 330,300: TONEW 349,300: TONEW 392,300\n"
+"70 TONEW 392,300: TONEW 349,300: TONEW 330,300: TONEW 294,300\n"
+"80 TONEW 262,300: TONEW 262,300: TONEW 294,300: TONEW 330,300\n"
+"90 TONEW 330,450: TONEW 294,150: TONEW 294,600: DELAY 50\n"
+"100 TONEW 330,300: TONEW 330,300: TONEW 349,300: TONEW 392,300\n"
+"110 TONEW 392,300: TONEW 349,300: TONEW 330,300: TONEW 294,300\n"
+"120 TONEW 262,300: TONEW 262,300: TONEW 294,300: TONEW 330,300\n"
+"130 TONEW 294,450: TONEW 262,150: TONEW 262,600: DELAY 300\n"
+"140 WEND\n"
+"150 CLS\n";
+#endif
+
+#ifdef ENABLE_TONES
+#define NUM_DEMOS 6
+#else
+#define NUM_DEMOS 5
+#endif
+
+static const char * const demo_names[NUM_DEMOS] PROGMEM = {
+  demo0_name, demo1_name, demo2_name, demo3_name, demo4_name
+#ifdef ENABLE_TONES
+  , demo5_name
+#endif
+};
+static const char * const demo_progs[NUM_DEMOS] PROGMEM = {
+  prog_lander, prog_bounce, prog_circles, prog_lines, prog_sierpinski
+#ifdef ENABLE_TONES
+  , prog_ode
+#endif
+};
 
 // -----------------------------------------------------------------------------
 

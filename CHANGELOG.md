@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.30 — 2026-04-28
+
+### New Features
+
+- **Four new built-in demos** — demo library grows from 2 to 6 entries:
+  - `RANDOM CIRCLES` — infinite random circles via `CIRCLE`; press any key to exit.
+  - `RANDOM LINES` — infinite random lines filling the screen.
+  - `SIERPINSKI` — Sierpinski triangle via the chaos game (5000 iterations, integer IFS).
+  - `ODE TO JOY` — Beethoven's theme played with `TONEW`; loops until a key is pressed. Only compiled when `ENABLE_TONES` is defined; `NUM_DEMOS` adjusts automatically.
+
+---
+
 ## v0.29 — 2026-04-28
 
 ### Bug Fixes
