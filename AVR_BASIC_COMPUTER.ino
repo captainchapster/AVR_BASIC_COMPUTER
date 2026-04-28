@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.28"
+#define kVersion "v0.29"
 
 /*
 * Additional Libraries
@@ -754,24 +754,26 @@ void printmsg(const unsigned char *msg)
 }
 
 static void cursor_draw(bool on) {
+    uint8_t cx = g_cur_x, cy = g_cur_y;
+    uint8_t sw = TV.hres(), sh = TV.vres();
+    // Mirror shadow_advance wrap: if past the last full column, cursor belongs on next line.
+    if (cx >= sw - FONT_W) {
+        cx = 0;
+        cy = (cy + FONT_H < sh) ? cy + FONT_H : sh - FONT_H;
+    }
     switch (g_settings.cursor) {
-    case 1: { // BLOCK — clamp width to avoid framebuffer row-wrap artefacts
-        uint8_t sw = TV.hres();
-        if (g_cur_x >= sw) break;
-        uint8_t bw = FONT_W - 1;
-        if (g_cur_x + bw >= sw) bw = sw - 1 - g_cur_x;
-        TV.draw_rect(g_cur_x, g_cur_y, bw, FONT_H - 1,
+    case 1: // BLOCK
+        TV.draw_rect(cx, cy, FONT_W - 1, FONT_H - 1,
                      on ? WHITE : BLACK, on ? WHITE : BLACK);
         break;
-    }
     case 2: // BAR
-        TV.draw_line(g_cur_x, g_cur_y, g_cur_x, g_cur_y + FONT_H - 1,
+        TV.draw_line(cx, cy, cx, cy + FONT_H - 1,
                      on ? WHITE : BLACK);
         break;
     default: // UNDER
-        TV.set_cursor(g_cur_x, g_cur_y);
+        TV.set_cursor(cx, cy);
         TV.print(on ? '_' : ' ');
-        TV.set_cursor(g_cur_x, g_cur_y);
+        TV.set_cursor(cx, cy);
         break;
     }
 }

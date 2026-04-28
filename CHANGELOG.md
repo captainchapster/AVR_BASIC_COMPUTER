@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.29 — 2026-04-28
+
+### Bug Fixes
+
+- **Block cursor row-wrap artefact** — `draw_rect` was writing to pixel x=208 which aliases byte 0 of the next framebuffer row, splitting the block across both edges of the screen. `cursor_draw` now wraps the visual position to `(0, next_line)` when `g_cur_x >= sw − FONT_W`, matching `shadow_advance` semantics — the cursor shows exactly where the next character will land. Applies to all three cursor styles.
+
+### Improvements
+
+- **All-uppercase output** — a single `if (c >= 'a' && c <= 'z') c -= 32` guard in `outchar()` enforces uppercase on every interpreter output path. Direct `TV.print` / `TV.printPGM` calls in menus, help pages, and the boot splash are uppercased via a new `tv_print_pgm_upper()` helper or by fixing string literals.
+- **Splash subtitle centred** — `"1284 BASIC vX.XX"` (16 chars × 6 px = 96 px) was incorrectly inheriting the old 20-char cursor offset; corrected to x = 56.
+- **Blank line before READY.** — `print_welcome_setup()` now emits a trailing `line_terminator()` so there is a visible gap between the info block and the `READY.` prompt.
+- **Block cursor dimensions** — restored to `FONT_W − 1` × `FONT_H − 1` (exact character cell) now that the wrap fix eliminates the need for the earlier workaround width.
+
+---
+
 ## v0.28 — 2026-04-27
 
 ### New Features
