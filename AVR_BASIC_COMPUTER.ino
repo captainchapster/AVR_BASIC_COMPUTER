@@ -27,20 +27,13 @@ PS2uartKeyboard keyboard;
 TVout TV;
 
 
-#define ARDUINO 1
-
 ////////////////////////////////////////////////////////////////////////////////
 // Feature configuration — uncomment a line to enable that feature.
 
 #define ENABLE_FILEIO         // SD card LOAD/SAVE/FILES support (+9KB flash)
-// #define ENABLE_AUTORUN     // auto-run autorun.bas from SD card on boot
 #define ENABLE_TONES          // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
 
 #define ENABLE_EEPROM         // internal/external EEPROM save/load (disable for non-AVR)
-// #define ENABLE_EAUTORUN    // auto-run EEPROM-saved program on boot
-
-#define kAutorunFilename  "autorun.bas"
-#define kPiezoPin 15  // PD7 = OC2A = TVout SND_PIN; unused in AVR build (TV.tone() has no pin arg)
 
 // Font selection — changed at runtime via SETTINGS (persisted to EEPROM).
 // These tables are indexed by settings_t.font (0..3).
@@ -524,8 +517,6 @@ static const unsigned char keywords[] PROGMEM = {
   0
 };
 
-// by moving the command list to an enum, we can easily remove sections 
-// above and below simultaneously to selectively obliterate functionality.
 enum {
   KW_LIST = 0,
   KW_LOAD, KW_NEW, KW_RUN, KW_SAVE,
@@ -1140,7 +1131,6 @@ void printline()
   line_num = *((LINENUM *)(list_line));
   list_line += sizeof(LINENUM) + sizeof(char);
 
-  // Output the line */
   printnum(line_num);
   outchar(' ');
   while(*list_line != NL)
@@ -1155,15 +1145,12 @@ void printline()
 /***************************************************************************/
 static short int expr4(void)
 {
-  // fix provided by Jurg Wullschleger wullschleger@gmail.com
-  // fixes whitespace and unary operations
   ignore_blanks();
 
   if( *txtpos == '-' ) {
     txtpos++;
     return -expr4();
   }
-  // end fix
 
   if(*txtpos == '0')
   {
@@ -2111,7 +2098,6 @@ esave:
     outStream = kStreamEEProm;
     eepos = 0;
 
-    // copied from "List"
     list_line = findline();
     while(list_line != program_end)
       printline();
@@ -2129,8 +2115,9 @@ echain:
 eload:
   // clear the program
   program_end = program_start;
-  arrays_top = variables_begin;
+  arrays_top = string_begin;
   num_arrays = 0;
+  num_sprites = 0;
 
   // load from a file into memory
   eepos = 0;
@@ -2278,7 +2265,7 @@ gosub:
   goto qhow;
 
 next:
-  // Fnd the variable name
+  // Find the variable name
   ignore_blanks();
   if(*txtpos < 'A' || *txtpos > 'Z')
     goto qhow;
@@ -2637,8 +2624,9 @@ chain:
 load:
   // clear the program
   program_end = program_start;
-  arrays_top = variables_begin;
+  arrays_top = string_begin;
   num_arrays = 0;
+  num_sprites = 0;
 
   // load from a file into memory
 #ifdef ENABLE_FILEIO
@@ -2703,8 +2691,6 @@ save:
 rseed:
   {
     short int value;
-
-    //Get the pin number
     expression_error = 0;
     value = expression();
     if(expression_error)
@@ -3161,19 +3147,17 @@ help_menu:
       "LET v=expr  (LET optional)\n"
       "DIM A(n)    declare array\n"
       "A(i)=v      assign element\n"
-      "INPUT [prompt,] var\n"
+      "A$=\"str\"  string variable\n"
+      "LEN(A$)   string length\n"
+      "INPUT [prompt,] var / A$\n"
       "PRINT expr[;expr;...] / ?\n"
-      "PRINT TAB(n)   to column n\n"
       "CHR(n)   char by ASCII code\n"
-      "ASC(\"x\") ASCII of char\n"
-      "INKEY    last key pressed\n"
-      "COLS / ROWS   screen size\n"
+      "INKEY()  next key or 0\n"
+      "SCRW() / SCRH()  screen size\n"
       "ABS(n) RND(n) SQR(n) RSEED n\n"
       "SIN(d) COS(d)  deg, -100..100\n"
       "PEEK(a) / POKE a,val\n"
-      "DUMP a,n  hex dump n bytes\n"
-      "A$=\"str\"  LET/PRINT/INPUT/$\n"
-      "LEN(A$)   string length";
+      "DUMP a,n  hex dump n bytes";
     static const char hp4[] PROGMEM =
       "== DISPLAY & SOUND ========\n"
       "CLS           clear screen\n"
@@ -3182,7 +3166,7 @@ help_menu:
       "LINE x1,y1,x2,y2 [,v]\n"
       "BOX  x1,y1,x2,y2 [,v]\n"
       "CIRCLE x,y,r [,v]\n"
-      "PLOT data  8x8 pixel bitmap\n"
+      "PLOT expr [,xmn,xmx[,ymn,ymx]]\n"
       "v: 1=white  0=black  2=xor\n"
       "Pixel coords are 0-based.\n"
       "\n"
@@ -3370,7 +3354,7 @@ demos_menu:
       else if(k == 's' || k == 'S') { if(demos_sel < NUM_DEMOS - 1) demos_sel++; }
       else if(k == CR || k == NL) {
         program_end = program_start;
-        arrays_top = variables_begin;
+        arrays_top = string_begin;
         num_arrays = 0;
         num_sprites = 0;
         inStream = kStreamMemory;
@@ -3404,7 +3388,6 @@ static int isValidFnChar( char c )
 
 unsigned char * filenameWord(void)
 {
-  // SDL - I wasn't sure if this functionality existed above, so I figured i'd put it here
   unsigned char * ret = txtpos;
   expression_error = 0;
 
@@ -3808,15 +3791,9 @@ static void tv_print_pgm_upper(const char *p) {
 
 static int initSD( void )
 {
-  // if the card is already initialized, we just go with it.
-  // there is no support (yet?) for hot-swap of SD Cards. if you need to 
-  // swap, pop the card, reset the arduino.)
-
   if( sd_is_initialized == true ) return kSD_OK;
 
-  // due to the way the SD Library works, pin 10 always needs to be 
-  // an output, even when your shield uses another line for CS
-  pinMode(4, OUTPUT); // change this to 53 on a mega
+  pinMode(4, OUTPUT);
 
   if( !SD.begin( kSD_CS )) {
     // failed

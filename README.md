@@ -32,11 +32,6 @@ arduino-cli compile --fqbn arduino:avr:mega AVR_BASIC_COMPUTER.ino
 arduino-cli upload -p <PORT> --fqbn arduino:avr:mega AVR_BASIC_COMPUTER.ino
 ```
 
-**PC build** (Windows console, for quick testing — hardware features not available):
-```sh
-g++ -DPC_BUILD -x c++ -std=c++17 -Wno-write-strings AVR_BASIC_COMPUTER.ino -o AVR_BASIC_PC.exe
-```
-
 ---
 
 ## Compile-time Features
@@ -46,12 +41,10 @@ Edit the `#define` block near the top of `AVR_BASIC_COMPUTER.ino`:
 | Define | Default | What it adds |
 |---|---|---|
 | `ENABLE_EEPROM` | **on** | `ESAVE` / `ELOAD` / `ELIST` / `EFORMAT` / `ECHAIN` |
-| `ENABLE_EAUTORUN` | off | Auto-run EEPROM program on boot |
-| `ENABLE_FILEIO` | off | `LOAD` / `SAVE` / `FILES` / `CHAIN` via SD card (+9 KB flash) |
-| `ENABLE_AUTORUN` | off | Auto-run `autorun.bas` from SD on boot |
+| `ENABLE_FILEIO` | **on** | `LOAD` / `SAVE` / `FILES` / `CHAIN` via SD card (+9 KB flash) |
 | `ENABLE_TONES` | **on** | `TONE` / `TONEW` / `NOTONE` via piezo (+1.5 KB flash) |
 
-Font can be changed by editing `DISPLAY_FONT`, `FONT_W`, `FONT_H` together. Two additional optional defines let you tune the position of the image on your composite monitor — uncomment them in the `#define` block to use:
+The active font is selected at runtime via the `SETTINGS` command and persisted to EEPROM. Two additional optional defines let you tune the position of the image on your composite monitor — uncomment them in the `#define` block to use:
 
 | Define | Effect |
 |---|---|
@@ -80,7 +73,9 @@ Programs are stored by typing numbered lines. Direct commands (no line number) e
 RUN                    <- direct command, starts the program
 ```
 
-**Variables:** Single letters `A` to `Z`. All are 16-bit signed integers (−32768 to 32767).
+**Integer variables:** Single letters `A` to `Z`. All are 16-bit signed integers (−32768 to 32767).
+
+**String variables:** `A$` to `Z$`. Each holds up to 32 characters. Assign with `A$ = "text"`, print with `PRINT A$`, compare with `IF A$ = "YES" THEN ...`, and measure with `LEN(A$)`. `INPUT A$` reads a line of text.
 
 **Line numbers:** 1 to 65535. Lines are stored sorted; entering an existing number replaces it. Entering a number with no statement deletes that line.
 
@@ -227,10 +222,10 @@ Re-running `DIM` on an already-declared array of the same size zeroes it in plac
 
 ### Input & Output
 
-#### `PRINT expr [, expr ...] [;]`  or  `? expr`
-Print values to the screen. Items separated by `,` print with a space between them. A trailing `;` suppresses the newline. `?` is shorthand for `PRINT`.
+#### `PRINT expr [; expr ...] [;]`  or  `? expr`
+Print values to the screen. Items separated by `;` are concatenated with no space. A trailing `;` suppresses the newline. `?` is shorthand for `PRINT`.
 ```basic
-10 PRINT "HELLO", "WORLD"    ' space between
+10 PRINT "HELLO"; " "; "WORLD"
 20 PRINT "X="; X             ' no space, no newline after X value
 30 ? 1+2
 ```
@@ -321,6 +316,12 @@ Return the screen width (columns) and height (rows) in characters, calculated fr
 ---
 
 ### Memory
+
+#### `DUMP addr, count`
+Hex dump `count` bytes of program memory starting at byte offset `addr` (same addressing as `PEEK`). Output is 8 bytes per line. ESC aborts.
+```basic
+DUMP 0, 64     ' first 64 bytes of program memory
+```
 
 #### `POKE addr, val`
 Write `val` (0–255) to memory address `addr`. Use with care.
@@ -519,7 +520,7 @@ List all files on the SD card.
 | `What?` | Unrecognised command or syntax error |
 | `How?` | Command understood but the operation is impossible (e.g. GOTO missing line, stack overflow) |
 | `Sorry!` | Out of memory |
-| `break!` | Ctrl+C or ESC pressed during RUN |
+| `break!` | ESC pressed during RUN |
 
 ---
 

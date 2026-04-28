@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AVR_BASIC_COMPUTER is a TinyBasic Plus v0.18 interpreter running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
+AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v0.32) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
 
 ## Build & Deploy
 
@@ -26,15 +26,13 @@ All features are toggled via `#define` near the top of `AVR_BASIC_COMPUTER.ino`.
 | Define | Default | Effect |
 |---|---|---|
 | `ENABLE_EEPROM` | on | Internal/external EEPROM save/load |
-| `ENABLE_EAUTORUN` | on | Auto-run EEPROM program on boot |
-| `ENABLE_FILEIO` | off | SD card file I/O (+9KB flash) |
-| `ENABLE_AUTORUN` | off | Auto-run `autorun.bas` from SD |
-| `ENABLE_TONES` | off | Piezo buzzer support (+1.5KB flash) |
+| `ENABLE_FILEIO` | on | SD card file I/O (+9KB flash) |
+| `ENABLE_TONES` | on | Piezo buzzer support (+1.5KB flash) |
 
 ## Memory
 
 On boot the interpreter prints `N bytes free` — this is the BASIC program space.  
-Current reading: **~7732 bytes free** (ATmega 1284p @ 16 MHz, 208×224 framebuffer, font6x8, ENABLE_TONES on). The framebuffer is locked at 26 bytes/row (208px) — 28+ bytes/row causes render_line3c to overrun the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay() timing.  
+Current reading: **~5699 bytes free** (ATmega 1284p @ 16 MHz, 208×224 framebuffer, font6x8, ENABLE_TONES + ENABLE_FILEIO + 26 string vars on). The framebuffer is locked at 26 bytes/row (208px) — 28+ bytes/row causes render_line3c to overrun the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay() timing.  
 See the `kRamStaticUsage` comment in the sketch for recalibration instructions.
 
 ## Architecture
@@ -43,9 +41,11 @@ The entire interpreter is a single file: **`AVR_BASIC_COMPUTER.ino`**.
 
 ### Memory Layout (flat byte array `program[]`)
 ```
-[ Program lines ] [ Stack (FOR/GOSUB frames) ] [ Variables A–Z (26×2 bytes) ]
+[ Program lines ] [ Arrays / Sprites ] [ Strings A$–Z$ (26×33 bytes) ] [ Variables A–Z (26×2 bytes) ] [ Stack (FOR/GOSUB/WHILE frames) ]
 ```
 - `program_start`, `program_end`: bounds of stored BASIC program
+- `arrays_top`: high-water mark for array/sprite allocation (starts at `string_begin`, grows downward)
+- `string_begin`: 26 string variables A$–Z$, each 33 bytes (32 chars + null)
 - `variables_begin`: 26 signed 16-bit integer variables, indexed by letter
 - `sp1`: software stack pointer (grows downward from `stack_limit`)
 
