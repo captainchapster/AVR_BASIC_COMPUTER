@@ -1406,6 +1406,7 @@ static short int expr_relop(void)
 
   if(expression_error) return a;
 
+  ignore_blanks();
   scantable(relop_tab);
   if(table_index == RELOP_UNKNOWN)
     return a;
@@ -1447,6 +1448,7 @@ static short int expression(void)
   short int a = expr_relop();
   if(expression_error) return a;
   while(1) {
+    ignore_blanks();
     scantable(logop_tab);
     if(table_index == LOGOP_UNKNOWN) return a;
     unsigned char op = table_index;
@@ -3697,16 +3699,16 @@ void setup()
 static unsigned char breakcheck(void)
 {
   // Drain the entire keyboard buffer every call so ESC is never buried behind
-  // other keys. Any key that is ESC breaks immediately; the last printable key
-  // is kept in pending_key for INKEY(); CR/NL/0 are silently discarded.
+  // other keys. ESC breaks immediately; any other non-null key (including CR/NL)
+  // is kept in pending_key so INKEY() sees it.
   while (keyboard.available()) {
     int k = kb_read();
     if (k == KEY_ESC) { pending_key = -1; return 1; }
-    if (k != 0 && k != CR && k != NL) pending_key = k;
+    if (k != 0) pending_key = k;
   }
   // Also check a key that was pre-loaded into pending_key by a prior INKEY() path.
   if (pending_key == KEY_ESC) { pending_key = -1; return 1; }
-  if (pending_key == 0 || pending_key == CR || pending_key == NL) pending_key = -1;
+  if (pending_key == 0) pending_key = -1;
   return 0;
 }
 /***********************************************************/
