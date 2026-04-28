@@ -160,8 +160,9 @@ static const char demo1_name[] PROGMEM = "BOUNCE BALL";
 static const char demo2_name[] PROGMEM = "RANDOM CIRCLES";
 static const char demo3_name[] PROGMEM = "RANDOM LINES";
 static const char demo4_name[] PROGMEM = "SIERPINSKI";
+static const char demo5_name[] PROGMEM = "SPACE INVADERS";
 #ifdef ENABLE_TONES
-static const char demo5_name[] PROGMEM = "ODE TO JOY";
+static const char demo6_name[] PROGMEM = "ODE TO JOY";
 #endif
 
 static const char prog_lander[] PROGMEM =
@@ -252,6 +253,74 @@ static const char prog_sierpinski[] PROGMEM =
 "110 WHILE INKEY()=0: WEND\n"
 "120 CLS\n";
 
+static const char prog_invaders[] PROGMEM =
+"10 REM ** SPACE INVADERS **\n"
+"20 CLS\n"
+"30 SDEF 1,$18,$3C,$7E,$FF,$24,$24,$00,$00\n"
+"40 SDEF 2,$3C,$7E,$DB,$FF,$66,$81,$42,$00\n"
+"50 SDEF 3,$18,$18,$18,$00,$00,$00,$00,$00\n"
+"60 LOCATE 3,10: PRINT \"SPACE INVADERS\"\n"
+"70 LOCATE 5,8: PRINT \"Z=LEFT  X=RIGHT\"\n"
+"80 LOCATE 6,9: PRINT \"SPACE=FIRE\"\n"
+"90 LOCATE 9,9: PRINT \"PRESS ANY KEY\"\n"
+"100 K=INKEY(): IF K=0 THEN 100\n"
+"110 CLS: S=0: L=3\n"
+"120 GOSUB 800\n"
+"130 LOCATE 0,0: PRINT \"SCORE:\";S;\"  LIVES:\";L\n"
+"140 WHILE L>0\n"
+"150 K=INKEY()\n"
+"160 SPRITE 1,X,210,2\n"
+"170 IF F>0 THEN SPRITE 3,B,C,2\n"
+"180 IF G>0 THEN SPRITE 3,U,W,2\n"
+"190 M=2: GOSUB 900\n"
+"200 IF K=122 AND X>2 THEN X=X-3\n"
+"210 IF K=120 AND X<196 THEN X=X+3\n"
+"220 IF K=32 AND F=0 THEN F=1: B=X+3: C=202\n"
+"230 IF F>0 THEN C=C-5\n"
+"240 IF C<8 THEN F=0\n"
+"250 IF G>0 THEN W=W+4\n"
+"260 IF W>223 THEN G=0\n"
+"270 IF G=0 AND I>0 AND RND(25)=0 THEN G=1: U=V+RND(65): W=Y+8\n"
+"280 V=V+D\n"
+"290 IF V<2 OR V>131 THEN D=-D: Y=Y+8: V=V+D\n"
+"300 H=0\n"
+"310 IF F>0 AND C>=Y AND C<=Y+7 THEN GOSUB 950\n"
+"320 IF H>0 THEN F=0: S=S+10: LOCATE 0,0: PRINT \"SCORE:\";S;\"  LIVES:\";L\n"
+"330 IF G>0 AND W>=210 AND W<=218 AND U+4>=X AND U<=X+7 THEN G=0: L=L-1: LOCATE 0,0: PRINT \"SCORE:\";S;\"  LIVES:\";L: DELAY 300\n"
+"340 IF I>0 THEN 440\n"
+"350 GOSUB 800\n"
+"360 LOCATE 0,0: PRINT \"SCORE:\";S;\"  LIVES:\";L\n"
+"370 DELAY 500\n"
+"380 GOTO 150\n"
+"440 M=2: GOSUB 900\n"
+"450 SPRITE 1,X,210,2\n"
+"460 IF F>0 THEN SPRITE 3,B,C,2\n"
+"470 IF G>0 THEN SPRITE 3,U,W,2\n"
+"480 IF Y>192 THEN L=0\n"
+"490 DELAY 35\n"
+"500 WEND\n"
+"510 CLS\n"
+"520 LOCATE 8,7: PRINT \"** GAME OVER **\"\n"
+"530 LOCATE 10,8: PRINT \"SCORE: \";S\n"
+"540 LOCATE 13,6: PRINT \"PLAY AGAIN? Y/N\"\n"
+"550 K=INKEY(): IF K=0 THEN 550\n"
+"560 IF K=89 OR K=121 THEN CLS: S=0: L=3: GOSUB 800: LOCATE 0,0: PRINT \"SCORE:\";S;\"  LIVES:\";L: GOTO 140\n"
+"570 END\n"
+"800 I=31: V=68: Y=50: D=2: F=0: G=0: X=96\n"
+"810 M=2: GOSUB 900\n"
+"820 SPRITE 1,X,210,2\n"
+"830 RETURN\n"
+"900 P=1: FOR N=0 TO 4\n"
+"910 IF (I AND P)>0 THEN SPRITE 2,V+N*16,Y,M\n"
+"920 P=P*2\n"
+"930 NEXT N\n"
+"940 RETURN\n"
+"950 P=1: FOR N=0 TO 4\n"
+"960 IF (I AND P)>0 AND B>=V+N*16 AND B<=V+N*16+7 THEN H=1: I=I-(I AND P)\n"
+"970 P=P*2\n"
+"980 NEXT N\n"
+"990 RETURN\n";
+
 #ifdef ENABLE_TONES
 static const char prog_ode[] PROGMEM =
 "10 CLS\n"
@@ -272,19 +341,19 @@ static const char prog_ode[] PROGMEM =
 #endif
 
 #ifdef ENABLE_TONES
-#define NUM_DEMOS 6
+#define NUM_DEMOS 7
 #else
-#define NUM_DEMOS 5
+#define NUM_DEMOS 6
 #endif
 
 static const char * const demo_names[NUM_DEMOS] PROGMEM = {
-  demo0_name, demo1_name, demo2_name, demo3_name, demo4_name
+  demo0_name, demo1_name, demo2_name, demo3_name, demo4_name, demo5_name
 #ifdef ENABLE_TONES
-  , demo5_name
+  , demo6_name
 #endif
 };
 static const char * const demo_progs[NUM_DEMOS] PROGMEM = {
-  prog_lander, prog_bounce, prog_circles, prog_lines, prog_sierpinski
+  prog_lander, prog_bounce, prog_circles, prog_lines, prog_sierpinski, prog_invaders
 #ifdef ENABLE_TONES
   , prog_ode
 #endif
