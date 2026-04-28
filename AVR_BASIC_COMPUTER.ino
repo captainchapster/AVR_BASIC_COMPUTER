@@ -101,14 +101,15 @@ File fp;
 //
 // To recalibrate after changing libraries:
 //   1. Boot and note the "N bytes free" BASIC message.
-//   2. program_array_size = N + STACK_SIZE + 27*VAR_SIZE  (currently N + 104)
-//   3. kRamStaticUsage    = RAMEND - program_array_size
+//   2. free = kRamSize - STACK_SIZE - 27*VAR_SIZE - 26*STRING_SIZE - kRamFileIO (already baked in)
+//   3. Adjust kRamStaticUsage until the reported free matches expectation.
 //
-// Current calibration (ATmega 1284p @ 16 MHz, 208x224 framebuffer, font6x8, PS2uartKeyboard, SPIEEPROM):
-//   TVout framebuffer: 26 bytes/row × 224 rows = 5824 bytes (heap-allocated by TVout::begin).
+// Current calibration (ATmega 1284p @ 16 MHz, 208x224 framebuffer, font6x8,
+//   ENABLE_TONES, ENABLE_FILEIO, 26 string vars):
+//   TVout framebuffer: 26 bytes/row × 224 rows = 5824 bytes (heap-allocated).
 //   26 bytes/row (208px) is the hard limit at 16 MHz — 28+ bytes causes render_line3c to overrun
 //   the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay().
-//   7732 bytes free  ->  program[] = 7836  ->  kRamStaticUsage = 16639 - 7836 - 40 = 8803 + 35 (arrays) = 8838
+//   5699 bytes free  (was 7732 before ENABLE_FILEIO + string vars)
 #define kRamStaticUsage 8838
 
 #ifdef ENABLE_FILEIO
