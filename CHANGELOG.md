@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.31 — 2026-04-28
+
+### New Features
+
+- **`DUMP addr, count`** — hex dump of `count` bytes from program memory starting at byte offset `addr` (same addressing as `PEEK`). Output is 8 bytes per line in the format `AAAA: BB BB BB BB BB BB BB BB`. ESC aborts a long dump. Documented on the VARIABLES & I/O help page alongside PEEK/POKE.
+
+---
+
 ## v0.30 — 2026-04-28
 
 ### New Features

@@ -5,7 +5,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.30"
+#define kVersion "v0.31"
 
 /*
 * Additional Libraries
@@ -447,6 +447,7 @@ static const unsigned char keywords[] PROGMEM = {
   'S','E','D','I','T'+0x80,
   'S','E','T','T','I','N','G','S'+0x80,
   'D','E','M','O','S'+0x80,
+  'D','U','M','P'+0x80,
   'H','E','L','P'+0x80,
   0
 };
@@ -489,6 +490,7 @@ enum {
   KW_SEDIT,
   KW_SETTINGS,
   KW_DEMOS,
+  KW_DUMP,
   KW_HELP,
   KW_DEFAULT /* always the final one*/
 };
@@ -759,6 +761,18 @@ void printUnum(unsigned int num)
   } while(num > 0);
 
   while(buf[i]) outchar(buf[i++]);
+}
+
+static void printHex2(unsigned char v) {
+  uint8_t h = v >> 4;
+  outchar(h  < 10 ? '0' + h  : 'A' + h  - 10);
+  h = v & 0xF;
+  outchar(h  < 10 ? '0' + h  : 'A' + h  - 10);
+}
+
+static void printHex4(unsigned int v) {
+  printHex2((unsigned char)(v >> 8));
+  printHex2((unsigned char)(v & 0xFF));
 }
 
 /***************************************************************************/
@@ -1862,6 +1876,9 @@ interperateAtTxtpos:
   case KW_DEMOS:
     goto demos_menu;
 
+  case KW_DUMP:
+    goto dump;
+
   case KW_HELP:
     goto help_menu;
 
@@ -2300,6 +2317,40 @@ mem:
     printmsg(eepromamsg);
   }
 #endif /* ENABLE_EEPROM */
+  goto run_next_statement;
+
+dump:
+  {
+    // DUMP addr, count  — hex dump of program[] at byte offset addr for count bytes.
+    // Uses same addressing as PEEK: offset 0 = first byte of program[].
+    expression_error = 0;
+    unsigned int addr = (unsigned int)expression();
+    if(expression_error) goto qwhat;
+    ignore_blanks();
+    if(*txtpos != ',') goto qwhat;
+    txtpos++;
+    ignore_blanks();
+    expression_error = 0;
+    unsigned int count = (unsigned int)expression();
+    if(expression_error || count == 0) goto qwhat;
+    if(!at_eol()) goto qwhat;
+
+    if(addr >= (unsigned int)kRamSize) goto run_next_statement;
+    if(addr + count > (unsigned int)kRamSize) count = kRamSize - addr;
+
+    line_terminator();
+    for(unsigned int i = 0; i < count; i++) {
+      if(i % 8 == 0) {
+        if(i > 0) line_terminator();
+        if(breakcheck()) { printmsg(breakmsg); goto warmstart; }
+        printHex4(addr + i);
+        outchar(':');
+      }
+      outchar(' ');
+      printHex2(program[addr + i]);
+    }
+    line_terminator();
+  }
   goto run_next_statement;
 
 
@@ -2917,7 +2968,8 @@ help_menu:
       "INKEY    last key pressed\n"
       "COLS / ROWS   screen size\n"
       "ABS(n)  RND(n)  RSEED n\n"
-      "PEEK(a) / POKE a,val";
+      "PEEK(a) / POKE a,val\n"
+      "DUMP a,n  hex dump n bytes";
     static const char hp4[] PROGMEM =
       "== DISPLAY & SOUND ========\n"
       "CLS           clear screen\n"
