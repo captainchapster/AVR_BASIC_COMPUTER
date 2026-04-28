@@ -3773,7 +3773,7 @@ static int initSD( void )
 }
 #endif
 
-#if ENABLE_FILEIO
+#ifdef ENABLE_FILEIO
 void cmd_Files( void )
 {
   File dir = SD.open( "/" );
