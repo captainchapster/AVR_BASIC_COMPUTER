@@ -2914,7 +2914,7 @@ do_plot:
 
       int py;
       if(!has_yrange) {
-        py = (int)val;
+        py = (int)(sh - 1) - (int)val;
       } else {
         long y_range = (long)ymax_v - (long)ymin_v;
         if(y_range == 0) continue;
@@ -3502,8 +3502,8 @@ static void boot_splash() {
         uint8_t py = 57 + i * 10;
         TV.draw_line( 40, py,  60, py,   WHITE);   // left pin
         TV.draw_line( 40, py-1, 40, py+1, WHITE);  // left tip
-        TV.draw_line(147, py, 167, py,   WHITE);   // right pin
-        TV.draw_line(167, py-1, 167, py+1, WHITE); // right tip
+        TV.draw_line(148, py, 168, py,   WHITE);   // right pin
+        TV.draw_line(168, py-1, 168, py+1, WHITE); // right tip
     }
     delay(180);
 
