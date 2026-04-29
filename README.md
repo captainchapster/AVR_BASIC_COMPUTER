@@ -315,6 +315,34 @@ Return the screen width (columns) and height (rows) in characters, calculated fr
 
 ---
 
+### Data
+
+#### `DATA value [, value ...]`
+Embed a sequence of constant values in the program. DATA lines are skipped during normal execution and only consumed when `READ` is called. Values can be integer expressions or quoted strings.
+```basic
+100 DATA 10, 20, 30, -5
+200 DATA "ALICE", "BOB"
+```
+
+#### `READ var [, var ...]`
+Read the next value(s) from the DATA stream into variables. Reads in the order DATA lines appear in the program. Arrays and string variables are supported: `READ A(I)`, `READ A$`.
+```basic
+10 DIM T(4)
+20 FOR I = 0 TO 3 : READ T(I) : NEXT I
+30 DATA 10, 20, 30, 40
+```
+
+#### `RESTORE`
+Reset the DATA read pointer to the beginning of the program so `READ` starts again from the first DATA line.
+```basic
+10 DATA 1, 2, 3
+20 READ A : READ B : READ C
+30 RESTORE
+40 READ A              ' reads 1 again
+```
+
+---
+
 ### Memory
 
 #### `DUMP addr, count`

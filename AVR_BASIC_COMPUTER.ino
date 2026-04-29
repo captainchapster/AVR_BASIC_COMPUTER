@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.32"
+#define kVersion "v0.34"
 
 /*
 * Additional Libraries
@@ -145,6 +145,7 @@ enum {
 static unsigned char inStream = kStreamSerial;
 static unsigned char outStream = kStreamSerial;
 static const char * memPtr = NULL;
+static unsigned char *data_ptr = NULL;  // DATA/READ pointer; NULL = search from program_start
 
 // ---- Built-in demo library (flash storage) ----------------------------------
 
@@ -483,6 +484,9 @@ static const unsigned char keywords[] PROGMEM = {
   'E','N','D'+0x80,
   'R','S','E','E','D'+0x80,
   'C','H','A','I','N'+0x80,
+  'D','A','T','A'+0x80,
+  'R','E','A','D'+0x80,
+  'R','E','S','T','O','R','E'+0x80,
 #ifdef ENABLE_TONES
   'T','O','N','E','W'+0x80,
   'T','O','N','E'+0x80,
@@ -535,6 +539,7 @@ enum {
   KW_END,
   KW_RSEED,
   KW_CHAIN,
+  KW_DATA, KW_READ, KW_RESTORE,
 #ifdef ENABLE_TONES
   KW_TONEW, KW_TONE, KW_NOTONE,
 #endif
@@ -1445,6 +1450,40 @@ static short int expression(void)
   }
 }
 
+// Advance data_ptr to the next DATA value, skipping commas and finding new DATA
+// lines as needed.  data_ptr == NULL on entry means "start from program_start".
+// Returns true with data_ptr pointing at the first character of the value;
+// returns false (and sets data_ptr = program_end) when no more data exists.
+static bool data_advance(void) {
+    bool search = (data_ptr == NULL);
+    unsigned char *p = search ? program_start : data_ptr;
+
+    if (!search) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == ',') { p++; while (*p == ' ' || *p == '\t') p++; }
+        if (*p == NL)  { p++; search = true; }
+    }
+
+    if (search) {
+        for (;;) {
+            if (p >= program_end) { data_ptr = program_end; return false; }
+            unsigned char *t = p + sizeof(LINENUM) + 1;
+            while (*t == ' ' || *t == '\t') t++;
+            if (t[0]=='D' && t[1]=='A' && t[2]=='T' && t[3]=='A' &&
+                (t[4] < 'A' || t[4] > 'Z')) {
+                t += 4;
+                while (*t == ' ' || *t == '\t') t++;
+                if (*t != NL) { data_ptr = t; return true; }
+            }
+            p += p[sizeof(LINENUM)];
+        }
+    }
+
+    if (p >= program_end) { data_ptr = program_end; return false; }
+    data_ptr = p;
+    return true;
+}
+
 /***************************************************************************/
 void loop()
 {
@@ -1468,11 +1507,13 @@ void loop()
   arrays_top = string_begin;
   num_arrays = 0;
   num_sprites = 0;
+  data_ptr = NULL;
 
 warmstart:
   // this signifies that it is running in 'direct' mode.
   current_line = 0;
   sp1 = program+sizeof(program);
+  data_ptr = NULL;
   printmsg(okmsg);
 
 prompt:
@@ -1686,6 +1727,7 @@ interperateAtTxtpos:
     num_sprites = 0;
     goto warmstart;
   case KW_RUN:
+    data_ptr = NULL;
     current_line = program_start;
     goto execline;
   case KW_SAVE:
@@ -1808,7 +1850,14 @@ interperateAtTxtpos:
     goto gosub_return; 
   case KW_REM:
   case KW_QUOTE:
+  case KW_DATA:
     goto execnextline;	// Ignore line completely
+  case KW_READ:
+    goto read_stmt;
+  case KW_RESTORE:
+    if(!at_eol()) goto qwhat;
+    data_ptr = NULL;
+    goto run_next_statement;
   case KW_FOR:
     goto forloop; 
   case KW_INPUT:
@@ -2118,6 +2167,7 @@ eload:
   arrays_top = string_begin;
   num_arrays = 0;
   num_sprites = 0;
+  data_ptr = NULL;
 
   // load from a file into memory
   eepos = 0;
@@ -2627,6 +2677,7 @@ load:
   arrays_top = string_begin;
   num_arrays = 0;
   num_sprites = 0;
+  data_ptr = NULL;
 
   // load from a file into memory
 #ifdef ENABLE_FILEIO
@@ -2885,6 +2936,71 @@ dim_stmt:
     num_arrays++;
   }
   goto run_next_statement;
+
+read_stmt:
+  {
+    while (true) {
+      ignore_blanks();
+      if (*txtpos < 'A' || *txtpos > 'Z') goto qwhat;
+
+      if (txtpos[1] == '$') {
+        // String variable
+        unsigned char sname = txtpos[0]; txtpos += 2;
+        unsigned char *dest = string_begin + (sname - 'A') * STRING_SIZE;
+        if (!data_advance()) goto qhow;
+        unsigned char *p = data_ptr;
+        if (*p == '"' || *p == '\'') {
+          unsigned char q = *p++;
+          uint8_t i = 0;
+          while (*p != q && *p != NL && i < STRING_SIZE - 1) {
+            unsigned char c = *p++;
+            if (c >= 'a' && c <= 'z') c -= 32;
+            dest[i++] = c;
+          }
+          dest[i] = '\0';
+          if (*p == q) p++;
+        } else {
+          uint8_t i = 0;
+          while (*p != ',' && *p != NL && i < STRING_SIZE - 1) {
+            unsigned char c = *p++;
+            if (c >= 'a' && c <= 'z') c -= 32;
+            dest[i++] = c;
+          }
+          dest[i] = '\0';
+        }
+        data_ptr = p;
+      } else {
+        // Numeric variable or array element
+        unsigned char vname = txtpos[0]; txtpos++;
+        short int *var;
+        if (*txtpos == '(') {
+          txtpos++;
+          expression_error = 0;
+          short int idx = expression();
+          if (expression_error || *txtpos != ')') goto qwhat;
+          txtpos++;
+          var = array_ptr(vname, idx);
+          if (!var) goto qwhat;
+        } else {
+          var = (short int *)variables_begin + vname - 'A';
+        }
+        if (!data_advance()) goto qhow;
+        unsigned char *saved = txtpos;
+        txtpos = data_ptr;
+        expression_error = 0;
+        short int v = expression();
+        data_ptr = txtpos;
+        txtpos = saved;
+        if (expression_error) goto qhow;
+        *var = v;
+      }
+
+      ignore_blanks();
+      if (*txtpos == ',') txtpos++;
+      else break;
+    }
+    goto run_next_statement;
+  }
 
 do_plot:
   {
@@ -3157,7 +3273,10 @@ help_menu:
       "ABS(n) RND(n) SQR(n) RSEED n\n"
       "SIN(d) COS(d)  deg, -100..100\n"
       "PEEK(a) / POKE a,val\n"
-      "DUMP a,n  hex dump n bytes";
+      "DUMP a,n  hex dump n bytes\n"
+      "DATA v[,v,...]  embed values\n"
+      "READ v[,v,...]  consume DATA\n"
+      "RESTORE  reset DATA pointer";
     static const char hp4[] PROGMEM =
       "== DISPLAY & SOUND ========\n"
       "CLS           clear screen\n"
@@ -3357,6 +3476,7 @@ demos_menu:
         arrays_top = string_begin;
         num_arrays = 0;
         num_sprites = 0;
+        data_ptr = NULL;
         inStream = kStreamMemory;
         memPtr = (const char *)pgm_read_word(&demo_progs[demos_sel]);
         inhibitOutput = true;

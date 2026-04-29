@@ -1,5 +1,55 @@
 # Changelog
 
+## v0.34 — 2026-04-29
+
+### New Features
+
+- **`DATA` / `READ` / `RESTORE`** — classic BASIC data embedding:
+  - `DATA v[, v, ...]` — embeds constant values in the program. DATA lines are skipped during normal execution and only consumed when `READ` is called. Values support the full expression syntax (integer literals, hex `$FF`, negative numbers, arithmetic).
+  - `READ var [, var, ...]` — reads the next value(s) from the DATA stream in program order. Supports integer variables (`READ A`), array elements (`READ A(I)`), and string variables (`READ A$`). Out-of-data raises `How?`.
+  - `RESTORE` — resets the read pointer to the first DATA line so the sequence can be replayed. The pointer also resets automatically on `RUN`, `NEW`, `LOAD`, `ELOAD`, and program reset.
+  - Implemented via `data_advance()`, a helper that walks line headers using the length byte (O(1) per line) and positions `data_ptr` at the next unread value character.
+
+---
+
+## v0.33 — 2026-04-29
+
+### Bug Fixes
+
+- **`arrays_top` wrong after LOAD / ELOAD / DEMOS** — all three load paths set `arrays_top = variables_begin` instead of `arrays_top = string_begin`. This allowed `DIM` after any load to allocate array storage inside the string variable region (`A$`–`Z$`), silently corrupting string variables. Fixed to `arrays_top = string_begin`.
+- **`num_sprites` not reset on LOAD / ELOAD** — the sprite lookup table retained entries pointing into memory that had been overwritten by the newly loaded program. Added `num_sprites = 0` to both load paths (consistent with `demos_menu` and `KW_NEW` which already reset it).
+
+### Dead Code Removal
+
+- Removed `#define ARDUINO 1` — leftover from the removed PC build; no `#ifdef ARDUINO` guards remain in the code.
+- Removed `#define kPiezoPin 15` — explicitly noted as unused in its own comment.
+- Removed `#define kAutorunFilename "autorun.bas"` and the commented-out `ENABLE_AUTORUN` / `ENABLE_EAUTORUN` defines — no `#ifdef` blocks reference either; autorun is now a runtime SETTINGS flag.
+- Removed stale comment above the keyword enum about "selectively obliterate functionality".
+- Removed inline Jurg Wullschleger attribution comment wrapping the unary-minus fix in `expr4()`.
+- Removed `// copied from "List"` note in `esave:`.
+- Removed SDL personal note from `filenameWord()`.
+- Removed stale "pin 10 / change this to 53 on a mega" comments from `initSD()` — wrong for the 1284p and not useful.
+
+### Comment / Typo Fixes
+
+- Fixed `// Output the line */` in `printline()` — orphaned `*/` with no opening `/*`.
+- Fixed `// Fnd the variable name` typo in `next:`.
+- Removed wrong `// Get the pin number` comment from `rseed:` (it reads a seed value, not a pin).
+
+### Help Page Corrections
+
+- Removed `ASC("x")` — function is not implemented.
+- Removed `PRINT TAB(n)` — `TAB()` is not implemented.
+- Fixed `COLS / ROWS` → `SCRW() / SCRH()` — the correct function names.
+- Fixed `PLOT` description from "8x8 pixel bitmap" to the actual range-based function-graphing syntax.
+
+### Documentation
+
+- **README.md**: removed PC build section; corrected `ENABLE_FILEIO` and `ENABLE_TONES` defaults to **on**; removed dead `ENABLE_AUTORUN` / `ENABLE_EAUTORUN` rows; fixed font note (runtime SETTINGS, not macro editing); fixed PRINT comma description; corrected error table (`ESC`, not `Ctrl+C`); added string variable reference and `DUMP` command.
+- **CLAUDE.md**: updated version, feature defaults table, memory layout description (now includes `string_begin` / `arrays_top`), and free-bytes figure.
+
+---
+
 ## v0.32 — 2026-04-28
 
 ### New Features
