@@ -61,6 +61,38 @@ Note: these controls shift the existing pixel area rather than enlarging it. The
 
 ---
 
+## Memory Layout
+
+All BASIC state lives inside a single flat array `program[6661]`. Sections at the top are fixed in size; the middle is free space shared between program text (growing up) and arrays/sprites (growing down). `MEM` reports the current size of the free gap.
+
+```
+  high address  ┌─────────────────────────────┐
+                │  Software stack      50 B    │  up to 5 nested FOR/GOSUB/WHILE frames
+                ├─────────────────────────────┤
+                │  Integer variables   54 B    │  A–Z  (26 × 2-byte signed ints)
+                ├─────────────────────────────┤
+                │  String variables   858 B    │  A$–Z$  (26 × 33 bytes each)
+                ├╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤  ← arrays_top
+                │  Arrays & sprites    ↓       │  each DIM/SDEF carves downward
+                │                             │
+                │       FREE  (~5699 B)        │  ← what MEM reports
+                │                             │
+                │  Program text        ↑       │  stored BASIC lines, sorted by number
+  low address   └─────────────────────────────┘  ← program[0]
+```
+
+**Program text** grows upward as you enter numbered lines. Each line costs roughly `4 + len` bytes (2-byte line number, 1-byte length, text, newline).
+
+**Arrays** (`DIM`) and **sprites** (`SDEF`) are carved downward from `arrays_top`. A `DIM A(100)` costs 200 bytes; each `SDEF` costs 8 bytes. Both eat into the same free pool that program text grows into — `MEM` always shows what's left between the two.
+
+**`NEW`** resets the program text and arrays pointer, restoring the full free space. String variables are zeroed; integer variables are **not** — they persist across `NEW` until the board is reset.
+
+**Stack overflow** (`Sorry!`) occurs if you exceed 5 simultaneously active `FOR`, `GOSUB`, or `WHILE` frames.
+
+> `program[6661]` is itself carved from the ATmega 1284p's 16 KB SRAM. The remaining ~10 KB is consumed by the TVout framebuffer (~5.5 KB, heap-allocated at boot), the C call stack, SD library buffers, and other global state. See `kRamStaticUsage` in the sketch for recalibration instructions after adding libraries.
+
+---
+
 ## BASIC Language Reference
 
 ### The Basics

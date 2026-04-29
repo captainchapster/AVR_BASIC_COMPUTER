@@ -345,7 +345,7 @@ static const char prog_gol[] PROGMEM =
 "260 IF N(I)<>G(I) THEN SPRITE 1,X*8+40,Y*8+24,N(I)\n"
 "270 G(I)=N(I)\n"
 "280 NEXT X: NEXT Y\n"
-"290 T=T+1: LOCATE 27,5: PRINT \"GEN:\";T;\"   \"\n"
+"290 T=T+1: LOCATE 27,5: PRINT \"GEN:\";T;\"   \";\n"
 "300 GOTO 170\n";
 
 #ifdef ENABLE_TONES
