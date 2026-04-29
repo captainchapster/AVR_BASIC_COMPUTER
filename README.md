@@ -586,38 +586,81 @@ List all files on the SD card.
 
 ## Example Programs
 
-### Lunar Lander (built-in demo)
+The built-in `DEMOS` menu contains ready-to-run programs (Lunar Lander, Space Invaders, Game of Life, and more). The examples below are shorter programs you can type in to explore specific features.
+
+---
+
+### String variables
+*Demonstrates `INPUT`, string variables, and `LEN`.*
 ```basic
-10 CLS
-20 SDEF 1, $3C, $42, $BD, $81, $A5, $81, $42, $3C
-30 SDEF 2, $18, $18, $3C, $3C, $7E, $7E, $DB, $00
-110 CLS: Y = 2000: X = 100: V = 0: F = 500: G = 5: T = 0
-120 SPRITE 1, X, Y/100, 1: SPRITE 2, X, Y/100+8, 1
-150 WHILE Y < 20000
-160 LOCATE 0,0: PRINT "ALT:";(20000-Y)/100;" VEL:";V/10;" FUEL:";F
-170 K = INKEY()
-180 IF K >= 48 AND K <= 53 THEN T = K - 48
-220 SPRITE 1, X, Y/100, 2: SPRITE 2, X, Y/100+8, 2
-240 V = V + G - (T * 3): Y = Y + V
-260 SPRITE 1, X, Y/100, 2: SPRITE 2, X, Y/100+8, 2
-280 O = T: DELAY 50
-290 WEND
+10 INPUT "YOUR NAME: "; N$
+20 PRINT "HELLO, "; N$; "!"
+30 PRINT "THAT IS "; LEN(N$); " LETTERS."
 ```
 
-### Bouncing Sprite
+---
+
+### DATA and READ
+*Loads a lookup table at startup, then prints it. `RESTORE` lets you re-read the same data.*
+```basic
+10 DIM F(8)
+20 FOR I=0 TO 7: READ F(I): NEXT I
+30 DATA 1,1,2,3,5,8,13,21
+40 FOR I=0 TO 7
+50   PRINT "F("; I; ") = "; F(I)
+60 NEXT I
+```
+
+---
+
+### Sine wave graph
+*Plots one full period of a sine wave across the screen using `PLOT` and `SIN`.*
 ```basic
 10 CLS
-20 SDEF 1,$18,$3C,$7E,$FF,$FF,$7E,$3C,$18
-30 X=50: Y=50: D=3: E=2
-40 SPRITE 1,X,Y,1
-50 K=INKEY(): IF K<>0 THEN END
-60 SPRITE 1,X,Y,2
-70 X=X+D: Y=Y+E
-80 IF X<0 THEN D=ABS(D)
-90 IF X>199 THEN D=0-ABS(D)
-100 IF Y<0 THEN E=ABS(E)
-110 IF Y>215 THEN E=0-ABS(E)
-120 SPRITE 1,X,Y,2
-130 DELAY 16
-140 GOTO 50
+20 PLOT SIN(X*4), -45, 45, -100, 100
+30 WHILE INKEY()=0: WEND
+40 CLS
+```
+
+---
+
+### Orbiting circle
+*Animates a circle orbiting the screen centre using `SIN` and `COS` for X/Y coordinates.*
+```basic
+10 CLS: A=0
+20 X=SIN(A)*80/100+104: Y=COS(A)*80/100+112
+30 CIRCLE X,Y,5,1
+40 DELAY 30
+50 CIRCLE X,Y,5,0
+60 A=(A+5)%360
+70 IF INKEY()=0 THEN 20
+80 CLS
+```
+
+---
+
+### Reaction timer
+*Measures key-press reaction time in milliseconds using `MILLIS()` and a random delay.*
+```basic
+10 CLS: RSEED MILLIS()
+20 LOCATE 4,3: PRINT "PRESS KEY WHEN..."
+30 DELAY RND(3000)+1000
+40 LOCATE 4,3: PRINT "...GO!            "
+50 T=MILLIS()
+60 IF INKEY()=0 THEN 60
+70 LOCATE 6,2: PRINT "REACTION: "; MILLIS()-T; "MS"
+80 WHILE INKEY()=0: WEND
+90 GOTO 10
+```
+
+---
+
+### LED blink  *(AVR hardware)*
+*Toggles a digital output pin — connect an LED with a resistor to pin 13.*
+```basic
+10 DWRITE 13, HIGH
+20 DELAY 500
+30 DWRITE 13, LOW
+40 DELAY 500
+50 GOTO 10
 ```
