@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.34"
+#define kVersion "v0.36"
 
 /*
 * Additional Libraries
@@ -155,8 +155,9 @@ static const char demo2_name[] PROGMEM = "RANDOM CIRCLES";
 static const char demo3_name[] PROGMEM = "RANDOM LINES";
 static const char demo4_name[] PROGMEM = "SIERPINSKI";
 static const char demo5_name[] PROGMEM = "SPACE INVADERS";
+static const char demo6_name[] PROGMEM = "GAME OF LIFE";
 #ifdef ENABLE_TONES
-static const char demo6_name[] PROGMEM = "ODE TO JOY";
+static const char demo7_name[] PROGMEM = "ODE TO JOY";
 #endif
 
 static const char prog_lander[] PROGMEM =
@@ -237,8 +238,8 @@ static const char prog_sierpinski[] PROGMEM =
 "10 CLS\n"
 "20 X=103: Y=110\n"
 "30 RSEED MILLIS()\n"
-"40 FOR I=1 TO 5000\n"
-"50 R=RND(3)\n"
+"40 FOR I=1 TO 6000\n"
+"50 R=RND(3)+1\n"
 "60 IF R=1 THEN X=(X+103)/2: Y=(Y+4)/2\n"
 "70 IF R=2 THEN X=(X+4)/2: Y=(Y+219)/2\n"
 "80 IF R=3 THEN X=(X+203)/2: Y=(Y+219)/2\n"
@@ -315,6 +316,38 @@ static const char prog_invaders[] PROGMEM =
 "980 NEXT N\n"
 "990 RETURN\n";
 
+static const char prog_gol[] PROGMEM =
+"10 CLS\n"
+"20 LOCATE 3,11: PRINT \"GAME OF LIFE\"\n"
+"30 LOCATE 5,10: PRINT \"16 X 14 GRID\"\n"
+"40 LOCATE 7,6: PRINT \"ANY KEY TO START\"\n"
+"50 K=INKEY(): IF K=0 THEN 50\n"
+"60 CLS: DIM G(224): DIM N(224): DIM V(18)\n"
+"70 FOR I=0 TO 17: READ V(I): NEXT I\n"
+"80 DATA 0,0,0,1,0,0,0,0,0,0,0,1,1,0,0,0,0,0\n"
+"90 SDEF 1,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF\n"
+"100 RSEED MILLIS()\n"
+"110 FOR I=0 TO 223: G(I)=RND(2): NEXT I\n"
+"120 FOR Y=0 TO 13: FOR X=0 TO 15\n"
+"130 IF G(Y*16+X)=1 THEN SPRITE 1,X*8+40,Y*8+24,1\n"
+"140 NEXT X: NEXT Y\n"
+"150 BOX 38,22,132,116,1\n"
+"160 T=0\n"
+"170 K=INKEY(): IF K<>0 THEN END\n"
+"180 FOR Y=0 TO 13: FOR X=0 TO 15\n"
+"190 I=Y*16+X: J=I-X: L=(X+15)%16: M=(X+1)%16\n"
+"200 P=(Y+13)%14*16: Q=(Y+1)%14*16\n"
+"210 A=G(P+L)+G(P+X)+G(P+M)+G(J+L)+G(J+M)+G(Q+L)+G(Q+X)+G(Q+M)\n"
+"220 N(I)=V(G(I)*9+A)\n"
+"230 NEXT X: NEXT Y\n"
+"240 FOR Y=0 TO 13: FOR X=0 TO 15\n"
+"250 I=Y*16+X\n"
+"260 IF N(I)<>G(I) THEN SPRITE 1,X*8+40,Y*8+24,N(I)\n"
+"270 G(I)=N(I)\n"
+"280 NEXT X: NEXT Y\n"
+"290 T=T+1: LOCATE 27,5: PRINT \"GEN:\";T;\"   \"\n"
+"300 GOTO 170\n";
+
 #ifdef ENABLE_TONES
 static const char prog_ode[] PROGMEM =
 "10 CLS\n"
@@ -335,19 +368,19 @@ static const char prog_ode[] PROGMEM =
 #endif
 
 #ifdef ENABLE_TONES
-#define NUM_DEMOS 7
+#define NUM_DEMOS 8
 #else
-#define NUM_DEMOS 6
+#define NUM_DEMOS 7
 #endif
 
 static const char * const demo_names[NUM_DEMOS] PROGMEM = {
-  demo0_name, demo1_name, demo2_name, demo3_name, demo4_name, demo5_name
+  demo0_name, demo1_name, demo2_name, demo3_name, demo4_name, demo5_name, demo6_name
 #ifdef ENABLE_TONES
-  , demo6_name
+  , demo7_name
 #endif
 };
 static const char * const demo_progs[NUM_DEMOS] PROGMEM = {
-  prog_lander, prog_bounce, prog_circles, prog_lines, prog_sierpinski, prog_invaders
+  prog_lander, prog_bounce, prog_circles, prog_lines, prog_sierpinski, prog_invaders, prog_gol
 #ifdef ENABLE_TONES
   , prog_ode
 #endif

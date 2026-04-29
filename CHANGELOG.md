@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.36 — 2026-04-29
+
+### Bug Fix
+
+- **Sierpinski demo rendered a diagonal line instead of a triangle** — `R=RND(3)` returns 0–2, but the three `IF` branches checked `R=1`, `R=2`, `R=3`. `R=3` never fired (the bottom-right vertex was never used) and `R=0` silently did nothing. With only two active vertices the chaos game converges to a line segment between them, which is exactly the upward-sloping line that appeared. Fixed to `R=RND(3)+1` so R is 1, 2, or 3. Iteration count also bumped from 5000 to 6000 for better density now that all three regions are correctly sampled.
+
+---
+
+## v0.35 — 2026-04-29
+
+### New Features
+
+- **Game of Life demo** — Conway's Game of Life added to the built-in demo library (`DEMOS` → `GAME OF LIFE`). Implementation details:
+  - 16×14 toroidal grid (224 cells, wraps at all edges) rendered as 8×8 pixel sprites. Display is 128×112 pixels, centred horizontally with a border, generation counter at the bottom.
+  - Initial state is randomised with `RSEED MILLIS()` so each run is different.
+  - Survival rules encoded in a `DIM V(18)` lookup table loaded via `DATA`/`READ` (showcases v0.34's new DATA feature). `N(I) = V(G(I)*9+A)` evaluates next-gen state in one expression.
+  - Wrapping coordinates computed inline: `L=(X+15)%16`, `M=(X+1)%16`, `P=(Y+13)%14*16`, `Q=(Y+1)%14*16` so all 8 neighbours are summed in a single BASIC statement.
+  - Only changed cells are redrawn (`IF N(I)<>G(I) THEN SPRITE ...`), keeping display updates minimal.
+  - Any key exits; `RSEED MILLIS()` ensures a different random seed on each run.
+- `NUM_DEMOS` incremented to 7 (without `ENABLE_TONES`) / 8 (with).
+
+---
+
 ## v0.34 — 2026-04-29
 
 ### New Features
