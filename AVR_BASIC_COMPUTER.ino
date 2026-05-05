@@ -776,9 +776,10 @@ static const unsigned char linesloadedmsg[]   PROGMEM = " LINES LOADED";
 #ifdef ENABLE_EEPROM
 static const unsigned char ee_bytesMsg[]  PROGMEM = " EEPROM BYTES";
 static const unsigned char ee_slotsMsg[]  PROGMEM = " SLOTS (";
-static const unsigned char ee_eachMsg[]   PROGMEM = "B EA)";
+static const unsigned char ee_eachMsg[]   PROGMEM = " BYTES EACH)";
 static const unsigned char ee_emptyMsg[]  PROGMEM = "EMPTY";
 static const unsigned char ee_usedMsg[]   PROGMEM = " SLOTS USED";
+static const unsigned char ee_bytesMsg2[] PROGMEM = " BYTES";
 #endif
 static const unsigned char breakmsg[]         PROGMEM = "break!";
 static const unsigned char unimplimentedmsg[] PROGMEM = "Unimplemented";
@@ -2172,7 +2173,7 @@ elist:
         printnum(s); outchar(':'); outchar(' ');
         int used = ee_slot_used(s, ss);
         if (used == 0) printmsg(ee_emptyMsg);
-        else { printnum(used); outchar('B'); }
+        else { printnum(used); printmsg(ee_bytesMsg2); }
         line_terminator();
         if (breakcheck()) goto execnextline;
       }
