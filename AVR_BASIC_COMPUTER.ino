@@ -2146,6 +2146,7 @@ execline:
 
 #ifdef ENABLE_EEPROM
 elist:
+  refresh_ecard();
   {
     int i;
     int elist_max = use_ecard ? 8192 : (E2END + 1);
@@ -2163,6 +2164,7 @@ elist:
   goto execnextline;
 
 eformat:
+  refresh_ecard();
   {
     int eformat_max = use_ecard ? 8191 : SETTINGS_ADDR;  // preserve settings bytes
     for(int i = 0; i < eformat_max; i++)
@@ -2177,6 +2179,7 @@ eformat:
 
 esave:
   {
+    refresh_ecard();
     outStream = kStreamEEProm;
     eepos = 0;
 
@@ -2195,6 +2198,7 @@ echain:
   runAfterLoad = true;
 
 eload:
+  refresh_ecard();
   // clear the program
   program_end = program_start;
   arrays_top = string_begin;
@@ -2586,6 +2590,7 @@ mem:
   printmsg(memorymsg);
 #ifdef ENABLE_EEPROM
   {
+    refresh_ecard();
     int ee_max = use_ecard ? 8192 : (E2END + 1);
     printnum(ee_max);
     printmsg(eeprommsg);
@@ -3783,6 +3788,15 @@ static void print_welcome_setup()
 #endif
   line_terminator();
 }
+
+#ifdef ENABLE_EEPROM
+// Re-read Pin 9 and reinitialise the SPI EEPROM if a card is present.
+// Called before every EEPROM command so hot-swap works correctly.
+static void refresh_ecard() {
+  use_ecard = (digitalRead(9) == HIGH);
+  if (use_ecard) disk1.setup();
+}
+#endif
 
 void setup()
 {
