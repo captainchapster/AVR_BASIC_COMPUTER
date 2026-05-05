@@ -70,8 +70,15 @@ static uint8_t              g_font_h   = 8;
 #include <SPI.h>
 #include <spieeprom.h>
 long eepos = 0;
-SPIEEPROM disk1(0);       // Type 0 = 16-bit address (25LC640)
+long eepos_end = 0x7FFFL;  // upper bound for reads; set before each ELOAD
+SPIEEPROM disk1(0);        // Type 0 = 16-bit address (25LC640)
 boolean use_ecard = false; // set at runtime: true = external SPI EEPROM, false = internal
+// Slot layout: last 4 bytes of usable area = [magic][slot_count][0x00][0x00]
+// External usable area: 0..(8192-5), header at (8192-4)..(8192-1)
+// Internal usable area: 0..(SETTINGS_ADDR-5), header at (SETTINGS_ADDR-4)..(SETTINGS_ADDR-1)
+#define EE_MAGIC    0xB5
+#define EE_EXT_DATA (8192 - 4)
+#define EE_INT_DATA (SETTINGS_ADDR - 4)
 #endif
 
 #ifdef ENABLE_FILEIO
@@ -531,6 +538,7 @@ static const unsigned char keywords[] PROGMEM = {
   'E','L','O','A','D'+0x80,
   'E','F','O','R','M','A','T'+0x80,
   'E','S','A','V','E'+0x80,
+  'E','P','A','R','T','I','T','I','O','N'+0x80,
 #endif
   'E','L','S','E'+0x80,
   'C','L','S'+0x80,
@@ -577,7 +585,7 @@ enum {
   KW_TONEW, KW_TONE, KW_NOTONE,
 #endif
 #ifdef ENABLE_EEPROM
-  KW_ECHAIN, KW_ELIST, KW_ELOAD, KW_EFORMAT, KW_ESAVE,
+  KW_ECHAIN, KW_ELIST, KW_ELOAD, KW_EFORMAT, KW_ESAVE, KW_EPARTITION,
 #endif
   KW_ELSE,
   KW_CLS, KW_LOCATE,
@@ -766,8 +774,11 @@ static const unsigned char sorrymsg[]         PROGMEM = "Sorry!";
 static const unsigned char memorymsg[]        PROGMEM = " bytes free.";
 static const unsigned char linesloadedmsg[]   PROGMEM = " LINES LOADED";
 #ifdef ENABLE_EEPROM
-static const unsigned char eeprommsg[]        PROGMEM = " EEProm bytes total.";
-static const unsigned char eepromamsg[]       PROGMEM = " EEProm bytes available.";
+static const unsigned char ee_bytesMsg[]  PROGMEM = " EEPROM BYTES";
+static const unsigned char ee_slotsMsg[]  PROGMEM = " SLOTS (";
+static const unsigned char ee_eachMsg[]   PROGMEM = "B EA)";
+static const unsigned char ee_emptyMsg[]  PROGMEM = "EMPTY";
+static const unsigned char ee_usedMsg[]   PROGMEM = " SLOTS USED";
 #endif
 static const unsigned char breakmsg[]         PROGMEM = "break!";
 static const unsigned char unimplimentedmsg[] PROGMEM = "Unimplemented";
@@ -2046,6 +2057,8 @@ interperateAtTxtpos:
     goto elist;
   case KW_ECHAIN:
     goto echain;
+  case KW_EPARTITION:
+    goto epartition;
 #endif
 
   case KW_SEDIT:
@@ -2148,48 +2161,123 @@ execline:
 elist:
   refresh_ecard();
   {
-    int i;
-    int elist_max = use_ecard ? 8192 : (E2END + 1);
-    for (i = 0; i < elist_max; i++)
-    {
-      val = use_ecard ? disk1.read_byte(i) : EEPROM.read(i);
-      if(val == '\0')
-        goto execnextline;
-      if(((val < ' ') || (val > '~')) && (val != NL) && (val != CR))
-        outchar('?');
-      else
-        outchar(val);
+    uint8_t sc = ee_slot_count();
+    int ss = ee_slot_size(sc);
+    ignore_blanks();
+    if (at_eol()) {
+      // No argument: print directory of all slots
+      printnum(sc); printmsg(ee_slotsMsg); printnum(ss); printmsg(ee_eachMsg);
+      line_terminator();
+      for (int s = 0; s < sc; s++) {
+        printnum(s); outchar(':'); outchar(' ');
+        int used = ee_slot_used(s, ss);
+        if (used == 0) printmsg(ee_emptyMsg);
+        else { printnum(used); outchar('B'); }
+        line_terminator();
+        if (breakcheck()) goto execnextline;
+      }
+    } else {
+      // Argument: list the contents of that slot
+      expression_error = 0;
+      val = expression();
+      if (expression_error || val < 0 || val >= (int)sc) goto qwhat;
+      long base = (long)val * ss;
+      for (int i = 0; i < ss; i++) {
+        if (breakcheck()) break;
+        uint8_t b = ee_read(base + i);
+        if (b == '\0') break;
+        if (((b < ' ') || (b > '~')) && (b != NL) && (b != CR))
+          outchar('?');
+        else
+          outchar(b);
+      }
     }
   }
   goto execnextline;
 
 eformat:
+  // EFORMAT       — erase all slots, partition structure unchanged
+  // EFORMAT N     — erase slot N only
   refresh_ecard();
   {
-    int eformat_max = use_ecard ? 8191 : SETTINGS_ADDR;  // preserve settings bytes
-    for(int i = 0; i < eformat_max; i++)
-    {
-      if((i & 0x03f) == 0x20) outchar('.');
-      if(use_ecard) disk1.write(i, 0);
-      else          EEPROM.write(i, 0);
+    uint8_t sc = ee_slot_count();
+    int ss = ee_slot_size(sc);
+    ignore_blanks();
+    if (at_eol()) {
+      // Erase all program data; leave the slot header intact
+      int data_area = ee_data_area();
+      for (int i = 0; i < data_area; i++) {
+        if ((i & 0x03f) == 0x20) outchar('.');
+        ee_write(i, 0);
+      }
+    } else {
+      // Erase one slot
+      expression_error = 0;
+      val = expression();
+      if (expression_error || val < 0 || val >= (int)sc) goto qwhat;
+      long base = (long)val * ss;
+      for (int i = 0; i < ss; i++) {
+        if ((i & 0x03f) == 0x20) outchar('.');
+        ee_write(base + i, 0);
+      }
     }
     outchar(NL);
+  }
+  goto execnextline;
+
+epartition:
+  // EPARTITION    — reset to 1 slot (whole chip)
+  // EPARTITION N  — repartition into N equal slots (erases all data)
+  refresh_ecard();
+  {
+    uint8_t new_sc = 1;
+    ignore_blanks();
+    if (!at_eol()) {
+      expression_error = 0;
+      val = expression();
+      if (expression_error || val < 1 || val > 255) goto qwhat;
+      if (ee_data_area() / val < 8) goto qwhat;  // would make slots too small
+      new_sc = (uint8_t)val;
+    }
+    int data_area = ee_data_area();
+    for (int i = 0; i < data_area; i++) {
+      if ((i & 0x03f) == 0x20) outchar('.');
+      ee_write(i, 0);
+    }
+    ee_write(data_area,     EE_MAGIC);
+    ee_write(data_area + 1, new_sc);
+    ee_write(data_area + 2, 0);
+    ee_write(data_area + 3, 0);
+    outchar(NL);
+    printnum(new_sc); printmsg(ee_slotsMsg);
+    printnum(data_area / new_sc); printmsg(ee_eachMsg);
+    line_terminator();
   }
   goto execnextline;
 
 esave:
   {
     refresh_ecard();
+    uint8_t sc = ee_slot_count();
+    int ss = ee_slot_size(sc);
+    int slot = 0;
+    ignore_blanks();
+    if (!at_eol()) {
+      expression_error = 0;
+      slot = expression();
+      if (expression_error || slot < 0 || slot >= (int)sc) goto qwhat;
+    }
+    // Pre-check: refuse if the program is too large for the slot
+    int save_bytes = count_save_bytes();
+    if (save_bytes > ss) goto qsorry;
+    // Write program to slot, then null-terminate
+    eepos = (long)slot * ss;
     outStream = kStreamEEProm;
-    eepos = 0;
-
     list_line = findline();
-    while(list_line != program_end)
+    while (list_line != program_end)
       printline();
-
-    // go back to standard output, close the file
     outStream = kStreamSerial;
-    
+    ee_write(eepos, 0);  // explicit null terminator
     goto warmstart;
   }
   
@@ -2199,17 +2287,27 @@ echain:
 
 eload:
   refresh_ecard();
-  // clear the program
-  program_end = program_start;
-  arrays_top = string_begin;
-  num_arrays = 0;
-  num_sprites = 0;
-  data_ptr = NULL;
-
-  // load from a file into memory
-  eepos = 0;
-  inStream = kStreamEEProm;
-  inhibitOutput = true;
+  {
+    uint8_t sc = ee_slot_count();
+    int ss = ee_slot_size(sc);
+    int slot = 0;
+    ignore_blanks();
+    if (!at_eol()) {
+      expression_error = 0;
+      slot = expression();
+      if (expression_error || slot < 0 || slot >= (int)sc) goto qwhat;
+    }
+    // Clear runtime state before loading
+    program_end = program_start;
+    arrays_top = string_begin;
+    num_arrays = 0;
+    num_sprites = 0;
+    data_ptr = NULL;
+    eepos     = (long)slot * ss;
+    eepos_end = eepos + ss;
+    inStream = kStreamEEProm;
+    inhibitOutput = true;
+  }
   goto warmstart;
 #endif /* ENABLE_EEPROM */
 
@@ -2591,17 +2689,17 @@ mem:
 #ifdef ENABLE_EEPROM
   {
     refresh_ecard();
-    int ee_max = use_ecard ? 8192 : (E2END + 1);
-    printnum(ee_max);
-    printmsg(eeprommsg);
-
-    int i;
-    for(i = 0; i < ee_max; i++) {
-      val = use_ecard ? disk1.read_byte(i) : EEPROM.read(i);
-      if(val == '\0') break;
-    }
-    printnum(ee_max - i);
-    printmsg(eepromamsg);
+    printnum(use_ecard ? 8192 : (E2END + 1));
+    printmsg(ee_bytesMsg);
+    line_terminator();
+    uint8_t sc = ee_slot_count();
+    int ss = ee_slot_size(sc);
+    printnum(sc); printmsg(ee_slotsMsg); printnum(ss); printmsg(ee_eachMsg);
+    line_terminator();
+    int used_count = 0;
+    for (int s = 0; s < sc; s++) if (ee_slot_used(s, ss) > 0) used_count++;
+    printnum(used_count); outchar('/'); printnum(sc); printmsg(ee_usedMsg);
+    line_terminator();
   }
 #endif /* ENABLE_EEPROM */
   goto run_next_statement;
@@ -3271,7 +3369,7 @@ help_menu:
       "NEW          clear program\n"
       "RUN [line]   execute\n"
       "LIST [s[-e]] show lines\n"
-      "ESAVE/ELOAD  EEPROM I/O\n"
+      "ESAVE/ELOAD/EPARTITION/EFORMAT\n"
       "SAVE/LOAD f  SD card I/O\n"
       "CHAIN n      run from line n\n"
       "STOP / END   halt\n"
@@ -3338,11 +3436,13 @@ help_menu:
       "  v:1=show  0=hide  2=flip\n"
       "SEDIT  sprite bitmap editor\n"
       "\n"
-      "ESAVE    save to EEPROM\n"
-      "ELOAD    load from EEPROM\n"
-      "ELIST    list EEPROM prog\n"
-      "EFORMAT  erase EEPROM\n"
-      "ECHAIN n load & run\n"
+      "EPARTITION [n]  set n slots\n"
+      "EFORMAT [n]     erase all/slot n\n"
+      "ESAVE [n]       save to slot n\n"
+      "ELOAD [n]       load slot n\n"
+      "ECHAIN [n]      load & run slot n\n"
+      "ELIST           slot directory\n"
+      "ELIST n         list slot n\n"
       "Pin9: H=ext(8KB) L=int(4KB)";
     static const char * const help_pages[] PROGMEM = {
       hp0, hp1, hp2, hp3, hp4, hp5
@@ -3796,6 +3896,53 @@ static void refresh_ecard() {
   use_ecard = (digitalRead(9) == HIGH);
   if (use_ecard) disk1.setup();
 }
+
+static uint8_t ee_read(long addr) {
+  return use_ecard ? disk1.read_byte(addr) : EEPROM.read((int)addr);
+}
+static void ee_write(long addr, uint8_t v) {
+  if (use_ecard) disk1.write(addr, v);
+  else           EEPROM.write((int)addr, v);
+}
+static int ee_data_area() {
+  return use_ecard ? EE_EXT_DATA : EE_INT_DATA;
+}
+static uint8_t ee_slot_count() {
+  int h = ee_data_area();
+  if (ee_read(h) != EE_MAGIC) return 1;
+  uint8_t sc = ee_read(h + 1);
+  return (sc >= 1) ? sc : 1;
+}
+static int ee_slot_size(uint8_t sc) {
+  return ee_data_area() / sc;
+}
+// Returns bytes occupied in a slot (0 = empty).
+static int ee_slot_used(int slot, int ss) {
+  long base = (long)slot * ss;
+  uint8_t first = ee_read(base);
+  if (first == 0x00 || first == 0xFF) return 0;
+  for (int i = 1; i < ss; i++) {
+    if (ee_read(base + i) == 0x00) return i;
+  }
+  return ss;
+}
+// Count bytes ESAVE would write for the current in-RAM program (including null terminator).
+// Programs are stored as ASCII in program[]; line numbers are 2-byte binary, printed as decimal.
+static int count_save_bytes() {
+  int total = 0;
+  unsigned char *line = program_start;
+  while (line != program_end) {
+    LINENUM n = *((LINENUM *)line);
+    int digits = 1;
+    LINENUM tmp = n / 10;
+    while (tmp) { digits++; tmp /= 10; }
+    // record layout: [LINENUM:2][len:1][content bytes][NL] → content_len = len - 4
+    int content_len = (int)line[sizeof(LINENUM)] - (int)sizeof(LINENUM) - 2;
+    total += digits + 1 + content_len + 2;  // num + space + content + NL+CR
+    line += line[sizeof(LINENUM)];
+  }
+  return total + 1;  // +1 for explicit null terminator written after the program
+}
 #endif
 
 void setup()
@@ -3832,13 +3979,16 @@ void setup()
 
 #ifdef ENABLE_EEPROM
   if (g_settings.flags & SETTINGS_FLAG_AUTORUN) {
-    int val = use_ecard ? disk1.read_byte(0) : EEPROM.read(0);
-    if(val >= '0' && val <= '9') {
+    // Autorun always loads slot 0
+    uint8_t sc = ee_slot_count();
+    int ss = ee_slot_size(sc);
+    if (ee_read(0) >= '0' && ee_read(0) <= '9') {
       program_end = program_start;
-      inStream = kStreamEEProm;
-      eepos = 0;
+      inStream  = kStreamEEProm;
+      eepos     = 0;
+      eepos_end = ss;
       inhibitOutput = true;
-      runAfterLoad = true;
+      runAfterLoad  = true;
     }
   }
 #endif
@@ -3880,9 +4030,9 @@ static int inchar()
 
 #ifdef ENABLE_EEPROM
   case kStreamEEProm:
-    v = use_ecard ? disk1.read_byte(eepos++) : EEPROM.read(eepos++);
-    if(v == '\0')
-      goto inchar_loadfinish;
+    if (eepos >= eepos_end) goto inchar_loadfinish;
+    v = ee_read(eepos++);
+    if (v == '\0') goto inchar_loadfinish;
     return v;
 #endif
 
@@ -3931,8 +4081,7 @@ static void outchar(unsigned char c)
 #endif
 #ifdef ENABLE_EEPROM
   if(outStream == kStreamEEProm) {
-    if(use_ecard) disk1.write(eepos++, c);
-    else          EEPROM.write(eepos++, c);
+    ee_write(eepos, c); eepos++;
     return;
   }
 #endif
