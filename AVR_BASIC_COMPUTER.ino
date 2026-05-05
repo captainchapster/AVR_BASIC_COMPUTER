@@ -2167,13 +2167,13 @@ elist:
     ignore_blanks();
     if (at_eol()) {
       // No argument: print directory of all slots
-      printnum(sc); printmsg(ee_slotsMsg); printnum(ss); printmsg(ee_eachMsg);
+      printnum(sc); printmsgNoNL(ee_slotsMsg); printnum(ss); printmsgNoNL(ee_eachMsg);
       line_terminator();
       for (int s = 0; s < sc; s++) {
         printnum(s); outchar(':'); outchar(' ');
         int used = ee_slot_used(s, ss);
-        if (used == 0) printmsg(ee_emptyMsg);
-        else { printnum(used); printmsg(ee_bytesMsg2); }
+        if (used == 0) printmsgNoNL(ee_emptyMsg);
+        else { printnum(used); printmsgNoNL(ee_bytesMsg2); }
         line_terminator();
         if (breakcheck()) goto execnextline;
       }
@@ -2250,8 +2250,8 @@ epartition:
     ee_write(data_area + 2, 0);
     ee_write(data_area + 3, 0);
     outchar(NL);
-    printnum(new_sc); printmsg(ee_slotsMsg);
-    printnum(data_area / new_sc); printmsg(ee_eachMsg);
+    printnum(new_sc); printmsgNoNL(ee_slotsMsg);
+    printnum(data_area / new_sc); printmsgNoNL(ee_eachMsg);
     line_terminator();
   }
   goto execnextline;
@@ -2691,15 +2691,15 @@ mem:
   {
     refresh_ecard();
     printnum(use_ecard ? 8192 : (E2END + 1));
-    printmsg(ee_bytesMsg);
+    printmsgNoNL(ee_bytesMsg);
     line_terminator();
     uint8_t sc = ee_slot_count();
     int ss = ee_slot_size(sc);
-    printnum(sc); printmsg(ee_slotsMsg); printnum(ss); printmsg(ee_eachMsg);
+    printnum(sc); printmsgNoNL(ee_slotsMsg); printnum(ss); printmsgNoNL(ee_eachMsg);
     line_terminator();
     int used_count = 0;
     for (int s = 0; s < sc; s++) if (ee_slot_used(s, ss) > 0) used_count++;
-    printnum(used_count); outchar('/'); printnum(sc); printmsg(ee_usedMsg);
+    printnum(used_count); outchar('/'); printnum(sc); printmsgNoNL(ee_usedMsg);
     line_terminator();
   }
 #endif /* ENABLE_EEPROM */
