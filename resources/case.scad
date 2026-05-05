@@ -43,17 +43,23 @@ PORT_ZLO = board_z + 1.1;  // 7.6
 // DC Barrel Jack
 BARREL_CX = 19.6 + WALL + CLR;
 BARREL_W  = 12.0;
-BARREL_H  = 13;
+BARREL_H  = 14.06;
 
 // PS/2
 PS2_CX = 41.9 + WALL + CLR;
 PS2_W  = 16.0;
-PS2_H  = 13;
+PS2_H  = 14.06;
 
 // RCA
 RCA_CX = 70.35 + WALL + CLR;
 RCA_R  = 7.0;
 RCA_CZ = 15;
+
+// Memory expansion header (left wall)
+HEADER_CY = 24.89;   // Y centre in case coords
+HEADER_W  = 16.0;    // cutout width (Y axis) 
+HEADER_CZ = 12.60;   // Z centre
+HEADER_H  = 6.0;    // cutout height (Z axis) 
 
 // Mounting holes (board-relative → case coords)
 MH = [
@@ -68,7 +74,7 @@ function mhy(i) = WALL + CLR + MH[i][1];
 // Vents (left wall)
 VENT_W = 1.0;   // slit length (runs vertically)
 VENT_T = 5.0;   // slit thickness
-vent_cols_y = [WALL+CLR+3.5, WALL+CLR+10.5, WALL+CLR+17.5];
+vent_cols_y = [WALL+CLR+3.5, WALL+CLR+9.5];
 vent_rows_z = [
     board_z+PCB_T+2.0, board_z+PCB_T+4.0, board_z+PCB_T+6.0,
     board_z+PCB_T+8.0, board_z+PCB_T+10.0, board_z+PCB_T+12.0,
@@ -135,6 +141,10 @@ module base() {
         translate([RCA_CX, -0.05, RCA_CZ])
             rotate([-90, 0, 0])
             cylinder(h=WALL+0.1, r=RCA_R);
+        
+        // Memory expansion cartridge header (left wall)
+        translate([-0.05, HEADER_CY - HEADER_W/2, HEADER_CZ - HEADER_H/2])
+            cube([WALL+0.1, HEADER_W, HEADER_H]);
 
         // ── Vent holes (left wall) ────────────────────────────────────────────
         for (cy = vent_cols_y)
