@@ -3947,9 +3947,24 @@ static int count_save_bytes() {
 
 void setup()
 {
-  delay(750);               // allow keyboard to finish its BAT self-test
-  g_keyboard_found = ps2_host_send(0xF4);      // Enable Scanning — modern keyboards need this
-  delay(10);
+  // PS/2 BAT (power-on self-test) drives CLK during transmission; CLK idles high when done.
+  // We wait for 50ms of continuous CLK-high so we never send 0xF4 mid-BAT (bus contention).
+  // Hard ceiling of 2s covers slow keyboards and USB-PS/2 adapters (spec max is ~1s).
+  delay(750);
+  {
+    unsigned long t0 = millis(), last_low = millis();
+    while (millis() - t0 < 2000) {
+      if (!(PINB & (1 << PB0))) last_low = millis();  // CLK low: keyboard still transmitting
+      if (millis() - last_low >= 50) break;            // 50ms of CLK idle: BAT done
+    }
+  }
+  // Now attempt Enable Scanning (0xF4) up to 3 times.
+  // Each attempt only runs while CLK is idle, so retries are clean.
+  g_keyboard_found = false;
+  for (uint8_t attempt = 0; attempt < 3 && !g_keyboard_found; attempt++) {
+    if (attempt) delay(100);
+    g_keyboard_found = ps2_host_send(0xF4);
+  }
 
   TV.begin(PAL, 208, 224);
   settings_load();
