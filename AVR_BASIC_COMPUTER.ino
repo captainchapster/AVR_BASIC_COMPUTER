@@ -3951,7 +3951,7 @@ void setup()
   // PS/2 BAT (power-on self-test) drives CLK during transmission; CLK idles high when done.
   // We wait for 50ms of continuous CLK-high so we never send 0xF4 mid-BAT (bus contention).
   // Hard ceiling of 2s covers slow keyboards and USB-PS/2 adapters (spec max is ~1s).
-  delay(750);
+  delay(2000);
   {
     unsigned long t0 = millis(), last_low = millis();
     while (millis() - t0 < 2000) {
