@@ -1,0 +1,36 @@
+#pragma once
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cstdint>
+#include <cmath>
+#include <string>
+#include <map>
+#include <deque>
+#define RAMEND 0x40FF
+#define E2END 0xFFF
+#define PROGMEM
+#define PSTR(x) x
+#define pgm_read_byte(p) (*(const unsigned char*)(p))
+#define pgm_read_word(p) (*(p))
+#define strncmp_P strncmp
+#define strlen_P strlen
+#define HIGH 1
+#define LOW 0
+#define INPUT 0
+#define OUTPUT 1
+#define PB0 0
+#define PD0 0
+#define cli()
+#define sei()
+typedef bool boolean; typedef uint8_t byte;
+extern volatile uint8_t DDRB,PORTB,PINB,DDRD,PORTD,PIND;
+unsigned long millis(); void delay(unsigned long); inline void delayMicroseconds(int){}
+void pinMode(int,int); int digitalRead(int); void digitalWrite(int,int); void analogWrite(int,int); int analogRead(int);
+long random(long); void randomSeed(unsigned long);
+inline char *host_ultoa(unsigned long v,char *b,int){sprintf(b,"%lu",v);return b;}
+#define ultoa host_ultoa
+void oob(const char*);
+void emit(char);
+#define constrain(a,l,h) ((a)<(l)?(l):((a)>(h)?(h):(a)))
+int stack_free();  // simulated: bytes left before the stack is considered full

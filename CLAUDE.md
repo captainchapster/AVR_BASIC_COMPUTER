@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v0.36) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
+AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v0.40) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
 
 ## Build & Deploy
 
@@ -13,11 +13,13 @@ This is an Arduino sketch (`.ino`). The sketch file must match the folder name �
 - **Arduino IDE**: Open `AVR_BASIC_COMPUTER.ino`, select ATmega 1284p board, compile and upload.
 - **Arduino CLI**:
   ```sh
-  arduino-cli compile --fqbn arduino:avr:mega AVR_BASIC_COMPUTER.ino
-  arduino-cli upload -p <PORT> --fqbn arduino:avr:mega AVR_BASIC_COMPUTER.ino
+  arduino-cli compile --fqbn MightyCore:avr:1284 .
+  arduino-cli upload -p <PORT> --fqbn MightyCore:avr:1284 .
   ```
 
-No automated tests exist. All testing is manual via physical hardware (PS2 keyboard + composite video monitor).
+The board package is MightyCore; on a manual install the FQBN is `MightyCore-master:avr:1284` (check with `arduino-cli board listall 1284`).
+
+Run `python tests/run.py` after every change to the sketch: it runs the interpreter on the PC against simulated hardware (add cases to `tests/cases.py`; `--fuzz 25` runs random programs). Video, keyboard, sound, SD cards and stack depth still need checking on the physical machine.
 
 ## Compile-time Configuration
 
@@ -59,17 +61,24 @@ setup() → loop()
   → execnextline / goto handling
 ```
 
-The main interpreter loop (`loop()`, ~lines 971–1940) is implemented with C `goto` labels rather than a while/switch loop. This is intentional for the AVR's constrained execution model.
+The main interpreter loop (`loop()`) is implemented with C `goto` labels rather than a while/switch loop. This is intentional for the AVR's constrained execution model.
 
 ### Key Subsystems
 
 **Lexer/Keyword dispatch** — `scantable()` matches against PROGMEM keyword tables (`keywords[]`, `func_tab[]`, `relop_tab[]`). Keywords use a terminator-bit encoding (MSB set on last byte).
 
-**Expression evaluator** — Recursive descent with four precedence levels:
+**Expression evaluator** — Recursive descent with five precedence levels:
 - `expr4()`: literals, variables, functions, parentheses
 - `expr3()`: `*` `/`
 - `expr2()`: `+` `-`, unary minus
-- `expression()`: relational operators
+- `expr_relop()`: relational operators, including string comparisons
+- `expression()`: bitwise `AND` / `OR`
+
+**String expressions** — `str_expr()` (terms joined with `+`) and `str_term()` (literals, variables, `LEFT$` etc.) write into a caller-supplied `STRING_SIZE` buffer. `expression()` and `str_expr()` check `stack_free()` because nesting recurses on the ~2 KB C stack.
+
+**Errors** — `fail(ERR_x)` records the first error of a statement in `expression_error`; in `loop()` use `FAIL(ERR_x)`, or `goto qwhat` for a syntax error. Messages are in `err_msgs`, in enum order.
+
+**Line editor** — `getln()` with `ln_goto()` / `ln_draw()`: insert-mode editing of a line that may wrap over several rows and scroll. `EDIT` preloads the line into the prompt buffer and passes its length to `getln()`.
 
 **I/O abstraction** — `inStream`/`outStream` select the active channel:
 - `kStreamSerial`: PS2 keyboard / serial terminal
