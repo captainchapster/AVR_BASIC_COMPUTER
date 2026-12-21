@@ -170,13 +170,13 @@ Erase the stored program from memory.
 Display free program memory (and EEPROM status if enabled).
 
 #### `BYE`
-Exit the BASIC interpreter (returns to the boot splash on AVR).
+Restart the computer without switching it off, like `SYS 64738` on a Commodore 64: clears the screen and shows the start-up banner. The program in memory is lost.
 
 #### `HELP`
 Open the built-in multi-page help guide and command reference.
 
 #### `SETTINGS`
-Open the interactive configuration menu to adjust font selection, cursor blink rate, auto-run behavior, and display alignment (H-start/V-start). Settings are persisted to internal EEPROM.
+Open the interactive configuration menu to adjust font selection, cursor blink rate and style, auto-run, the start-up beep, the logo screen, and display alignment (H-start/V-start). With `LOGO` on, the computer shows a picture of the chip at power-on and waits for a key (up to 10 seconds) before the banner; it is off by default. Settings are persisted to internal EEPROM.
 
 #### `DEMOS`
 Open the built-in demo library menu to load and run example programs stored in Flash.

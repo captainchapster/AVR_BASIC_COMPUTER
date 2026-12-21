@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.1 — 2026-12-22
+
+The computer now starts like an 80s home computer: the banner appears straight away and it is ready to type on in about 2 seconds, down from as much as 13.
+
+- **New start-up banner**, in the style of the Commodore 64:
+
+  ```
+  **** AVR BASIC COMPUTER V1.1 ****
+
+   16K RAM SYSTEM  5699 BYTES FREE
+
+        (C) 2026 ALEX HIGGINS
+       BASED ON TINYBASIC PLUS
+  ```
+
+  Every line is centred and fits the narrowest font. With font8x8 the memory line splits over two lines. The EEPROM size has moved off the banner; `MEM` still shows it.
+- **Video comes on first.** The banner is on screen while the keyboard gets its 2 seconds to start up, instead of a blank screen. The keyboard handshake briefly turns interrupts off, so the picture may jump once at power-on.
+- **The logo screen is now a setting**, `LOGO` in `SETTINGS`, off by default. With it on, the computer starts as before: the chip picture, then "PRESS ANY KEY" for up to 10 seconds.
+- **One short beep** at power-on instead of the five-note jingle, like the BBC Micro. `BEEP` in `SETTINGS` still turns it off.
+- **`BYE` is a quick restart:** it clears the screen and shows the banner instead of the logo screen.
+- `MEM` prints `BYTES FREE` without a full stop, to match the banner.
+
+---
+
 ## v1.0 — 2026-12-22
 
 First complete release: everything from v0.37 to v0.40, which has been flashed and run on the real machine.

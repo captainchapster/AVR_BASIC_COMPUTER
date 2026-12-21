@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v1.0"
+#define kVersion "v1.1"
 
 /*
 * Additional Libraries
@@ -440,12 +440,13 @@ struct settings_t {
     uint8_t font;    // 0..3: font4x6, font6x8, font8x8, 8x8ext
     uint8_t blink;   // 0..3: 250ms, 500ms, 1000ms, off
     uint8_t cursor;  // 0..2: underscore, block, bar
-    uint8_t flags;   // bit0=autorun on boot, bit1=beep on boot
+    uint8_t flags;   // bit0=autorun on boot, bit1=beep on boot, bit2=logo screen on boot
     uint8_t h_start; // TVout force_outstart value (µs); default 12
     uint8_t v_start; // TVout force_linestart value (scanline); default 44
 };
 #define SETTINGS_FLAG_AUTORUN   0x01
 #define SETTINGS_FLAG_BOOT_BEEP 0x02
+#define SETTINGS_FLAG_LOGO      0x04
 
 #define SETTINGS_MAGIC 0xBD              // bumped from 0xBC — cursor field added
 #define SETTINGS_SIZE  7                 // 1 byte magic + 6 bytes data
@@ -477,7 +478,7 @@ static void settings_load() {
     g_settings.font    = (f  < 4)  ? f  : 1;
     g_settings.blink   = (b  < 4)  ? b  : 1;
     g_settings.cursor  = (c  < 3)  ? c  : 0;
-    g_settings.flags   = fl & (SETTINGS_FLAG_AUTORUN | SETTINGS_FLAG_BOOT_BEEP);
+    g_settings.flags   = fl & (SETTINGS_FLAG_AUTORUN | SETTINGS_FLAG_BOOT_BEEP | SETTINGS_FLAG_LOGO);
     g_settings.h_start = (h  >= 8 && h  <= 20) ? h  : SETTINGS_DEFAULT_H;
     g_settings.v_start = (v  >= 10 && v <= 80)  ? v  : SETTINGS_DEFAULT_V;
 }
@@ -801,7 +802,7 @@ static unsigned char table_index;
 static LINENUM linenum;
 
 static const unsigned char okmsg[]            PROGMEM = "READY.";
-static const unsigned char memorymsg[]        PROGMEM = " bytes free.";
+static const unsigned char memorymsg[]        PROGMEM = " bytes free";
 static const unsigned char linesloadedmsg[]   PROGMEM = " LINES LOADED";
 #ifdef ENABLE_EEPROM
 static const unsigned char ee_bytesMsg[]  PROGMEM = " EEPROM BYTES";
@@ -2402,8 +2403,8 @@ interperateAtTxtpos:
     current_line = program_end;
     goto execline;
   case KW_BYE:
-    // Leave the basic interperater
-    boot_splash();
+    // Warm restart, like SYS 64738 on a C64: clear the screen, show the banner
+    TV.clear_screen();
     print_welcome_setup();
     return;
 
@@ -4007,7 +4008,7 @@ settings_menu:
     g_cur_x = 0; g_cur_y = 0;
 
     settings_t tmp = g_settings;
-    uint8_t sel = 0;  // 0=Font 1=Blink 2=Cursor 3=Autorun 4=Beep 5=H-start 6=V-start
+    uint8_t sel = 0;  // 0=Font 1=Blink 2=Cursor 3=Autorun 4=Beep 5=Logo 6=H-start 7=V-start
 
     while (true) {
       const char *nm;
@@ -4041,39 +4042,44 @@ settings_menu:
       TV.print((tmp.flags & SETTINGS_FLAG_BOOT_BEEP) ? "ON " : "OFF");
 
       TV.set_cursor(0, 7 * FONT_H);
-      TV.print(sel == 5 ? "> H-START: " : "  H-START: ");
-      TV.print((int)tmp.h_start); TV.print("  ");
+      TV.print(sel == 5 ? "> LOGO:    " : "  LOGO:    ");
+      TV.print((tmp.flags & SETTINGS_FLAG_LOGO)      ? "ON " : "OFF");
 
       TV.set_cursor(0, 8 * FONT_H);
-      TV.print(sel == 6 ? "> V-START: " : "  V-START: ");
-      TV.print((int)tmp.v_start); TV.print("  ");
+      TV.print(sel == 6 ? "> H-START: " : "  H-START: ");
+      TV.print((int)tmp.h_start); TV.print("  ");
 
       TV.set_cursor(0, 9 * FONT_H);
-      TV.print("------------------------------");
+      TV.print(sel == 7 ? "> V-START: " : "  V-START: ");
+      TV.print((int)tmp.v_start); TV.print("  ");
+
       TV.set_cursor(0, 10 * FONT_H);
-      TV.print("W/S:MOVE  SPC:CHANGE");
+      TV.print("------------------------------");
       TV.set_cursor(0, 11 * FONT_H);
+      TV.print("W/S:MOVE  SPC:CHANGE");
+      TV.set_cursor(0, 12 * FONT_H);
       TV.print("A/D:NUDGE  ESC:SAVE&EXIT");
 
       while (!keyboard.available());
       int k = kb_read();
 
       if      (k == 'w' || k == 'W' || k == KEY_UP) { if (sel > 0) sel--; }
-      else if (k == 's' || k == 'S' || k == NL)      { if (sel < 6) sel++; }
+      else if (k == 's' || k == 'S' || k == NL)      { if (sel < 7) sel++; }
       else if (k == ' ') {
         if      (sel == 0) tmp.font   = (tmp.font   + 1) & 3;
         else if (sel == 1) tmp.blink  = (tmp.blink  + 1) & 3;
         else if (sel == 2) tmp.cursor = (tmp.cursor  + 1) % 3;
         else if (sel == 3) tmp.flags ^= SETTINGS_FLAG_AUTORUN;
         else if (sel == 4) tmp.flags ^= SETTINGS_FLAG_BOOT_BEEP;
+        else if (sel == 5) tmp.flags ^= SETTINGS_FLAG_LOGO;
       }
       else if (k == 'a' || k == 'A') {
-        if      (sel == 5 && tmp.h_start > 8)  tmp.h_start--;
-        else if (sel == 6 && tmp.v_start > 10) tmp.v_start--;
+        if      (sel == 6 && tmp.h_start > 8)  tmp.h_start--;
+        else if (sel == 7 && tmp.v_start > 10) tmp.v_start--;
       }
       else if (k == 'd' || k == 'D') {
-        if      (sel == 5 && tmp.h_start < 20) tmp.h_start++;
-        else if (sel == 6 && tmp.v_start < 80) tmp.v_start++;
+        if      (sel == 6 && tmp.h_start < 20) tmp.h_start++;
+        else if (sel == 7 && tmp.v_start < 80) tmp.v_start++;
       }
       else if (k == CR || k == KEY_ESC) {
         g_settings = tmp;
@@ -4349,36 +4355,70 @@ static void boot_splash() {
     g_cur_x = 0; g_cur_y = 0;
 }
 
+// Print spaces so a line of len characters sits in the middle of the screen.
+static void banner_indent(uint8_t len)
+{
+  uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;
+  for (uint8_t n = len < cols ? (cols - len) / 2 : 0; n; n--) outchar(' ');
+}
+
+static void banner_line(const unsigned char *msg)
+{
+  banner_indent(strlen_P((const char *)msg));
+  printmsg(msg);
+}
+
+static uint8_t num_digits(uint16_t n)
+{
+  uint8_t d = 1;
+  while (n >= 10) { n /= 10; d++; }
+  return d;
+}
+
+// The power-on banner, in the style of an 80s home computer. Every line is
+// centred and fits the narrowest font (font8x8, 25 columns).
 static void print_welcome_setup()
 {
-  static const unsigned char wl_title[]  PROGMEM = "**** AVR BASIC COMPUTER " kVersion " ****";
-  static const unsigned char wl_blank[]  PROGMEM = "";
-  static const unsigned char wl_auth1[]  PROGMEM = "  1284 BASIC BY ALEX HIGGINS";
-  static const unsigned char wl_auth2[]  PROGMEM = "  AN EXTENSION OF TINYBASIC";
-  static const unsigned char wl_auth3[]  PROGMEM = "  PLUS BY HAMSTER & YORGLE";
+  static const unsigned char wl_name[]   PROGMEM = "AVR BASIC COMPUTER " kVersion;
+  static const unsigned char wl_ram[]    PROGMEM = "16K RAM SYSTEM";
   static const unsigned char wl_free[]   PROGMEM = " BYTES FREE";
-#ifdef ENABLE_EEPROM
-  static const unsigned char wl_eeprom[] PROGMEM = " BYTES EEPROM";
-#endif
+  static const unsigned char wl_copy[]   PROGMEM = "(C) 2026 ALEX HIGGINS";
+  static const unsigned char wl_credit[] PROGMEM = "BASED ON TINYBASIC PLUS";
 
+  uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;
+  uint8_t name_len = strlen_P((const char *)wl_name);
+
+  // "**** AVR BASIC COMPUTER V1.1 ****", with fewer stars if the line is narrow
+  uint8_t stars = cols > name_len + 3 ? (cols - name_len - 2) / 2 : 0;
+  if (stars > 4) stars = 4;
   g_cur_x = 0; g_cur_y = 0;
-  printmsg(wl_title);
-  printmsg(wl_blank);
-  printmsg(wl_auth1);
-  printmsg(wl_auth2);
-  printmsg(wl_auth3);
-  printmsg(wl_blank);
+  banner_indent(name_len + (stars ? 2 * stars + 2 : 0));
+  for (uint8_t n = 0; n < stars; n++) outchar('*');
+  if (stars) outchar(' ');
+  printmsgNoNL(wl_name);
+  if (stars) outchar(' ');
+  for (uint8_t n = 0; n < stars; n++) outchar('*');
+  line_terminator();
+  line_terminator();
 
+  // "16K RAM SYSTEM  5699 BYTES FREE", on two lines if it doesn't fit on one
   uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u*VAR_SIZE - 26u*STRING_SIZE;
-  outchar(' '); outchar(' ');
+  uint8_t ram_len  = strlen_P((const char *)wl_ram);
+  uint8_t free_len = num_digits(free_bytes) + strlen_P((const char *)wl_free);
+  if (ram_len + 2 + free_len < cols) {
+    banner_indent(ram_len + 2 + free_len);
+    printmsgNoNL(wl_ram);
+    outchar(' '); outchar(' ');
+  } else {
+    banner_line(wl_ram);
+    banner_indent(free_len);
+  }
   printnum((int)free_bytes);
   printmsg(wl_free);
+  line_terminator();
 
-#ifdef ENABLE_EEPROM
-  outchar(' '); outchar(' ');
-  printnum(use_ecard ? 8192 : (E2END + 1));
-  printmsg(wl_eeprom);
-#endif
+  banner_line(wl_copy);
+  banner_line(wl_credit);
   line_terminator();
 }
 
@@ -4438,8 +4478,34 @@ static int count_save_bytes() {
 }
 #endif
 
+static void boot_beep()
+{
+#ifdef ENABLE_TONES
+  if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP)
+    TV.tone(880, 120);  // one short chirp, like the BBC Micro
+#endif
+}
+
 void setup()
 {
+  // Video comes on first, so the banner is on screen within a moment of power-on.
+  TV.begin(PAL, 208, 224);
+  // TVout's scroll clears one byte past the framebuffer. Park a dummy block there
+  // so it can't damage the heap header of an open SD file.
+  malloc(2);
+  settings_load();
+  settings_apply();          // font + H/V position from EEPROM
+#ifdef ENABLE_EEPROM
+  pinMode(9, INPUT);
+  refresh_ecard();           // before the splash, which shows the EEPROM size
+#endif
+
+  bool logo = g_settings.flags & SETTINGS_FLAG_LOGO;
+  if (!logo) {
+    boot_beep();
+    print_welcome_setup();   // the keyboard starts up behind the banner
+  }
+
   // PS/2 BAT (power-on self-test) drives CLK during transmission; CLK idles high when done.
   // We wait for 50ms of continuous CLK-high so we never send 0xF4 mid-BAT (bus contention).
   // Hard ceiling of 2s covers slow keyboards and USB-PS/2 adapters (spec max is ~1s).
@@ -4453,41 +4519,20 @@ void setup()
   }
   // Now attempt Enable Scanning (0xF4) up to 3 times.
   // Each attempt only runs while CLK is idle, so retries are clean.
+  // ps2_host_send() turns interrupts off for about a millisecond, so the picture
+  // may jump once here.
   g_keyboard_found = false;
   for (uint8_t attempt = 0; attempt < 3 && !g_keyboard_found; attempt++) {
     if (attempt) delay(100);
     g_keyboard_found = ps2_host_send(0xF4);
   }
-
-  TV.begin(PAL, 208, 224);
-  // TVout's scroll clears one byte past the framebuffer. Park a dummy block there
-  // so it can't damage the heap header of an open SD file.
-  malloc(2);
-  settings_load();
-  settings_apply();          // font + H/V position from EEPROM
   TV.set_hbi_hook(keyboard.begin());
 
-  // Detect EEPROM card before splash so the splash can display the size
-  delay(10);
-#ifdef ENABLE_EEPROM
-  pinMode(9, INPUT);
-  refresh_ecard();
-#endif
-
-#ifdef ENABLE_TONES
-  if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP) {
-    // C major arpeggio: C4-E4-G4-C5-E5
-    TV.tone(262, 80);  delay(95);
-    TV.tone(330, 80);  delay(95);
-    TV.tone(392, 80);  delay(95);
-    TV.tone(523, 120); delay(135);
-    TV.tone(659, 200); delay(215);
+  if (logo) {                // the logo screen waits for a key, so it needs the keyboard
+    boot_beep();
+    boot_splash();
+    print_welcome_setup();
   }
-#endif
-
-  boot_splash();
-
-  print_welcome_setup();
 
 #ifdef ENABLE_EEPROM
   if (g_settings.flags & SETTINGS_FLAG_AUTORUN) {
