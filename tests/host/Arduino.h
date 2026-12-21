@@ -28,6 +28,8 @@ extern volatile uint8_t DDRB,PORTB,PINB,DDRD,PORTD,PIND;
 unsigned long millis(); void delay(unsigned long); inline void delayMicroseconds(int){}
 void pinMode(int,int); int digitalRead(int); void digitalWrite(int,int); void analogWrite(int,int); int analogRead(int);
 long random(long); void randomSeed(unsigned long);
+inline char *host_ultoa(unsigned long v,char *b,int){sprintf(b,"%lu",v);return b;}
+#define ultoa host_ultoa
 void oob(const char*);
 void emit(char);
 #define constrain(a,l,h) ((a)<(l)?(l):((a)>(h)?(h):(a)))

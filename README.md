@@ -144,6 +144,22 @@ LIST 100, 200     ' lines 100 through 200
 LIST 50, 50       ' single line
 ```
 
+#### `EDIT line`
+Put a stored line back at the prompt so you can change it. Press Enter to store it, or ESC to leave it as it was.
+```basic
+EDIT 100
+```
+If you change the line number, the line is copied to the new number and the old one stays.
+
+These keys work whenever you type a line, including in `INPUT`:
+
+| Key | Action |
+|---|---|
+| Left / Right | move the cursor; typing inserts at the cursor |
+| Backspace or Delete | remove the character before the cursor |
+| Up | bring back the last line entered (up to 80 characters) |
+| ESC | clear the line (stops the program in `INPUT`) |
+
 #### `RUN [line]`
 Execute the stored program from the first line, or from `line`. Arrays are cleared; variables, strings and sprites keep their values.
 
@@ -340,7 +356,7 @@ Milliseconds elapsed since boot (wraps at 32767 due to 16-bit integer).
 ```
 
 #### `INKEY()`
-Return the ASCII code of the next key in the keyboard buffer, or 0 if no key is waiting. Does not block.
+Return the ASCII code of the next key in the keyboard buffer, or 0 if no key is waiting. Does not block. The arrow keys return 11 (up), 10 (down), 29 (left) and 28 (right).
 ```basic
 10 K = INKEY()
 20 IF K = 0 GOTO 10

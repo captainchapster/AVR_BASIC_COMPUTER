@@ -4,6 +4,7 @@
 #include "EEPROM.h"
 #include "SD.h"
 #include <iostream>
+extern TVout TV;
 volatile uint8_t DDRB,PORTB,PINB=255,DDRD,PORTD,PIND=255;
 EEP EEPROM; SDC SD; std::map<std::string,std::string> sdf; bool sdok=false;
 static unsigned long T=0,D=0; static long out=0;
@@ -15,7 +16,7 @@ void oob(const char*w){printf("<OOB %s>",w);}
 void emit(char c){putchar(c=='\f'?'~':c);if(++out>300000){printf("<FLOOD>");exit(4);}}
 bool PS2uartKeyboard::available(){ if(!cur.empty())return true;
  static const long wait=getenv("KEYWAIT")?atol(getenv("KEYWAIT")):30000; // polls before the next line is typed
- if(++miss>wait){miss=0; if(steps.empty()){printf("\n<T=%lu>\n",T);fflush(stdout);_Exit(0);} cur=steps.front();steps.pop_front();return true;} return false;}
+ if(++miss>wait){miss=0; if(steps.empty()){ if(getenv("SCREEN")){printf("\n<SCREEN>\n");TV.dump();}printf("\n<T=%lu>\n",T);fflush(stdout);_Exit(0);} cur=steps.front();steps.pop_front();return true;} return false;}
 int PS2uartKeyboard::read(){ if(cur.empty())return -1; miss=0;int c=(unsigned char)cur[0];cur.erase(0,1);return c;}
 static char *stack_top;
 int stack_free(){ char c; return 200000-(int)(stack_top-&c); }
@@ -23,5 +24,7 @@ void setup(); void loop();
 int main(){ char base; stack_top=&base; setvbuf(stdout,0,_IOFBF,1<<20); std::string l;
  while(std::getline(std::cin,l)){ if(!l.empty()&&l.back()=='\r')l.pop_back();
   if(l.rfind("@sd ",0)==0){ auto q=l.find(' ',4); std::string b; for(size_t i=q+1;i<l.size();i++) if(l[i]=='\\'&&l[i+1]=='n'){b+='\n';i++;} else b+=l[i]; sdf[l.substr(4,q-4)]=b; }
-  else if(l=="@esc")steps.push_back("\x1b"); else if(l=="@down")steps.push_back("\n"); else if(l.rfind("@key ",0)==0)steps.push_back(l.substr(5)); else steps.push_back(l+"\r"); }
+  else if(l=="@esc")steps.push_back("\x1b"); else if(l=="@up")steps.push_back("\x0b"); else if(l=="@enter")steps.push_back("\r");
+  else if(l.rfind("@left",0)==0||l.rfind("@right",0)==0||l.rfind("@bs",0)==0){ size_t i=l.find(' '); int n=i==std::string::npos?1:atoi(l.c_str()+i); steps.push_back(std::string(n,l[1]=='l'?8:l[1]=='r'?21:127)); }
+  else if(l=="@down")steps.push_back("\n"); else if(l.rfind("@key ",0)==0)steps.push_back(l.substr(5)); else steps.push_back(l+"\r"); }
  setup(); while(1)loop(); }

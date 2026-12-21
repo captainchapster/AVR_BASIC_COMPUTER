@@ -25,7 +25,12 @@ n=0; found={}; env=dict(os.environ,KEYWAIT="3000")
 while time.time()<end:
     p=[f'{i*10} '+': '.join(st() for _ in range(rnd.randrange(1,4))) for i in range(1,16)]
     typed=[': '.join(st() for _ in range(2)) for _ in range(2)]
-    scr='\n'.join(p+['RUN','5','@esc','@esc','@esc','RUN','@esc','@esc']+typed+['@esc','@esc','NEW','PRINT 1234','@esc'])+'\n'
+    keys=[]
+    for _ in range(3):   # line editing, ending with Enter
+        keys+=[rnd.choice([f'EDIT {ln()}','@up','@key PRINT "'+'W'*rnd.randrange(240)])]
+        keys+=[rnd.choice([f'@left {rnd.randrange(1,260)}',f'@right {rnd.randrange(1,260)}',f'@bs {rnd.randrange(1,60)}','@key '+'M'*rnd.randrange(1,90),'@up','@esc']) for _ in range(rnd.randrange(6))]+['@enter','@esc','@esc']
+    font=['SETTINGS','@key '+' '*rnd.randrange(4),'@esc']
+    scr='\n'.join(font+p+keys+['RUN','5','@esc','@esc','@esc','RUN','@esc','@esc']+typed+['@esc','@esc','NEW','PRINT 1234','@esc'])+'\n'
     try:
         try: r=subprocess.run([exe],input=scr.encode(),capture_output=True,timeout=4,env=env)
         except subprocess.TimeoutExpired: r=subprocess.run([exe],input=scr.encode(),capture_output=True,timeout=20,env=env)  # just slow?

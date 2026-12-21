@@ -117,3 +117,27 @@ t('string error keeps value','A$="KEEP": A$="X"+LEFT$("Q",1/0)\nPRINT A$','\nKEE
 t('string unclosed','PRINT LEFT$("ABC",2\nPRINT LEFT$("ABC")\nPRINT 78',['WHAT','\n78\n'])
 t('deep parens','PRINT '+'('*120+'1'+')'*120+'\nPRINT 79','\n79\n','<RC')
 t('many minus','PRINT '+'-'*200+'1\nPRINT '+'-'*3+'1\nPRINT 5-3',['\n1\n','\n-1\n','\n2\n'],'<RC')
+# --- line editing
+SCREEN = {'SCREEN': '1'}
+P10 = '10 PRINT "HELO"\n'
+t('edit insert', P10+'EDIT 10\n@left 2\n@key L\n@enter\nLIST'+R, ['\n10 PRINT "HELLO"\n', '\nHELLO\n'])
+t('edit screen', P10+'CLS\nEDIT 10\n@left 2\n@key L\n@left 9\n@right 1', '>10 PRINT "HELLO"\n', env=SCREEN)
+t('edit backspace mid', P10+'CLS\nEDIT 10\n@left 3\n@bs 1\n@key xy\n@enter\nLIST', ['>10 PRINT "HXYLO"\n', '\n10 PRINT "HxyLO"\n'.upper()], env=SCREEN)
+t('edit esc keeps line', P10+'CLS\nEDIT 10\n@bs 5\n@esc\n@enter\nLIST', ['<SCREEN>\n>EDIT 10\n>\n>LIST\n10 PRINT "HELO"\n'], env=SCREEN)
+t('edit number copies', P10+'EDIT 10\n@left 13\n@bs 2\n@key 20\n@enter\nLIST', '\n10 PRINT "HELO"\n20 PRINT "HELO"\n')
+t('edit missing', 'EDIT 10\nEDIT\nPRINT 5', ['HOW?', 'WHAT?', '\n5\n'])
+t('edit keeps lower case', '10 PRINT ASC("a")\nEDIT 10\n@left 1\n@right 1\n@enter'+R, '\n97\n')
+t('edit high line', '40000 PRINT 7\nEDIT 40000\n@bs 1\n@key 8\n@enter\nLIST', '\n40000 PRINT 8\n')
+t('edit left past start', P10+'EDIT 10\n@left 90\n@key 2\n@enter\nLIST', '\n210 PRINT "HELO"\n')
+t('edit longest line', '10 REM '+'A'*242+'B\nEDIT 10\n@bs 1\n@key C\n@enter\nLIST', 'A'*100+'C\n')
+LONG = '10 REM '+'ABCDEFGHIJ'*12
+def rows(text, w=34): return '\n'.join(text[i:i+w] for i in range(0, len(text), w))+'\n'
+t('edit wrapped insert', LONG+'\nCLS\nEDIT 10\n@left 117\n@key 123', '<SCREEN>\n>EDIT 10\n'+rows('>10 REM ABC123DEFGHIJ'+'ABCDEFGHIJ'*11), env=SCREEN)
+t('edit wrapped delete', LONG+'\nCLS\nEDIT 10\n@left 115\n@bs 5', '<SCREEN>\n>EDIT 10\n'+rows('>10 REM '+('ABCDEFGHIJ'*12)[5:]), env=SCREEN)
+t('edit wrapped at bottom', LONG+'\nCLS\nLOCATE 26,0\nEDIT 10\n@left 120\n@key ZZ\n@enter\nPRINT 5', rows('>10 REM ZZ'+'ABCDEFGHIJ'*12)+'>PRINT 5\n5\n>\n', env=SCREEN)
+t('edit exact row', 'CLS\nPRINT "'+'X'*25+'"', '<SCREEN>\n>PRINT "'+'X'*25+'"\n'+'X'*25+'\n>\n', env=SCREEN)
+t('history edit', 'CLS\nPRINT 12\n@up\n@left 1\n@key 3\n@enter', '>PRINT 12\n12\n>PRINT 132\n132\n>\n', env=SCREEN)
+t('history shorter line', 'CLS\nPRINT 1\n@key PRINT 1234567\n@up', '1\n>PRINT 1\n\n', env=SCREEN)
+t('input editing', '10 INPUT "N";A\n20 PRINT A'+R+'\n@key 13\n@left 1\n@key 2\n@enter', '\n123\n')
+t('inkey arrows', '10 K=INKEY(): IF K=0 THEN 10\n20 PRINT "K";K'+R+'\n@left 1'+R+'\n@right 1'+R+'\n@bs 1', ['\nK29\n', '\nK28\n', '\nK8\n'])
+t('scroll small font', 'SETTINGS\n@key    \n@esc\nFOR I=1 TO 45: PRINT I: NEXT I\nPRINT "END"', ['44\n45\n>PRINT "END"\nEND\n>\n'], ['<OOB'], env=SCREEN)

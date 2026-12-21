@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.38"
+#define kVersion "v0.39"
 
 /*
 * Additional Libraries
@@ -405,6 +405,8 @@ static const char * const demo_progs[NUM_DEMOS] PROGMEM = {
 #define KEY_ESC 0x1B // ESC key — break/interrupt signal
 #define KEY_UP  PS2_UPARROW // 0x0B — recall last input line
 #define CTRLH   0x08
+#define KEY_RIGHT 0x1C       // kb_read() codes for the arrows (same as MSX BASIC);
+#define KEY_LEFT  0x1D       // the library's own code for left is the same as CTRLH
 
 typedef short unsigned LINENUM;
 
@@ -568,6 +570,7 @@ static const unsigned char keywords[] PROGMEM = {
   'D','E','M','O','S'+0x80,
   'D','U','M','P'+0x80,
   'H','E','L','P'+0x80,
+  'E','D','I','T'+0x80,
   0
 };
 
@@ -610,6 +613,7 @@ enum {
   KW_DEMOS,
   KW_DUMP,
   KW_HELP,
+  KW_EDIT,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -812,7 +816,6 @@ static const unsigned char ee_bytesMsg2[] PROGMEM = " BYTES";
 #endif
 static const unsigned char breakmsg[]         PROGMEM = "break!";
 static const unsigned char unimplimentedmsg[] PROGMEM = "Unimplemented";
-static const unsigned char backspacemsg[]     PROGMEM = "\b \b";
 static const unsigned char indentmsg[]        PROGMEM = "    ";
 static const unsigned char sderrormsg[]       PROGMEM = "SD card error.";
 static const unsigned char sdfilemsg[]        PROGMEM = "SD file error.";
@@ -1184,138 +1187,159 @@ __attribute__((noinline)) static short int str_compare(void) {
     return 0;
 }
 
-static void cursor_draw(bool on) {
-    uint8_t cx = g_cur_x, cy = g_cur_y;
-    uint8_t sw = TV.hres(), sh = TV.vres();
-    // Mirror shadow_advance wrap: if past the last full column, cursor belongs on next line.
-    if (cx >= sw - FONT_W) {
-        cx = 0;
-        cy = (cy + FONT_H < sh) ? cy + FONT_H : sh - FONT_H;
+// Show or hide the cursor. It inverts the pixels it covers, so calling this a
+// second time restores whatever character is underneath.
+static void cursor_toggle(void) {
+    uint8_t x0 = g_cur_x, x1 = g_cur_x + FONT_W - 1;
+    uint8_t y0 = g_cur_y, y1 = g_cur_y + FONT_H - 1;
+    if (g_settings.cursor == 0) y0 = y1;        // UNDER
+    else if (g_settings.cursor == 2) x1 = x0;   // BAR
+    for (uint8_t y = y0; y <= y1; y++)
+        for (uint8_t x = x0; x <= x1; x++)
+            TV.set_pixel(x, y, 2);
+}
+
+// ---- Line editor -----------------------------------------------------------
+// The line being typed starts at column ln_col of the row at pixel ln_y, and may
+// cover several rows. ln_y moves up whenever the screen scrolls.
+static uint8_t ln_col;
+static int     ln_y;
+
+// Put the text cursor on character i of the line, scrolling if it is off screen.
+static void ln_goto(uint8_t i) {
+    uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;   // where TVout wraps
+    uint16_t cell = (uint16_t)ln_col + i;
+    int y = ln_y + (int)(cell / cols) * FONT_H;
+    while (y + FONT_H > TV.vres()) {
+        TV.shift(FONT_H, UP);
+        ln_y -= FONT_H;
+        y -= FONT_H;
     }
-    switch (g_settings.cursor) {
-    case 1: // BLOCK
-        TV.draw_rect(cx, cy, FONT_W - 1, FONT_H - 1,
-                     on ? WHITE : BLACK, on ? WHITE : BLACK);
-        break;
-    case 2: // BAR
-        TV.draw_line(cx, cy, cx, cy + FONT_H - 1,
-                     on ? WHITE : BLACK);
-        break;
-    default: // UNDER
-        TV.set_cursor(cx, cy);
-        TV.print(on ? '_' : ' ');
-        TV.set_cursor(cx, cy);
-        break;
+    g_cur_x = (cell % cols) * FONT_W;
+    g_cur_y = y;
+    TV.set_cursor(g_cur_x, g_cur_y);
+}
+
+// Redraw characters from..len-1, then blank the ones up to old_len.
+static void ln_draw(const unsigned char *buf, uint8_t from, uint8_t len, uint8_t old_len) {
+    for (uint8_t i = from; i < len || i < old_len; i++) {
+        char c = i < len ? buf[i] : ' ';
+        if (c >= 'a' && c <= 'z') c -= 32;
+        ln_goto(i);
+        TV.print(c);
     }
 }
 
+// How many characters fit in a line at buf.
+static uint8_t line_room(unsigned char *buf) {
+    int room = (arrays_top - 2) - buf;   // leave a spare byte so the line can be shuffled
+    if (room < 0) return 0;
+    return room > LINE_MAX_LEN ? LINE_MAX_LEN : room;
+}
+
 /***************************************************************************/
-// Read a line into buf, leaving txtpos on its terminating NL.
+// Read a line into buf, leaving txtpos on its terminating NL. The first len
+// characters of buf are offered for editing (EDIT).
 // Returns false if ESC was pressed and allow_break is set (INPUT).
-static bool getln(char prompt, unsigned char *buf, bool allow_break)
+static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len)
 {
+  const uint8_t room = line_room(buf);
   outchar(prompt);
-  txtpos = buf;
-  const bool typed = (inStream == kStreamSerial);
-  unsigned char *limit = arrays_top - 2;   // leave a spare byte so the line can be shuffled
-  if(limit > buf + LINE_MAX_LEN) limit = buf + LINE_MAX_LEN;
+
+  if(inStream != kStreamSerial) {    // loading a program
+    while(1) {
+      unsigned char c = inchar();
+      if(c == NL || c == CR) break;
+      if(len < room && (c >= ' ' || c == TAB)) buf[len++] = c;
+    }
+    line_terminator();
+    txtpos = buf + len;
+    *txtpos = NL;
+    return true;
+  }
 
   static const uint16_t blink_rate_table[4] = { 250, 500, 1000, 0 };
-  uint16_t blink_interval = blink_rate_table[g_settings.blink];
-  unsigned long blink_ms = millis();
-  bool cur_on = false;
+  const uint16_t blink_interval = blink_rate_table[g_settings.blink];
+  uint8_t pos = len;
+
+  ln_col = g_cur_x / FONT_W;
+  ln_y = g_cur_y;
+  ln_draw(buf, 0, len, 0);
 
   while(1)
   {
-    char c;
+    unsigned char c;
+    ln_goto(pos);
 
-    if(inStream == kStreamSerial) {
-      while(pending_key == -1 && !keyboard.available()) {
+    if(pending_key == -1 && !keyboard.available()) {
+      bool cur_on = true;     // visible straight away, so it can be followed while moving
+      unsigned long blink_ms = millis();
+      cursor_toggle();
+      while(!keyboard.available()) {
         if(blink_interval > 0 && millis() - blink_ms >= blink_interval) {
           blink_ms = millis();
           cur_on = !cur_on;
-          cursor_draw(cur_on);
+          cursor_toggle();
         }
       }
-      if(cur_on) {
-        cursor_draw(false);
-        cur_on = false;
-      }
-      blink_ms = millis();
-      if(pending_key != -1) { c = pending_key; pending_key = -1; }
-      else c = kb_read();
-      if(c == NL) c = 0;  // down arrow; the Enter key sends CR
-    } else
-    c = inchar();
+      if(cur_on) cursor_toggle();
+    }
+    if(pending_key != -1) { c = pending_key; pending_key = -1; }
+    else c = kb_read();
 
     switch(c)
     {
-    case 0:
-      break;  // unrecognised key from kb_read() — ignore silently
-    case NL:
     case CR:
-      {
-        uint8_t len = (uint8_t)(txtpos - buf);
-        if (typed && len > 0) {   // loading a program must not clobber the history
-          if (len > HISTORY_LEN - 1) len = HISTORY_LEN - 1;
+      if (len > 0) {
+        if (len <= HISTORY_LEN) {   // a longer line would come back cut short
           memcpy(history_buf, buf, len);
           history_len = len;
         }
+        ln_goto(len - 1);   // the cursor may be anywhere in the line
       }
       line_terminator();
-      txtpos[0] = NL;
+      txtpos = buf + len;
+      *txtpos = NL;
       return true;
+    case KEY_LEFT:
+      if(pos > 0) pos--;
+      break;
+    case KEY_RIGHT:
+      if(pos < len) pos++;
+      break;
     case KEY_UP:
-      if (history_len == 0) break;
-      while (txtpos > buf) {
-        txtpos--;
-        if (inStream == kStreamSerial && g_cur_x == 0 && g_cur_y >= FONT_H) {
-          uint8_t sw = TV.hres();
-          g_cur_x = (uint8_t)(((sw - 1) / FONT_W - 1) * FONT_W);
-          g_cur_y -= FONT_H;
-          TV.set_cursor(g_cur_x, g_cur_y);
-          TV.print_char(g_cur_x, g_cur_y, ' ');
-          TV.set_cursor(g_cur_x, g_cur_y);
-        } else {
-          printmsgNoNL(backspacemsg);
+    case KEY_ESC:   // clear the line
+      {
+        if(c == KEY_ESC && allow_break) return false;
+        uint8_t old = len;
+        if(c == KEY_ESC) len = 0;
+        else {
+          if(history_len == 0 || history_len > room) break;
+          len = history_len;
+          memcpy(buf, history_buf, len);
         }
-      }
-      for (uint8_t i = 0; i < history_len && txtpos < limit; i++) {
-        txtpos[0] = history_buf[i];
-        txtpos++;
-        outchar(history_buf[i]);
+        ln_draw(buf, 0, len, old);
+        pos = len;
       }
       break;
-    case KEY_ESC:
-      if(allow_break) return false;
-      break;  // ignore at the prompt; ESC is only meaningful as a break during execution
     case CTRLH:
-      if(txtpos == buf)  // don't backspace past start of input
-        break;
-      txtpos--;
-      if(inStream == kStreamSerial && g_cur_x == 0 && g_cur_y >= FONT_H) {
-        // cursor is at the start of a wrapped continuation row; TV's \b won't cross
-        // a row boundary, so jump back to the end of the prior row manually.
-        // sw may not be a multiple of fw (720 truncates to 208 via uint8_t, 208/6=34.67),
-        // so the last column before the wrap trigger is ((sw-1)/fw - 1)*fw, not sw-2*fw.
-        uint8_t sw = TV.hres();
-        g_cur_x = (uint8_t)(((sw - 1) / FONT_W - 1) * FONT_W);
-        g_cur_y -= FONT_H;
-        TV.set_cursor(g_cur_x, g_cur_y);
-        TV.print_char(g_cur_x, g_cur_y, ' ');
-        TV.set_cursor(g_cur_x, g_cur_y);
-      } else
-        printmsgNoNL(backspacemsg);
+      if(pos == 0) break;
+      pos--;
+      len--;
+      memmove(buf + pos, buf + pos + 1, len - pos);
+      ln_draw(buf, pos, len, len + 1);
       break;
     default:
-      if(txtpos >= limit)
+      if(c < ' ') break;    // unrecognised key, or the down arrow (NL)
+      if(len >= room) {
         outchar(BELL);
-      else
-      {
-        txtpos[0] = c;
-        txtpos++;
-        outchar(c);
+        break;
       }
+      memmove(buf + pos + 1, buf + pos, len - pos);
+      buf[pos] = c;
+      len++;
+      ln_draw(buf, pos, len, 0);
+      pos++;
     }
   }
 }
@@ -1870,6 +1894,7 @@ void loop()
   boolean alsoWait;
   boolean chainRun;        // CHAIN/ECHAIN: run the program once loaded
   unsigned char nextVar = 0;
+  uint8_t edit_len = 0;    // EDIT: length of the line waiting at the prompt
   int val;
 
 #ifdef ENABLE_TONES
@@ -1910,7 +1935,8 @@ prompt:
     goto warmstart;
   }
 
-  getln( '>', program_end+sizeof(LINENUM), false );
+  getln( '>', program_end+sizeof(LINENUM), false, edit_len );
+  edit_len = 0;
   toUppercaseBuffer();
 
   txtpos = program_end+sizeof(unsigned short);
@@ -2477,6 +2503,27 @@ interperateAtTxtpos:
   case KW_HELP:
     goto help_menu;
 
+  case KW_EDIT:
+    {
+      // EDIT line - put the line back at the prompt to be changed
+      linenum = testnum();
+      if(linenum == 0 || !at_eol()) goto qwhat;
+      start = findline_exact();
+      if(start == NULL) goto qhow;
+      unsigned char *buf = program_end + sizeof(LINENUM);
+      unsigned char *text = start + sizeof(LINENUM) + sizeof(char);
+      uint8_t n = start[sizeof(LINENUM)] - sizeof(LINENUM) - 2;   // without header and NL
+      char num[6];
+      ultoa(linenum, num, 10);
+      uint8_t digits = strlen(num);
+      if((int)n + digits + 1 > line_room(buf)) goto qsorry;
+      memcpy(buf, num, digits);
+      buf[digits] = ' ';
+      memcpy(buf + digits + 1, text, n);
+      edit_len = digits + 1 + n;
+      goto prompt;
+    }
+
   case KW_DEFAULT:
     goto assignment;
   default:
@@ -2670,7 +2717,7 @@ input:
       ignore_blanks();
       if(!at_eol()) goto qwhat;
       saved_txtpos = txtpos;
-      if(!getln('?', input_buf, true)) goto do_break;
+      if(!getln('?', input_buf, true, 0)) goto do_break;
       unsigned char *src  = input_buf;
       unsigned char *dest = string_begin + (sname - 'A') * STRING_SIZE;
       uint8_t i = 0;
@@ -2692,7 +2739,7 @@ input:
     saved_txtpos = txtpos;
 
     // Read a line of user input into the scratch buffer
-    if(!getln('?', input_buf, true)) goto do_break;
+    if(!getln('?', input_buf, true, 0)) goto do_break;
     txtpos = input_buf;  // reset to start of input
 
     expression_error = 0;
@@ -3691,6 +3738,7 @@ help_menu:
       "NEW          clear program\n"
       "RUN [line]   execute\n"
       "LIST [s[,e]] show lines\n"
+      "EDIT n       change line n\n"
       "ESAVE/ELOAD/EPARTITION/EFORMAT\n"
       "SAVE/LOAD f  SD card I/O\n"
       "CHAIN f      load f and run it\n"
@@ -3731,6 +3779,7 @@ help_menu:
       "PRINT expr[;expr;...] / ?\n"
       "CHR(n)   char by ASCII code\n"
       "INKEY()  next key or 0\n"
+      "  UP 11 DOWN 10 LEFT 29 RIGHT 28\n"
       "SCRW() / SCRH()  screen size\n"
       "ABS(n) RND(n) SQR(n) RSEED n\n"
       "SIN(d) COS(d)  deg, -100..100\n"
@@ -4021,10 +4070,12 @@ static void shadow_advance(uint8_t c) {
 }
 
 // Translate raw PS/2 library keycodes to values the interpreter expects.
-// Unrecognised control characters (e.g. arrow keys, Tab, PgUp/PgDn) are
+// Unrecognised control characters (e.g. Tab, PgUp/PgDn) are
 // returned as 0 so callers can silently discard them.
 static int kb_read() {
     int k = keyboard.read();
+    if (k == PS2_LEFTARROW)  return KEY_LEFT;   // before backspace: they'd share a code
+    if (k == PS2_RIGHTARROW) return KEY_RIGHT;
     if (k == 0x7F) k = 0x08;  // PS2 library sends DEL for backspace; interpreter wants CTRLH
     // Keep only: printable ASCII (0x20-0x7E), backspace (0x08), NL (0x0A), CR (0x0D), ESC (0x1B), UP arrow (0x0B).
     if (k > 0 && k < 0x20 && k != 0x08 && k != 0x0A && k != 0x0D && k != 0x1B && k != KEY_UP)
@@ -4433,6 +4484,25 @@ static void outchar(unsigned char c)
     return;
   }
   if (c >= 'a' && c <= 'z') c -= 32;
+
+  // On the last row, do the scrolling here. TVout only scrolls correctly if the
+  // screen height is a multiple of the font height; with font4x6 it would first
+  // print a row that is partly past the end of the framebuffer.
+  bool wraps = c != NL && c != CR && c != '\b' && c != 0 && g_cur_x >= TV.hres() - FONT_W;
+  if ((c == NL || wraps) && g_cur_y + 2 * FONT_H > TV.vres()) {
+    if (c == NL) {
+      TV.set_cursor(0, TV.vres() - FONT_H);  // the position from which TVout scrolls
+      TV.print('\n');
+      g_cur_x = 0;
+    } else {
+      TV.shift(FONT_H, UP);
+      TV.set_cursor(0, g_cur_y);
+      TV.print((char)c);
+      g_cur_x = FONT_W;
+    }
+    TV.set_cursor(g_cur_x, g_cur_y);
+    return;
+  }
   TV.print((char)c);
   shadow_advance(c);
 }

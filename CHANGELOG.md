@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.39 — 2026-12-21
+
+### New Features
+
+- **`EDIT line`** puts a stored line back at the prompt to be changed.
+- **Line editing everywhere**: the left and right arrows move through the line, typing inserts, and Backspace removes the character before the cursor. This also works in `INPUT` and on lines recalled with Up.
+- **ESC clears the line** at the prompt.
+- **`INKEY()` returns the arrow keys**: up 11, down 10, left 29, right 28. Left used to return 8, the same as Backspace, and right returned 0.
+
+### Improvements
+
+- The cursor inverts what is under it instead of erasing it, and shows as soon as the prompt appears. With `BLINK: OFF` it is now steady rather than invisible.
+- Up no longer brings back a shortened copy of lines over 80 characters.
+
+### Bug Fixes
+
+- With the 4x6 font, text on the last row was written past the end of the framebuffer.
+- The cursor could erase the first character of the last row.
+
+---
+
 ## v0.38 — 2026-12-21
 
 ### New Features
