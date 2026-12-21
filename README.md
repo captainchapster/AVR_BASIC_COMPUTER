@@ -18,7 +18,7 @@ Based on Dan's [AVR BASIC COMPUTER v0.3](https://hackaday.io/project/2428-single
 | SD card module *(optional)* | Requires `ENABLE_FILEIO` |
 | Piezo buzzer on pin 15 *(optional)* | Requires `ENABLE_TONES` |
 
-Schematics and PCB files are included in the repository.
+Schematics and PCB files are in `resources/`. Plans for the next board revisions are in [docs/HARDWARE_ROADMAP.md](docs/HARDWARE_ROADMAP.md).
 
 ---
 
