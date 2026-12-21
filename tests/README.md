@@ -1,0 +1,34 @@
+# Interpreter tests
+
+These tests run the real `AVR_BASIC_COMPUTER.ino` on a PC. The files in `host/` stand in for the hardware: screen, keyboard, EEPROM and SD card.
+
+You need Python 3 and `g++` (on Windows, MSYS2 mingw64; it is found automatically in `C:\msys64`).
+
+```sh
+python tests/run.py                # build and run all tests (a few seconds)
+python tests/run.py string         # only tests with "string" in the name
+python tests/run.py --fuzz 25      # also run random programs for 25 seconds
+```
+
+A failing test prints the end of the simulated screen. The fuzzer looks for hangs, crashes and drawing outside the screen, and saves an example of each to `tests/build/`.
+
+## Adding a test
+
+Add a line to `cases.py`:
+
+```python
+t('name', 'what is typed', 'text that must appear', 'text that must not appear')
+```
+
+Lines are typed one at a time, each followed by Enter. Special lines:
+
+| Line | Effect |
+|---|---|
+| `@esc` | press ESC |
+| `@down` | press the down arrow |
+| `@key x` | press keys without Enter |
+| `@sd NAME text` | put a file on the SD card (`\n` for a new line) |
+
+## What this does not test
+
+The PC uses 32-bit `int` and has plenty of memory, so 16-bit overflow and low stack space can behave differently on the ATmega. Video timing, the keyboard, sound and real SD cards can only be checked on the machine itself.

@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.36"
+#define kVersion "v0.38"
 
 /*
 * Additional Libraries
@@ -133,8 +133,8 @@ void cmd_Files(void);
 ////////////////////
 
 #ifdef ENABLE_FILEIO
-unsigned char * filenameWord(void);
-static boolean sd_is_initialized = false;
+char * filenameWord(void);
+static int initSD(void);
 #endif
 
 boolean inhibitOutput = false;
@@ -418,6 +418,15 @@ static int pending_key = -1; // one-key lookahead shared by breakcheck and INKEY
 static char    history_buf[HISTORY_LEN];
 static uint8_t history_len = 0;
 
+// Longest line getln() accepts. Stored lines carry a one-byte length that also
+// covers the 4 bytes of header + NL, so this must stay below 252.
+#define LINE_MAX_LEN 250
+// Free bytes a new line, DIM or SDEF must leave behind, so there is always room
+// to type a command (NEW, ESAVE...) at the prompt.
+#define MIN_FREE     48
+static unsigned char *input_buf;          // where INPUT may collect text (after any direct-mode line)
+static bool load_overflow = false;        // a line did not fit while loading
+
 static uint8_t g_cur_x = 0, g_cur_y = 0;
 static void shadow_advance(uint8_t c);
 
@@ -471,13 +480,13 @@ static void settings_load() {
     g_settings.v_start = (v  >= 10 && v <= 80)  ? v  : SETTINGS_DEFAULT_V;
 }
 static void settings_save() {
-    EEPROM.write(SETTINGS_ADDR,     SETTINGS_MAGIC);
-    EEPROM.write(SETTINGS_ADDR + 1, g_settings.font);
-    EEPROM.write(SETTINGS_ADDR + 2, g_settings.blink);
-    EEPROM.write(SETTINGS_ADDR + 3, g_settings.cursor);
-    EEPROM.write(SETTINGS_ADDR + 4, g_settings.flags);
-    EEPROM.write(SETTINGS_ADDR + 5, g_settings.h_start);
-    EEPROM.write(SETTINGS_ADDR + 6, g_settings.v_start);
+    EEPROM.update(SETTINGS_ADDR,     SETTINGS_MAGIC);
+    EEPROM.update(SETTINGS_ADDR + 1, g_settings.font);
+    EEPROM.update(SETTINGS_ADDR + 2, g_settings.blink);
+    EEPROM.update(SETTINGS_ADDR + 3, g_settings.cursor);
+    EEPROM.update(SETTINGS_ADDR + 4, g_settings.flags);
+    EEPROM.update(SETTINGS_ADDR + 5, g_settings.h_start);
+    EEPROM.update(SETTINGS_ADDR + 6, g_settings.v_start);
 }
 #else
 static void settings_load() {}
@@ -657,6 +666,8 @@ static const unsigned char func_tab[] PROGMEM = {
   'S','I','N'+0x80,
   'C','O','S'+0x80,
   'L','E','N'+0x80,
+  'A','S','C'+0x80,
+  'V','A','L'+0x80,
   0
 };
 #define FUNC_PEEK    0
@@ -674,7 +685,25 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_SIN     12
 #define FUNC_COS     13
 #define FUNC_LEN     14
-#define FUNC_UNKNOWN 15
+#define FUNC_ASC     15
+#define FUNC_VAL     16
+#define FUNC_UNKNOWN 17
+
+// Functions that return a string
+static const unsigned char strfunc_tab[] PROGMEM = {
+  'L','E','F','T','$'+0x80,
+  'R','I','G','H','T','$'+0x80,
+  'M','I','D','$'+0x80,
+  'C','H','R','$'+0x80,
+  'S','T','R','$'+0x80,
+  0
+};
+#define STRFUNC_LEFT    0
+#define STRFUNC_RIGHT   1
+#define STRFUNC_MID     2
+#define STRFUNC_CHR     3
+#define STRFUNC_STR     4
+#define STRFUNC_UNKNOWN 5
 
 static const unsigned char to_tab[] PROGMEM = {
   'T','O'+0x80,
@@ -797,11 +826,13 @@ static const unsigned char kbdNotFound[]      PROGMEM = "NOT FOUND";
 static void boot_splash(void);
 
 static int inchar(void);
+static int kb_read(void);
 static void outchar(unsigned char c);
 static void line_terminator(void);
 static short int expr_relop(void);
 static short int expression(void);
 static unsigned char breakcheck(void);
+static bool wait_ms(uint16_t ms);
 /***************************************************************************/
 static void ignore_blanks(void)
 {
@@ -871,25 +902,21 @@ static void scantable(const unsigned char *table)
 }
 
 /***************************************************************************/
+void printUnum(unsigned long num);
+
 void printnum(int num)
 {
-  char buf[7]; // "-32768\0"
-  int i = 6;
-  buf[i] = '\0';
-
-  if(num < 0) { outchar('-'); num = -num; }
-  do {
-    buf[--i] = '0' + num % 10;
-    num /= 10;
-  } while(num > 0);
-
-  while(buf[i]) outchar(buf[i++]);
+  if(num < 0) {
+    outchar('-');
+    printUnum(-(long)num);  // long: -(-32768) does not fit in an int
+  } else
+    printUnum(num);
 }
 
-void printUnum(unsigned int num)
+void printUnum(unsigned long num)
 {
-  char buf[6]; // "65535\0"
-  int i = 5;
+  char buf[11]; // "4294967295\0"
+  int i = 10;
   buf[i] = '\0';
 
   do {
@@ -921,7 +948,7 @@ static unsigned short testnum(void)
   while(*txtpos>= '0' && *txtpos <= '9' )
   {
     // Trap overflows
-    if(num >= 0xFFFF/10)
+    if(num > 6553 || (num == 6553 && *txtpos > '4'))  // 65535 is the error marker
     {
       num = 0xFFFF;
       break;
@@ -985,26 +1012,176 @@ static short int sin_deg(short int d) {
                  return -(short int)pgm_read_byte(&sin_table[360 - d]);
 }
 
-// Parse one string expression (literal or A$..Z$) and store in dest (STRING_SIZE bytes).
-// Advances txtpos past the expression. Returns true on success.
-static bool eval_str_to(unsigned char *dest) {
+// Nested expressions recurse on the C stack, which is only about 2 KB here.
+// The evaluators give up with an error when less than this is left.
+#define STACK_RESERVE 400
+#ifdef __AVR__
+static int stack_free(void) {
+    extern char *__brkval;   // top of the heap (the framebuffer lives there)
+    char here;
+    return &here - __brkval;
+}
+#endif
+
+// True if a string expression starts at txtpos: a literal, A$, or LEFT$( etc.
+static bool at_string(void) {
     ignore_blanks();
+    if(*txtpos == '"' || *txtpos == '\'') return true;
+    unsigned char *p = txtpos;
+    while(*p >= 'A' && *p <= 'Z') p++;
+    return p != txtpos && *p == '$';
+}
+
+// Skip blanks and the expected character; false if something else is there.
+static bool expect(unsigned char c) {
+    ignore_blanks();
+    if(*txtpos != c) return false;
+    txtpos++;
+    return true;
+}
+
+static bool str_expr(unsigned char *dest);
+
+// Parse one string term into dest (STRING_SIZE bytes): a literal, a variable or
+// a string function. Functions build their result in place in dest.
+static bool str_term(unsigned char *dest) {
+    if(!at_string()) return false;
     if(*txtpos == '"' || *txtpos == '\'') {
         unsigned char q = *txtpos++;
         uint8_t i = 0;
         while(*txtpos != q && *txtpos != NL && i < STRING_SIZE - 1)
             dest[i++] = *txtpos++;
         dest[i] = '\0';
+        while(*txtpos != q && *txtpos != NL) txtpos++;  // drop anything past 32 chars
         if(*txtpos == q) txtpos++;
         return true;
     }
-    if(*txtpos >= 'A' && *txtpos <= 'Z' && txtpos[1] == '$') {
-        strncpy((char *)dest, (char *)(string_begin + (txtpos[0] - 'A') * STRING_SIZE), STRING_SIZE - 1);
-        dest[STRING_SIZE - 1] = '\0';
+    if(txtpos[1] == '$') {
+        strcpy((char *)dest, (char *)(string_begin + (txtpos[0] - 'A') * STRING_SIZE));
         txtpos += 2;
         return true;
     }
-    return false;
+
+    scantable(strfunc_tab);
+    unsigned char f = table_index;
+    if(f == STRFUNC_UNKNOWN || !expect('(')) return false;
+    expression_error = 0;
+
+    if(f == STRFUNC_CHR || f == STRFUNC_STR) {
+        short int n = expression();
+        if(expression_error || !expect(')')) return false;
+        if(f == STRFUNC_STR)
+            itoa(n, (char *)dest, 10);
+        else {
+            if(n < 0 || n > 255) return false;
+            dest[0] = n;
+            dest[1] = '\0';
+        }
+        return true;
+    }
+
+    // LEFT$(s,n)  RIGHT$(s,n)  MID$(s,start[,n]) - start counts from 1
+    if(!str_expr(dest) || !expect(',')) return false;
+    short int n = expression();
+    if(expression_error || n < 0) return false;
+    short int len = strlen((char *)dest), from = 0;
+    if(f == STRFUNC_MID) {
+        if(n == 0) return false;
+        from = n - 1;
+        n = STRING_SIZE;
+        ignore_blanks();
+        if(*txtpos == ',') {
+            txtpos++;
+            n = expression();
+            if(expression_error || n < 0) return false;
+        }
+    } else if(f == STRFUNC_RIGHT && n < len)
+        from = len - n;
+    if(!expect(')')) return false;
+    if(from > len) from = len;
+    if(n > len - from) n = len - from;
+    memmove(dest, dest + from, n);
+    dest[n] = '\0';
+    return true;
+}
+
+// Parse a string expression, term [+ term ...], into dest (STRING_SIZE bytes).
+// Advances txtpos past it. Results longer than 32 characters are cut.
+static bool str_expr(unsigned char *dest) {
+    if(stack_free() < STACK_RESERVE || !str_term(dest)) return false;
+    ignore_blanks();
+    while(*txtpos == '+') {
+        unsigned char part[STRING_SIZE];
+        txtpos++;
+        if(!str_term(part)) return false;
+        uint8_t len = strlen((char *)dest);
+        strncpy((char *)dest + len, (char *)part, STRING_SIZE - 1 - len);
+        dest[STRING_SIZE - 1] = '\0';
+        ignore_blanks();
+    }
+    return true;
+}
+
+// Evaluate into a temporary first, so A$ = B$ + A$ works and an error leaves
+// the variable unchanged.
+static bool str_assign(unsigned char *var) {
+    unsigned char tmp[STRING_SIZE];
+    if(!str_expr(tmp)) return false;
+    ignore_blanks();
+    if(!at_eol()) return false;
+    memcpy(var, tmp, STRING_SIZE);
+    return true;
+}
+
+// PRINT a string expression. Terms go straight to the screen, so literals (and
+// the whole result) may be longer than 32 characters.
+static bool str_print(void) {
+    unsigned char tmp[STRING_SIZE];
+    do {
+        ignore_blanks();
+        if(*txtpos == '"' || *txtpos == '\'') {
+            if(!print_quoted_string()) return false;
+        } else {
+            if(!str_term(tmp)) return false;
+            for(unsigned char *s = tmp; *s; s++) outchar(*s);
+        }
+        ignore_blanks();
+    } while(*txtpos == '+' && txtpos++);
+    return true;
+}
+
+// LEN(s), ASC(s), VAL(s): the functions that turn a string into a number.
+__attribute__((noinline)) static short int str_to_num(unsigned char f) {
+    unsigned char tmp[STRING_SIZE];
+    if(!expect('(') || !str_expr(tmp) || !expect(')')) {
+        expression_error = 1;
+        return 0;
+    }
+    if(f == FUNC_LEN) return strlen((char *)tmp);
+    if(f == FUNC_ASC) return tmp[0];
+    return atoi((char *)tmp);
+}
+
+// string relop string: 1 or 0
+__attribute__((noinline)) static short int str_compare(void) {
+    unsigned char a[STRING_SIZE], b[STRING_SIZE];
+    if(str_expr(a)) {
+        scantable(relop_tab);
+        unsigned char relop = table_index;
+        if(relop != RELOP_UNKNOWN && str_expr(b)) {
+            int cmp = strcmp((char *)a, (char *)b);
+            switch(relop) {
+            case RELOP_EQ: return cmp == 0;
+            case RELOP_LT: return cmp <  0;
+            case RELOP_GT: return cmp >  0;
+            case RELOP_LE: return cmp <= 0;
+            case RELOP_GE: return cmp >= 0;
+            default:       return cmp != 0;
+            }
+        }
+    }
+    expression_error = 1;
+    return 0;
 }
 
 static void cursor_draw(bool on) {
@@ -1033,10 +1210,15 @@ static void cursor_draw(bool on) {
 }
 
 /***************************************************************************/
-static void getln(char prompt)
+// Read a line into buf, leaving txtpos on its terminating NL.
+// Returns false if ESC was pressed and allow_break is set (INPUT).
+static bool getln(char prompt, unsigned char *buf, bool allow_break)
 {
   outchar(prompt);
-  txtpos = program_end + sizeof(LINENUM);
+  txtpos = buf;
+  const bool typed = (inStream == kStreamSerial);
+  unsigned char *limit = arrays_top - 2;   // leave a spare byte so the line can be shuffled
+  if(limit > buf + LINE_MAX_LEN) limit = buf + LINE_MAX_LEN;
 
   static const uint16_t blink_rate_table[4] = { 250, 500, 1000, 0 };
   uint16_t blink_interval = blink_rate_table[g_settings.blink];
@@ -1062,6 +1244,7 @@ static void getln(char prompt)
       blink_ms = millis();
       if(pending_key != -1) { c = pending_key; pending_key = -1; }
       else c = kb_read();
+      if(c == NL) c = 0;  // down arrow; the Enter key sends CR
     } else
     c = inchar();
 
@@ -1072,19 +1255,19 @@ static void getln(char prompt)
     case NL:
     case CR:
       {
-        uint8_t len = (uint8_t)(txtpos - (program_end + sizeof(LINENUM)));
-        if (len > 0) {
+        uint8_t len = (uint8_t)(txtpos - buf);
+        if (typed && len > 0) {   // loading a program must not clobber the history
           if (len > HISTORY_LEN - 1) len = HISTORY_LEN - 1;
-          memcpy(history_buf, program_end + sizeof(LINENUM), len);
+          memcpy(history_buf, buf, len);
           history_len = len;
         }
       }
       line_terminator();
       txtpos[0] = NL;
-      return;
+      return true;
     case KEY_UP:
       if (history_len == 0) break;
-      while (txtpos > program_end + sizeof(LINENUM)) {
+      while (txtpos > buf) {
         txtpos--;
         if (inStream == kStreamSerial && g_cur_x == 0 && g_cur_y >= FONT_H) {
           uint8_t sw = TV.hres();
@@ -1097,16 +1280,17 @@ static void getln(char prompt)
           printmsgNoNL(backspacemsg);
         }
       }
-      for (uint8_t i = 0; i < history_len && txtpos < arrays_top - 2; i++) {
+      for (uint8_t i = 0; i < history_len && txtpos < limit; i++) {
         txtpos[0] = history_buf[i];
         txtpos++;
         outchar(history_buf[i]);
       }
       break;
     case KEY_ESC:
+      if(allow_break) return false;
       break;  // ignore at the prompt; ESC is only meaningful as a break during execution
     case CTRLH:
-      if(txtpos == program_end + sizeof(LINENUM))  // don't backspace past start of input
+      if(txtpos == buf)  // don't backspace past start of input
         break;
       txtpos--;
       if(inStream == kStreamSerial && g_cur_x == 0 && g_cur_y >= FONT_H) {
@@ -1124,8 +1308,7 @@ static void getln(char prompt)
         printmsgNoNL(backspacemsg);
       break;
     default:
-      // Leave one spare byte so the line can be shuffled into the program
-      if(txtpos == arrays_top - 2)
+      if(txtpos >= limit)
         outchar(BELL);
       else
       {
@@ -1154,6 +1337,155 @@ static unsigned char *findline(void)
   }
 }
 
+// Jump target lookup: the exact line numbered linenum, or NULL if it doesn't exist.
+static unsigned char *findline_exact(void)
+{
+  unsigned char *line = findline();
+  if(line == program_end || ((LINENUM *)line)[0] != linenum) return NULL;
+  return line;
+}
+
+// True if the PROGMEM keyword kw starts at p and isn't part of a longer word.
+static bool word_at(const unsigned char *p, const char *kw)
+{
+  uint8_t n = strlen_P(kw);
+  return strncmp_P((const char *)p, kw, n) == 0 && (p[n] < 'A' || p[n] > 'Z');
+}
+
+// From inside a WHILE statement, advance current_line/txtpos to just past the
+// matching WEND, on this line or a later one. Returns false if there is none.
+static bool skip_to_wend(void)
+{
+  uint8_t depth = 1;
+  bool stmt = false;   // at the start of a statement?
+  while(1) {
+    if(*txtpos == NL) {
+      if(current_line == NULL) return false;
+      unsigned char *next_ln = current_line + current_line[sizeof(LINENUM)];
+      if(next_ln == program_end) return false;
+      current_line = next_ln;
+      txtpos = current_line + sizeof(LINENUM) + sizeof(char);
+      stmt = true;
+      continue;
+    }
+    if(stmt) {
+      stmt = false;
+      ignore_blanks();
+      if(*txtpos == '\'' || word_at(txtpos, PSTR("REM")) || word_at(txtpos, PSTR("DATA"))) {
+        while(*txtpos != NL) txtpos++;
+        continue;
+      }
+      if(word_at(txtpos, PSTR("WHILE"))) depth++;
+      else if(word_at(txtpos, PSTR("WEND")) && --depth == 0) {
+        txtpos += 4;
+        return true;
+      }
+      if(*txtpos == NL) continue;
+    }
+    if(*txtpos == ':') stmt = true;
+    else if(*txtpos == '"' || *txtpos == '\'') {
+      unsigned char q = *txtpos++;
+      while(*txtpos != q && *txtpos != NL) txtpos++;
+      if(*txtpos == NL) continue;
+    }
+    txtpos++;
+  }
+}
+
+// A loop left with GOTO keeps its stack frame. When the same loop is entered
+// again, drop that frame and everything above it so the stack can't creep up.
+// Stops at a GOSUB frame: loops of the caller are still live.
+static void unwind_loop(char type, unsigned char var, unsigned char *pos)
+{
+  unsigned char *p = sp1;
+  while(p < program + sizeof(program)) {
+    if(p[0] == STACK_FOR_FLAG) {
+      bool same = (type == STACK_FOR_FLAG && ((struct stack_for_frame *)p)->for_var == (char)var);
+      p += sizeof(struct stack_for_frame);
+      if(same) { sp1 = p; return; }
+    } else if(p[0] == STACK_WHILE_FLAG) {
+      bool same = (type == STACK_WHILE_FLAG && ((struct stack_while_frame *)p)->txtpos == pos);
+      p += sizeof(struct stack_while_frame);
+      if(same) { sp1 = p; return; }
+    } else
+      return;
+  }
+}
+
+// Free all arrays. Sprites share the same area and are kept (they may have been
+// drawn with SEDIT), so slide them back up to the top of it.
+static void clear_arrays(void)
+{
+  arrays_top = string_begin;
+  num_arrays = 0;
+  for(uint8_t i = 0; i < num_sprites; i++) {
+    arrays_top -= SPRITE_SIZE;
+    memmove(arrays_top, sprite_tab[i].data, SPRITE_SIZE);
+    sprite_tab[i].data = arrays_top;
+  }
+}
+
+// Empty the program area before loading a new program.
+static void clear_program(void)
+{
+  program_end = program_start;
+  num_sprites = 0;
+  clear_arrays();
+  data_ptr = NULL;
+  load_overflow = false;
+}
+
+// ---- Clipped drawing -------------------------------------------------------
+// TVout takes 8-bit coordinates and draws circles (and lines at y=224) without
+// bounds checks, which would write outside the framebuffer. Shapes that are
+// fully on screen go straight to TVout; anything else is clipped here.
+static void gfx_pixel(long x, long y, char c)
+{
+  if(x >= 0 && y >= 0 && x < TV.hres() && y < TV.vres())
+    TV.set_pixel((uint8_t)x, (uint8_t)y, c);
+}
+
+static void gfx_line(long x0, long y0, long x1, long y1, char c)
+{
+  long w = TV.hres(), h = TV.vres();
+  if(x0 >= 0 && x1 >= 0 && y0 >= 0 && y1 >= 0 && x0 < w && x1 < w && y0 < h && y1 < h) {
+    TV.draw_line(x0, y0, x1, y1, c);
+    return;
+  }
+  if((x0 < 0 && x1 < 0) || (y0 < 0 && y1 < 0) || (x0 >= w && x1 >= w) || (y0 >= h && y1 >= h))
+    return;
+  long dx = labs(x1 - x0), dy = -labs(y1 - y0), err = dx + dy;
+  int8_t sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  while(1) {
+    gfx_pixel(x0, y0, c);
+    if(x0 == x1 && y0 == y1) return;
+    long e2 = 2 * err;
+    if(e2 >= dy) { err += dy; x0 += sx; }
+    if(e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+
+static void gfx_circle(long x0, long y0, long r, char c)
+{
+  if(r < 0) return;
+  if(x0 - r >= 0 && y0 - r >= 0 && x0 + r < TV.hres() && y0 + r < TV.vres()) {
+    TV.draw_circle(x0, y0, r, c);
+    return;
+  }
+  long f = 1 - r, x = 0, y = r;
+  gfx_pixel(x0, y0 + r, c); gfx_pixel(x0, y0 - r, c);
+  gfx_pixel(x0 + r, y0, c); gfx_pixel(x0 - r, y0, c);
+  while(x < y) {
+    if(f >= 0) { y--; f -= 2 * y; }
+    x++;
+    f += 2 * x + 1;
+    gfx_pixel(x0 + x, y0 + y, c); gfx_pixel(x0 - x, y0 + y, c);
+    gfx_pixel(x0 + x, y0 - y, c); gfx_pixel(x0 - x, y0 - y, c);
+    gfx_pixel(x0 + y, y0 + x, c); gfx_pixel(x0 - y, y0 + x, c);
+    gfx_pixel(x0 + y, y0 - x, c); gfx_pixel(x0 - y, y0 - x, c);
+  }
+}
+
 /***************************************************************************/
 static void toUppercaseBuffer(void)
 {
@@ -1165,7 +1497,7 @@ static void toUppercaseBuffer(void)
     // Are we in a quoted string?
     if(*c == quote)
       quote = 0;
-    else if(*c == '"' || *c == '\'')
+    else if(quote == 0 && (*c == '"' || *c == '\''))
       quote = *c;
     else if(quote == 0 && *c >= 'a' && *c <= 'z')
       *c = *c + 'A' - 'a';
@@ -1181,7 +1513,7 @@ void printline()
   line_num = *((LINENUM *)(list_line));
   list_line += sizeof(LINENUM) + sizeof(char);
 
-  printnum(line_num);
+  printUnum(line_num);
   outchar(' ');
   while(*list_line != NL)
   {
@@ -1198,14 +1530,14 @@ static short int expr4(void)
   ignore_blanks();
 
   if( *txtpos == '-' ) {
-    txtpos++;
-    return -expr4();
-  }
-
-  if(*txtpos == '0')
-  {
-    txtpos++;
-    return 0;
+    bool neg = false;
+    while( *txtpos == '-' ) {   // a loop, so a run of them can't exhaust the stack
+      neg = !neg;
+      txtpos++;
+      ignore_blanks();
+    }
+    short int v = expr4();
+    return neg ? -v : v;
   }
 
   if(*txtpos == '$')
@@ -1221,7 +1553,7 @@ static short int expr4(void)
     return a;
   }
 
-  if(*txtpos >= '1' && *txtpos <= '9')
+  if(*txtpos >= '0' && *txtpos <= '9')
   {
     short int a = 0;
     do 	{
@@ -1286,19 +1618,9 @@ static short int expr4(void)
       return (short int)(TV.vres() / FONT_H);
     }
 
-    // LEN(A$) — string argument, handled before the generic numeric-arg path
-    if(f == FUNC_LEN) {
-      if(*txtpos != '(') goto expr4_error;
-      txtpos++;
-      ignore_blanks();
-      if(*txtpos < 'A' || *txtpos > 'Z' || txtpos[1] != '$') goto expr4_error;
-      unsigned char *s = string_begin + (*txtpos - 'A') * STRING_SIZE;
-      txtpos += 2;
-      ignore_blanks();
-      if(*txtpos != ')') goto expr4_error;
-      txtpos++;
-      return (short int)strlen((const char *)s);
-    }
+    // String argument, handled before the generic numeric-arg path
+    if(f == FUNC_LEN || f == FUNC_ASC || f == FUNC_VAL)
+      return str_to_num(f);
 
     if(*txtpos != '(')
       goto expr4_error;
@@ -1311,6 +1633,7 @@ static short int expr4(void)
     switch(f)
     {
     case FUNC_PEEK:
+      if((unsigned short)a >= kRamSize) goto expr4_error;
       return program[a];
       
     case FUNC_ABS:
@@ -1319,6 +1642,8 @@ static short int expr4(void)
       return a;
 
     case FUNC_AREAD:
+      // channels 0-7 are pins 24-31; pins 0-7 are the keyboard, SD card and SPI
+      if(a >= 0 && a < 8) a += 24;
       pinMode( a, INPUT );
       return analogRead( a );
     case FUNC_DREAD:
@@ -1344,7 +1669,7 @@ static short int expr4(void)
       return sin_deg(a);
 
     case FUNC_COS:
-      return sin_deg(a + 90);
+      return sin_deg(a % 360 + 90);
     }
   }
 
@@ -1373,10 +1698,9 @@ static short int expr3(void)
 
   a = expr4();
 
-  ignore_blanks(); // fix for eg:  100 a = a + 1
-
   while(1)
   {
+    ignore_blanks(); // fix for eg:  100 a = a + 1
     if(*txtpos == '*')
     {
       txtpos++;
@@ -1439,6 +1763,8 @@ static short int expr_relop(void)
 {
   short int a,b;
 
+  if(at_string()) return str_compare();
+
   a = expr2();
 
   if(expression_error) return a;
@@ -1482,6 +1808,10 @@ static short int expr_relop(void)
 /***************************************************************************/
 static short int expression(void)
 {
+  if(stack_free() < STACK_RESERVE) {   // nested too deeply
+    expression_error = 1;
+    return 0;
+  }
   short int a = expr_relop();
   if(expression_error) return a;
   while(1) {
@@ -1491,7 +1821,8 @@ static short int expression(void)
     unsigned char op = table_index;
     short int b = expr_relop();
     if(expression_error) return a;
-    a = (op == LOGOP_AND) ? ((a && b) ? 1 : 0) : ((a || b) ? 1 : 0);
+    // Bitwise, as in most BASICs. Comparisons yield 0/1, so conditions still work.
+    a = (op == LOGOP_AND) ? (a & b) : (a | b);
   }
 }
 
@@ -1536,7 +1867,9 @@ void loop()
   unsigned char *newEnd;
   unsigned char linelen;
   boolean isDigital;
-  boolean alsoWait = false;
+  boolean alsoWait;
+  boolean chainRun;        // CHAIN/ECHAIN: run the program once loaded
+  unsigned char nextVar = 0;
   int val;
 
 #ifdef ENABLE_TONES
@@ -1549,19 +1882,20 @@ void loop()
   stack_limit = program+sizeof(program)-STACK_SIZE;
   variables_begin = stack_limit - 27*VAR_SIZE;
   string_begin = variables_begin - 26*STRING_SIZE;
-  arrays_top = string_begin;
-  num_arrays = 0;
-  num_sprites = 0;
-  data_ptr = NULL;
+  memset(string_begin, 0, 26u*STRING_SIZE + 27u*VAR_SIZE);  // BYE comes back through here
+  clear_program();
 
 warmstart:
   // this signifies that it is running in 'direct' mode.
-  current_line = 0;
-  sp1 = program+sizeof(program);
   data_ptr = NULL;
   printmsg(okmsg);
 
 prompt:
+  // Errors come straight here, so leave 'run' mode or the next direct command
+  // would carry on running the failed program.
+  current_line = 0;
+  sp1 = program+sizeof(program);
+  input_buf = program_end+sizeof(LINENUM);
   if( triggerRun ){
     triggerRun = false;
     current_line = program_start;
@@ -1572,10 +1906,11 @@ prompt:
     g_load_line_count = -1;
     printnum((int)n);
     printmsg(linesloadedmsg);
+    if(load_overflow) { load_overflow = false; goto qsorry; }
     goto warmstart;
   }
 
-  getln( '>' );
+  getln( '>', program_end+sizeof(LINENUM), false );
   toUppercaseBuffer();
 
   txtpos = program_end+sizeof(unsigned short);
@@ -1623,6 +1958,19 @@ prompt:
 
   // Merge it into the rest of the program
   start = findline();
+
+  // Refuse a line that doesn't fit, before touching the one it replaces
+  if(txtpos[sizeof(LINENUM)+sizeof(char)] != NL)
+  {
+    int spare = (arrays_top - program_end) - (int)linelen;
+    if(start != program_end && *((LINENUM *)start) == linenum)
+      spare += start[sizeof(LINENUM)];
+    if(spare < MIN_FREE)
+    {
+      load_overflow = (inStream != kStreamSerial);
+      goto qsorry;
+    }
+  }
 
   // If a line with that number exists, then remove it
   if(start != program_end && *((LINENUM *)start) == linenum)
@@ -1695,7 +2043,7 @@ qhow:
   printmsgNoNL(howmsg);
   if(current_line != NULL) {
     outchar(' ');
-    printnum(((LINENUM *)current_line)[0]);
+    printUnum(((LINENUM *)current_line)[0]);
   }
   line_terminator();
   goto prompt;
@@ -1718,6 +2066,13 @@ qsorry:
   printmsg(sorrymsg);
   goto warmstart;
 
+do_break:
+#ifdef ENABLE_TONES
+  TV.noTone();
+#endif
+  printmsg(breakmsg);
+  goto warmstart;
+
 run_next_statement:
   while(*txtpos == ':')
     txtpos++;
@@ -1732,15 +2087,15 @@ run_next_statement:
 
 direct: 
   txtpos = program_end+sizeof(LINENUM);
+  for(input_buf = txtpos; *input_buf != NL; input_buf++);
+  input_buf++;   // INPUT must not overwrite the line being executed
+  ignore_blanks();
   if(*txtpos == NL)
     goto prompt;
 
 interperateAtTxtpos:
   if(breakcheck())
-  {
-    printmsg(breakmsg);
-    goto warmstart;
-  }
+    goto do_break;
 
   scantable(keywords);
 
@@ -1749,31 +2104,35 @@ interperateAtTxtpos:
   case KW_DELAY:
     expression_error = 0;
     val = expression();
-    delay( val );
-    goto execnextline;
+    if(expression_error || !at_eol()) goto qwhat;
+    if(wait_ms(val > 0 ? val : 0)) goto do_break;
+    goto run_next_statement;
 
   case KW_FILES:
     goto files;
   case KW_LIST:
     goto list;
   case KW_CHAIN:
-    goto chain;
   case KW_LOAD:
+    chainRun = (table_index == KW_CHAIN);
     goto load;
   case KW_MEM:
     goto mem;
   case KW_NEW:
-    if(txtpos[0] != NL)
+    if(!at_eol())
       goto qwhat;
-    program_end = program_start;
     memset(string_begin, 0, 26u * STRING_SIZE);
-    arrays_top = string_begin;
-    num_arrays = 0;
-    num_sprites = 0;
+    clear_program();
     goto warmstart;
-  case KW_RUN:
+  case KW_RUN:   // RUN [line]
+    linenum = testnum();
+    if(!at_eol()) goto qwhat;
+    start = linenum ? findline_exact() : program_start;
+    if(start == NULL) goto qhow;
     data_ptr = NULL;
-    current_line = program_start;
+    sp1 = program+sizeof(program);
+    clear_arrays();
+    current_line = start;
     goto execline;
   case KW_SAVE:
     goto save;
@@ -1786,34 +2145,10 @@ interperateAtTxtpos:
       short int val;
       ignore_blanks();
 
-      // String comparison: IF A$ = "..." or IF A$ = B$ or IF "..." = A$
-      if((*txtpos >= 'A' && *txtpos <= 'Z' && txtpos[1] == '$') ||
-         *txtpos == '"' || *txtpos == '\'') {
-        char lbuf[STRING_SIZE], rbuf[STRING_SIZE];
-        if(!eval_str_to((unsigned char *)lbuf)) goto qhow;
-        ignore_blanks();
-        scantable(relop_tab);
-        if(table_index == RELOP_UNKNOWN) goto qhow;
-        unsigned char relop = table_index;
-        if(!eval_str_to((unsigned char *)rbuf)) goto qhow;
-        int cmp = strcmp(lbuf, rbuf);
-        switch(relop) {
-          case RELOP_EQ:      val = (cmp == 0); break;
-          case RELOP_NE:
-          case RELOP_NE_BANG: val = (cmp != 0); break;
-          case RELOP_LT:      val = (cmp <  0); break;
-          case RELOP_GT:      val = (cmp >  0); break;
-          case RELOP_LE:      val = (cmp <= 0); break;
-          case RELOP_GE:      val = (cmp >= 0); break;
-          default:            val = 0;          break;
-        }
-        if(*txtpos == NL) goto qhow;
-      } else {
-        expression_error = 0;
-        val = expression();
-        if(expression_error || *txtpos == NL)
-          goto qhow;
-      }
+      expression_error = 0;
+      val = expression();   // also handles string comparisons
+      if(expression_error || *txtpos == NL)
+        goto qhow;
 
       // consume optional THEN (next char after THEN must not be A-Z)
       if(txtpos[0]=='T' && txtpos[1]=='H' && txtpos[2]=='E' && txtpos[3]=='N' &&
@@ -1826,8 +2161,7 @@ interperateAtTxtpos:
         // true branch: bare line number = GOTO
         if(*txtpos >= '0' && *txtpos <= '9') {
           linenum = testnum();
-          current_line = findline();
-          goto execline;
+          goto jump;
         }
         // otherwise execute the statement; KW_ELSE will skip the else clause
         goto interperateAtTxtpos;
@@ -1848,8 +2182,7 @@ interperateAtTxtpos:
             ignore_blanks();
             if(*txtpos >= '0' && *txtpos <= '9') {
               linenum = testnum();
-              current_line = findline();
-              goto execline;
+              goto jump;
             }
             if(*txtpos != NL) goto interperateAtTxtpos;
             goto execnextline;
@@ -1886,7 +2219,10 @@ interperateAtTxtpos:
     linenum = expression();
     if(expression_error || !at_eol())
       goto qhow;
-    current_line = findline();
+  jump:
+    start = findline_exact();
+    if(start == NULL) goto qhow;
+    current_line = start;
     goto execline;
 
   case KW_GOSUB:
@@ -1915,7 +2251,7 @@ interperateAtTxtpos:
   case KW_END:
   case KW_STOP:
     // This is the easy way to end - set the current line to the end of program attempt to run it
-    if(txtpos[0] != NL)
+    if(!at_eol())
       goto qwhat;
     current_line = program_end;
     goto execline;
@@ -1964,7 +2300,7 @@ interperateAtTxtpos:
       unsigned char *sdata;
       if(idx == -1) {
         if(num_sprites >= MAX_SPRITES) goto qsorry;
-        if(arrays_top - program_end < SPRITE_SIZE + 10) goto qsorry;
+        if(arrays_top - program_end < SPRITE_SIZE + MIN_FREE) goto qsorry;
         arrays_top -= SPRITE_SIZE;
         sdata = arrays_top;
         sprite_tab[num_sprites].id = (unsigned char)id;
@@ -2040,8 +2376,8 @@ interperateAtTxtpos:
 
 #ifdef ENABLE_TONES
   case KW_TONEW:
-    alsoWait = true;
   case KW_TONE:
+    alsoWait = (table_index == KW_TONEW);
     goto tonegen;
   case KW_NOTONE:
     goto tonestop;
@@ -2053,11 +2389,11 @@ interperateAtTxtpos:
   case KW_ESAVE:
     goto esave;
   case KW_ELOAD:
+  case KW_ECHAIN:
+    chainRun = (table_index == KW_ECHAIN);
     goto eload;
   case KW_ELIST:
     goto elist;
-  case KW_ECHAIN:
-    goto echain;
   case KW_EPARTITION:
     goto epartition;
 #endif
@@ -2078,7 +2414,7 @@ interperateAtTxtpos:
       unsigned char *sdata;
       if(idx == -1) {
         if(num_sprites >= MAX_SPRITES) goto qsorry;
-        if(arrays_top - program_end < SPRITE_SIZE + 10) goto qsorry;
+        if(arrays_top - program_end < SPRITE_SIZE + MIN_FREE) goto qsorry;
         arrays_top -= SPRITE_SIZE;
         sdata = arrays_top;
         for(int i=0; i<8; i++) sdata[i] = 0; // init empty
@@ -2274,7 +2610,7 @@ esave:
     // Write program to slot, then null-terminate
     eepos = (long)slot * ss;
     outStream = kStreamEEProm;
-    list_line = findline();
+    list_line = program_start;
     while (list_line != program_end)
       printline();
     outStream = kStreamSerial;
@@ -2283,9 +2619,6 @@ esave:
   }
   
   
-echain:
-  runAfterLoad = true;
-
 eload:
   refresh_ecard();
   {
@@ -2298,12 +2631,12 @@ eload:
       slot = expression();
       if (expression_error || slot < 0 || slot >= (int)sc) goto qwhat;
     }
-    // Clear runtime state before loading
-    program_end = program_start;
-    arrays_top = string_begin;
-    num_arrays = 0;
-    num_sprites = 0;
-    data_ptr = NULL;
+    if (ee_slot_used(slot, ss) == 0) {   // nothing there: keep the current program
+      printmsg(ee_emptyMsg);
+      goto warmstart;
+    }
+    clear_program();
+    runAfterLoad = chainRun;
     eepos     = (long)slot * ss;
     eepos_end = eepos + ss;
     inStream = kStreamEEProm;
@@ -2336,8 +2669,9 @@ input:
       unsigned char sname = txtpos[0]; txtpos += 2;
       ignore_blanks();
       if(!at_eol()) goto qwhat;
-      getln('?');
-      unsigned char *src  = program_end + sizeof(LINENUM);
+      saved_txtpos = txtpos;
+      if(!getln('?', input_buf, true)) goto do_break;
+      unsigned char *src  = input_buf;
       unsigned char *dest = string_begin + (sname - 'A') * STRING_SIZE;
       uint8_t i = 0;
       while(*src != NL && *src != CR && *src != '\0' && i < STRING_SIZE - 1) {
@@ -2346,6 +2680,7 @@ input:
         dest[i++] = c;
       }
       dest[i] = '\0';
+      txtpos = saved_txtpos;
       goto run_next_statement;
     }
 
@@ -2357,8 +2692,8 @@ input:
     saved_txtpos = txtpos;
 
     // Read a line of user input into the scratch buffer
-    getln('?');
-    txtpos = program_end + sizeof(LINENUM);  // reset to start of input
+    if(!getln('?', input_buf, true)) goto do_break;
+    txtpos = input_buf;  // reset to start of input
 
     expression_error = 0;
     value = expression();
@@ -2414,6 +2749,7 @@ forloop:
     if(!expression_error && (*txtpos == NL || *txtpos == ':'))
     {
       struct stack_for_frame *f;
+      unwind_loop(STACK_FOR_FLAG, var, NULL);
       if(sp1 - sizeof(struct stack_for_frame) < stack_limit)
         goto qsorry;
 
@@ -2437,6 +2773,8 @@ gosub:
   if(!expression_error && at_eol())
   {
     struct stack_gosub_frame *f;
+    start = findline_exact();
+    if(start == NULL) goto qhow;
     if(sp1 - sizeof(struct stack_gosub_frame) < stack_limit)
       goto qsorry;
 
@@ -2445,20 +2783,21 @@ gosub:
     f->frame_type = STACK_GOSUB_FLAG;
     f->txtpos = txtpos;
     f->current_line = current_line;
-    current_line = findline();
+    current_line = start;
     goto execline;
   }
   goto qhow;
 
 next:
-  // Find the variable name
-  ignore_blanks();
-  if(*txtpos < 'A' || *txtpos > 'Z')
-    goto qhow;
-  txtpos++;
-  ignore_blanks();
-  if(*txtpos != ':' && *txtpos != NL)
-    goto qwhat;
+  // NEXT [var] - without a variable it closes the innermost loop
+  nextVar = 0;
+  if(!at_eol()) {
+    if(*txtpos < 'A' || *txtpos > 'Z')
+      goto qhow;
+    nextVar = *txtpos++;
+    if(!at_eol())
+      goto qwhat;
+  }
 
 gosub_return:
   // Now walk up the stack frames and find the frame we want, if present
@@ -2473,7 +2812,7 @@ gosub_return:
         struct stack_gosub_frame *f = (struct stack_gosub_frame *)tempsp;
         current_line	= f->current_line;
         txtpos			= f->txtpos;
-        sp1 += sizeof(struct stack_gosub_frame);
+        sp1 = tempsp + sizeof(struct stack_gosub_frame);  // also drops loops left open in the subroutine
         goto run_next_statement;
       }
       // This is not the loop you are looking for... so Walk back up the stack
@@ -2485,12 +2824,13 @@ gosub_return:
       {
         struct stack_for_frame *f = (struct stack_for_frame *)tempsp;
         // Is the the variable we are looking for?
-        if(txtpos[-1] == f->for_var)
+        if(nextVar == 0 || nextVar == (unsigned char)f->for_var)
         {
-          short int *varaddr = ((short int *)variables_begin) + txtpos[-1] - 'A'; 
-          *varaddr = *varaddr + f->step;
+          short int *varaddr = ((short int *)variables_begin) + f->for_var - 'A';
+          long stepped = (long)*varaddr + f->step;  // long: a limit near 32767 must not wrap
+          *varaddr = (short int)stepped;
           // Use a different test depending on the sign of the step increment
-          if((f->step > 0 && *varaddr <= f->terminal) || (f->step < 0 && *varaddr >= f->terminal))
+          if((f->step > 0 && stepped <= f->terminal) || (f->step < 0 && stepped >= f->terminal))
           {
             // We have to loop so don't pop the stack
             txtpos = f->txtpos;
@@ -2505,6 +2845,9 @@ gosub_return:
       // This is not the loop you are looking for... so Walk back up the stack
       tempsp += sizeof(struct stack_for_frame);
       break;
+    case STACK_WHILE_FLAG:
+      tempsp += sizeof(struct stack_while_frame);
+      break;
     default:
       goto warmstart;
     }
@@ -2517,14 +2860,13 @@ assignment:
     if(*txtpos < 'A' || *txtpos > 'Z')
       goto qhow;
 
-    // String assignment: A$ = "literal" or A$ = B$
+    // String assignment: A$ = string expression
     if(txtpos[1] == '$') {
       unsigned char sname = txtpos[0]; txtpos += 2;
       ignore_blanks();
       if(*txtpos != '=') goto qwhat;
       txtpos++; ignore_blanks();
-      if(!eval_str_to(string_begin + (sname - 'A') * STRING_SIZE)) goto qwhat;
-      if(!at_eol()) goto qwhat;
+      if(!str_assign(string_begin + (sname - 'A') * STRING_SIZE)) goto qwhat;
       goto run_next_statement;
     }
 
@@ -2561,14 +2903,15 @@ assignment:
 poke:
   {
     short int value;
-    unsigned char *address;
+    unsigned short address;   // offset into program[], same as PEEK and DUMP
 
     // Work out where to put it
     expression_error = 0;
     value = expression();
     if(expression_error)
       goto qwhat;
-    address = (unsigned char *)value;
+    address = (unsigned short)value;
+    if(address >= kRamSize) goto qhow;
 
     // check for a comma
     ignore_blanks();
@@ -2583,7 +2926,7 @@ poke:
     if(expression_error)
       goto qwhat;
     if(!at_eol()) goto qwhat;
-    *address = (unsigned char)value;
+    program[address] = (unsigned char)value;
   }
   goto run_next_statement;
 
@@ -2602,6 +2945,7 @@ list:
     list_line = findline();
     while(list_line != program_end) {
       if(((LINENUM *)list_line)[0] > end_linenum) break;
+      if(breakcheck()) goto do_break;
       printline();
     }
   }
@@ -2609,29 +2953,18 @@ list:
 
 print:
   // If we have an empty list then just put out a NL
-  if(*txtpos == ':' )
+  if(at_eol())
   {
     line_terminator();
-    txtpos++;
     goto run_next_statement;
-  }
-  if(*txtpos == NL)
-  {
-    goto execnextline;
   }
 
   while(1)
   {
     ignore_blanks();
-    if(*txtpos >= 'A' && *txtpos <= 'Z' && txtpos[1] == '$')
+    if(at_string())
     {
-      unsigned char *s = string_begin + (txtpos[0] - 'A') * STRING_SIZE;
-      txtpos += 2;
-      while(*s) outchar(*s++);
-    }
-    else if(print_quoted_string())
-    {
-      ;
+      if(!str_print()) goto qwhat;
     }
     else if(txtpos[0]=='C' && txtpos[1]=='H' && txtpos[2]=='R' && txtpos[3]=='(')
     {
@@ -2645,8 +2978,6 @@ print:
       txtpos++;
       outchar((unsigned char)e);
     }
-    else if(*txtpos == '"' || *txtpos == '\'')
-      goto qwhat;
     else
     {
       short int e;
@@ -2664,7 +2995,7 @@ print:
     else if(*txtpos == ';')
     {
       txtpos++;
-      if(*txtpos == NL || *txtpos == ':')
+      if(at_eol())
         break;  // end of print, no trailing newline
       // else continue looping — items are concatenated with no separator
     }
@@ -2728,7 +3059,7 @@ dump:
     for(unsigned int i = 0; i < count; i++) {
       if(i % 8 == 0) {
         if(i > 0) line_terminator();
-        if(breakcheck()) { printmsg(breakmsg); goto warmstart; }
+        if(breakcheck()) goto do_break;
         printHex4(addr + i);
         outchar(':');
       }
@@ -2805,39 +3136,24 @@ files:
 #endif // ENABLE_FILEIO
 
 
-chain:
-  runAfterLoad = true;
-
 load:
-  // clear the program
-  program_end = program_start;
-  arrays_top = string_begin;
-  num_arrays = 0;
-  num_sprites = 0;
-  data_ptr = NULL;
-
-  // load from a file into memory
 #ifdef ENABLE_FILEIO
   {
-    unsigned char *filename;
-
-    // Work out the filename
-    expression_error = 0;
-    filename = filenameWord();
-    if(expression_error)
+    char *filename = filenameWord();
+    if(filename == NULL)
       goto qwhat;
-
-    if( !SD.exists( (char *)filename ))
+    if(!initSD())
+      goto warmstart;
+    // Only drop the current program once we know there is one to replace it
+    if(!SD.exists(filename) || !(fp = SD.open(filename)))
     {
       printmsg( sdfilemsg );
+      goto warmstart;
     }
-    else {
-      fp = SD.open( (const char *)filename );
-      inStream = kStreamFile;
-      inhibitOutput = true;
-    }
-    // this will kickstart a series of events to read in from the file.
-
+    clear_program();
+    runAfterLoad = chainRun;
+    inStream = kStreamFile;   // the prompt now reads its lines from the file
+    inhibitOutput = true;
   }
   goto warmstart;
 #else // ENABLE_FILEIO
@@ -2845,26 +3161,28 @@ load:
 #endif // ENABLE_FILEIO
 
 
-
 save:
   // save from memory out to a file
 #ifdef ENABLE_FILEIO
   {
-    unsigned char *filename;
-
-    // Work out the filename
-    expression_error = 0;
-    filename = filenameWord();
-    if(expression_error)
+    char *filename = filenameWord();
+    if(filename == NULL)
       goto qwhat;
+    if(!initSD())
+      goto warmstart;
 
-    if( SD.exists( (char *)filename ))
-      SD.remove( (char *)filename );
+    if( SD.exists( filename ))
+      SD.remove( filename );
 
-    fp = SD.open( (const char *)filename, FILE_WRITE );
+    fp = SD.open( filename, FILE_WRITE );
+    if(!fp)
+    {
+      printmsg( sdfilemsg );
+      goto warmstart;
+    }
     outStream = kStreamFile;
 
-    list_line = findline();
+    list_line = program_start;
     while(list_line != program_end)
       printline();
 
@@ -2920,13 +3238,12 @@ tonegen:
       goto qwhat;
 
     if( freq == 0 || duration == 0 )
-      goto tonestop;
-
-    TV.tone( freq, duration );
+      TV.noTone();            // TONEW 0,ms is a rest
+    else
+      TV.tone( freq, duration );
     if( alsoWait ) {
-      delay( duration );
+      if( wait_ms( duration )) goto do_break;
       TV.noTone();
-      alsoWait = false;
     }
     goto run_next_statement;
   }
@@ -2952,6 +3269,9 @@ locate:
     col = expression();
     if(expression_error) goto qwhat;
     if(!at_eol()) goto qwhat;
+    // Keep the cursor on screen: TVout doesn't check, and would write past the framebuffer
+    row = constrain(row, 0, TV.vres() / FONT_H - 1);
+    col = constrain(col, 0, TV.hres() / FONT_W - 1);
     TV.set_cursor(col * FONT_W, row * FONT_H);
     g_cur_x = (uint8_t)(col * FONT_W);
     g_cur_y = (uint8_t)(row * FONT_H);
@@ -2970,7 +3290,7 @@ do_pixel:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-    TV.set_pixel((uint8_t)x, (uint8_t)y, (char)c);
+    gfx_pixel(x, y, (char)c);
   }
   goto run_next_statement;
 
@@ -2990,7 +3310,7 @@ do_line:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-    TV.draw_line((uint8_t)x0, (uint8_t)y0, (uint8_t)x1, (uint8_t)y1, (char)c);
+    gfx_line(x0, y0, x1, y1, (char)c);
   }
   goto run_next_statement;
 
@@ -3010,7 +3330,11 @@ do_box:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-    TV.draw_rect((uint8_t)x, (uint8_t)y, (uint8_t)w, (uint8_t)h, (char)c);
+    long x1 = (long)x + w, y1 = (long)y + h;
+    gfx_line(x,  y,  x1, y,  (char)c);
+    gfx_line(x,  y,  x,  y1, (char)c);
+    gfx_line(x1, y,  x1, y1, (char)c);
+    gfx_line(x,  y1, x1, y1, (char)c);
   }
   goto run_next_statement;
 
@@ -3028,7 +3352,7 @@ do_circle:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-    TV.draw_circle((uint8_t)x, (uint8_t)y, (uint8_t)r, (char)c);
+    gfx_circle(x, y, r, (char)c);
   }
   goto run_next_statement;
 
@@ -3053,9 +3377,9 @@ dim_stmt:
     // Check for existing array with the same name
     for(uint8_t i = 0; i < num_arrays; i++) {
       if(array_tab[i].name == arr_name) {
-        if(array_tab[i].size != (uint8_t)arr_size) goto qsorry; // can't resize; use NEW
+        if(array_tab[i].size != (uint8_t)arr_size) goto qsorry; // can't resize while running
         unsigned char *p = array_tab[i].data;
-        for(uint8_t j = 0; j < arr_size * 2; j++) *p++ = 0;
+        memset(p, 0, (unsigned int)arr_size * 2);
         goto run_next_statement; // already allocated, just cleared
       }
     }
@@ -3063,7 +3387,7 @@ dim_stmt:
     // New allocation: carve from arrays_top downward
     if(num_arrays >= MAX_ARRAYS) goto qsorry;
     unsigned int bytes = (unsigned int)arr_size * 2;
-    if(arrays_top - program_end < (int)bytes + (int)sizeof(LINENUM) + 4) goto qsorry;
+    if(arrays_top - program_end < (int)bytes + MIN_FREE) goto qsorry;
 
     arrays_top -= bytes;
     { unsigned char *p = arrays_top; for(unsigned int j = 0; j < bytes; j++) *p++ = 0; }
@@ -3095,6 +3419,7 @@ read_stmt:
             dest[i++] = c;
           }
           dest[i] = '\0';
+          while (*p != q && *p != NL) p++;    // drop anything past 32 chars
           if (*p == q) p++;
         } else {
           uint8_t i = 0;
@@ -3104,6 +3429,7 @@ read_stmt:
             dest[i++] = c;
           }
           dest[i] = '\0';
+          while (*p != ',' && *p != NL) p++;
         }
         data_ptr = p;
       } else {
@@ -3207,7 +3533,7 @@ do_plot:
 
     for(int px = 0; px < (int)sw; px++) {
       // long arithmetic to avoid int16 overflow in the scaling multiply
-      short int x_val = (short int)((long)xmin + (long)(xmax_v - xmin) * px / (sw - 1));
+      short int x_val = (short int)((long)xmin + ((long)xmax_v - xmin) * px / (sw - 1));
       ((short int *)variables_begin)['X' - 'A'] = x_val;
 
       txtpos = expr_pos;
@@ -3217,7 +3543,7 @@ do_plot:
 
       long y_range = (long)ymax_v - (long)ymin_v;
       if(y_range == 0) continue;
-      int py = (int)((long)(ymax_v - val) * (sh - 1) / y_range);
+      long py = ((long)ymax_v - val) * (sh - 1) / y_range;
 
       if(py >= 0 && py < (int)sh) {
         TV.set_pixel((uint8_t)px, (uint8_t)py, 1);
@@ -3252,6 +3578,8 @@ on_stmt:
       if(linenum == 0) goto qwhat; // missing or invalid line number
       idx--;
       if(idx == 0) {
+        start = findline_exact();
+        if(start == NULL) goto qhow;
         if(is_gosub) {
           struct stack_gosub_frame *f;
           if(sp1 - sizeof(struct stack_gosub_frame) < stack_limit)
@@ -3259,11 +3587,11 @@ on_stmt:
           sp1 -= sizeof(struct stack_gosub_frame);
           f = (struct stack_gosub_frame *)sp1;
           f->frame_type = STACK_GOSUB_FLAG;
-          while(*txtpos != NL) txtpos++; // advance past rest of ON line
+          while(!at_eol()) txtpos++; // RETURN continues after the line list
           f->txtpos = txtpos;
           f->current_line = current_line;
         }
-        current_line = findline();
+        current_line = start;
         goto execline;
       }
       ignore_blanks();
@@ -3282,9 +3610,12 @@ while_stmt:
     cond = expression();
     if(expression_error) goto qwhat;
 
+    if(!at_eol()) goto qwhat;
+
     if(cond != 0) {
       // condition true: push frame and run the body
       struct stack_while_frame *f;
+      unwind_loop(STACK_WHILE_FLAG, 0, cond_pos);
       if(sp1 - sizeof(struct stack_while_frame) < stack_limit)
         goto qsorry;
       sp1 -= sizeof(struct stack_while_frame);
@@ -3292,33 +3623,23 @@ while_stmt:
       f->frame_type = STACK_WHILE_FLAG;
       f->current_line = current_line;
       f->txtpos = cond_pos; // WEND re-evaluates from here
-      goto execnextline; // enter loop body (next line after WHILE)
+      goto run_next_statement;
     }
 
-    // condition false: scan forward for matching WEND, respecting nesting
-    {
-      int depth = 1;
-      while(current_line != program_end && depth > 0) {
-        current_line += current_line[sizeof(LINENUM)];
-        if(current_line == program_end) goto qhow;
-        unsigned char *p = current_line + sizeof(LINENUM) + sizeof(char);
-        while(*p == SPACE || *p == TAB) p++;
-        if(p[0]=='W' && p[1]=='H' && p[2]=='I' && p[3]=='L' && p[4]=='E' &&
-           (p[5]==' ' || p[5]==TAB || p[5]==NL || p[5]==':'))
-          depth++;
-        else if(p[0]=='W' && p[1]=='E' && p[2]=='N' && p[3]=='D' &&
-                (p[4]==' ' || p[4]==TAB || p[4]==NL || p[4]==':'))
-          depth--;
-      }
-      if(depth != 0) goto qhow; // unmatched WHILE
-      goto execnextline; // current_line is WEND; execnextline skips past it
+    // condition false: continue after the matching WEND, respecting nesting
+    start = current_line;
+    if(!skip_to_wend()) {
+      current_line = start; // report the WHILE line
+      goto qhow;            // unmatched WHILE
     }
+    goto run_next_statement;
   }
 
 wend_stmt:
   {
     // Walk the stack for the nearest WHILE frame
     unsigned char *saved_line = current_line;
+    unsigned char *saved_pos = txtpos;
     tempsp = sp1;
     while(tempsp < program + sizeof(program) - 1) {
       switch(tempsp[0]) {
@@ -3329,14 +3650,14 @@ wend_stmt:
           txtpos = f->txtpos;
           expression_error = 0;
           short int cond = expression();
-          if(!expression_error && cond != 0) {
-            // still true: go back into the body
-            goto execnextline; // current_line = WHILE line; body is next
-          }
-          // false or error: exit loop
+          if(expression_error) goto qwhat;
+          if(cond != 0)
+            goto run_next_statement; // still true: carry on after the condition
+          // false: exit loop and continue after WEND
           sp1 = tempsp + sizeof(struct stack_while_frame);
           current_line = saved_line;
-          goto execnextline; // skip past WEND
+          txtpos = saved_pos;
+          goto run_next_statement;
         }
       case STACK_FOR_FLAG:
         tempsp += sizeof(struct stack_for_frame);
@@ -3369,10 +3690,10 @@ help_menu:
       "== PROGRAM COMMANDS =======\n"
       "NEW          clear program\n"
       "RUN [line]   execute\n"
-      "LIST [s[-e]] show lines\n"
+      "LIST [s[,e]] show lines\n"
       "ESAVE/ELOAD/EPARTITION/EFORMAT\n"
       "SAVE/LOAD f  SD card I/O\n"
-      "CHAIN n      run from line n\n"
+      "CHAIN f      load f and run it\n"
       "STOP / END   halt\n"
       "BYE          system reset\n"
       "MEM          free memory\n"
@@ -3401,7 +3722,11 @@ help_menu:
       "DIM A(n)    declare array\n"
       "A(i)=v      assign element\n"
       "A$=\"str\"  string variable\n"
-      "LEN(A$)   string length\n"
+      "A$=B$+\"X\" join (32 chars max)\n"
+      "LEFT$(A$,n)  RIGHT$(A$,n)\n"
+      "MID$(A$,from[,n])  from 1\n"
+      "CHR$(n) STR$(n) make a string\n"
+      "LEN(A$) ASC(A$) VAL(A$)\n"
       "INPUT [prompt,] var / A$\n"
       "PRINT expr[;expr;...] / ?\n"
       "CHR(n)   char by ASCII code\n"
@@ -3420,7 +3745,7 @@ help_menu:
       "LOCATE row,col  set cursor\n"
       "PIXEL x,y [,v]\n"
       "LINE x1,y1,x2,y2 [,v]\n"
-      "BOX  x1,y1,x2,y2 [,v]\n"
+      "BOX  x,y,w,h [,v]\n"
       "CIRCLE x,y,r [,v]\n"
       "PLOT expr [,xmn,xmx[,ymn,ymx]]\n"
       "v: 1=white  0=black  2=xor\n"
@@ -3608,14 +3933,10 @@ demos_menu:
       while(!keyboard.available());
       int k = kb_read();
 
-      if(k == 'w' || k == 'W') { if(demos_sel > 0) demos_sel--; }
-      else if(k == 's' || k == 'S') { if(demos_sel < NUM_DEMOS - 1) demos_sel++; }
-      else if(k == CR || k == NL) {
-        program_end = program_start;
-        arrays_top = string_begin;
-        num_arrays = 0;
-        num_sprites = 0;
-        data_ptr = NULL;
+      if(k == 'w' || k == 'W' || k == KEY_UP) { if(demos_sel > 0) demos_sel--; }
+      else if(k == 's' || k == 'S' || k == NL) { if(demos_sel < NUM_DEMOS - 1) demos_sel++; }
+      else if(k == CR) {  // NL is the down arrow
+        clear_program();
         inStream = kStreamMemory;
         memPtr = (const char *)pgm_read_word(&demo_progs[demos_sel]);
         inhibitOutput = true;
@@ -3645,30 +3966,21 @@ static int isValidFnChar( char c )
   return 0;
 }
 
-unsigned char * filenameWord(void)
+// Copy the (optionally quoted) 8.3 filename at txtpos into a buffer.
+// Returns NULL if there isn't one or it is too long.
+char * filenameWord(void)
 {
-  unsigned char * ret = txtpos;
-  expression_error = 0;
+  static char name[13];
+  uint8_t n = 0;
 
-  while( !isValidFnChar( *txtpos )) txtpos++;
-  ret = txtpos;
-
-  if( *ret == '\0' ) {
-    expression_error = 1;
-    return ret;
+  while( *txtpos != NL && !isValidFnChar( *txtpos )) txtpos++;
+  while( isValidFnChar( *txtpos ))
+  {
+    if( n == sizeof(name) - 1 ) return NULL;
+    name[n++] = *txtpos++;
   }
-
-  // now, find the next nonfnchar
-  txtpos++;
-  while( isValidFnChar( *txtpos )) txtpos++;
-  if( txtpos != ret ) *txtpos = '\0';
-
-  // set the error code if we've got no string
-  if( *ret == '\0' ) {
-    expression_error = 1;
-  }
-
-  return ret;
+  name[n] = '\0';
+  return n ? name : NULL;
 }
 
 /***************************************************************************/
@@ -3903,7 +4215,7 @@ static uint8_t ee_read(long addr) {
 }
 static void ee_write(long addr, uint8_t v) {
   if (use_ecard) disk1.write(addr, v);
-  else           EEPROM.write((int)addr, v);
+  else           EEPROM.update((int)addr, v);  // skips unchanged bytes: faster, less wear
 }
 static int ee_data_area() {
   return use_ecard ? EE_EXT_DATA : EE_INT_DATA;
@@ -3968,15 +4280,19 @@ void setup()
   }
 
   TV.begin(PAL, 208, 224);
+  // TVout's scroll clears one byte past the framebuffer. Park a dummy block there
+  // so it can't damage the heap header of an open SD file.
+  malloc(2);
   settings_load();
   settings_apply();          // font + H/V position from EEPROM
   TV.set_hbi_hook(keyboard.begin());
 
   // Detect EEPROM card before splash so the splash can display the size
   delay(10);
+#ifdef ENABLE_EEPROM
   pinMode(9, INPUT);
-  use_ecard = (digitalRead(9) == HIGH);
-  if (use_ecard) disk1.setup();
+  refresh_ecard();
+#endif
 
 #ifdef ENABLE_TONES
   if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP) {
@@ -4027,6 +4343,14 @@ static unsigned char breakcheck(void)
   if (pending_key == 0) pending_key = -1;
   return 0;
 }
+// Pause for ms milliseconds. Returns true if ESC was pressed.
+static bool wait_ms(uint16_t ms)
+{
+  unsigned long t0 = millis();
+  while (millis() - t0 < ms)
+    if (breakcheck()) return true;
+  return false;
+}
 /***********************************************************/
 static int inchar()
 {
@@ -4035,12 +4359,12 @@ static int inchar()
   switch(inStream) {
 #ifdef ENABLE_FILEIO
   case kStreamFile:
-    v = fp.read();
-    if(v == NL) v = CR;
-    if(!fp.available()) {
+    if(!fp.available()) {   // check first, or the last character is lost
       fp.close();
       goto inchar_loadfinish;
     }
+    v = fp.read();
+    if(v == NL) v = CR;
     return v;
 #endif
 
@@ -4048,7 +4372,7 @@ static int inchar()
   case kStreamEEProm:
     if (eepos >= eepos_end) goto inchar_loadfinish;
     v = ee_read(eepos++);
-    if (v == '\0') goto inchar_loadfinish;
+    if (v == '\0' || v == 0xFF) goto inchar_loadfinish;  // 0xFF: never written
     return v;
 #endif
 
@@ -4072,13 +4396,14 @@ static int inchar()
 inchar_loadfinish:
   inStream = kStreamSerial;
   inhibitOutput = false;
-  if(runAfterLoad) {
+  if(runAfterLoad && !load_overflow) {
     runAfterLoad = false;
     triggerRun = true;
   } else {
     uint16_t n = 0;
     unsigned char *p = program_start;
     while (p < program_end) { n++; p += p[sizeof(LINENUM)]; }
+    runAfterLoad = false;
     g_load_line_count = (int16_t)n;
   }
   return NL;
@@ -4101,6 +4426,12 @@ static void outchar(unsigned char c)
     return;
   }
 #endif
+  if (c == BELL) {   // no glyph for this one
+#ifdef ENABLE_TONES
+    TV.tone(880, 60);
+#endif
+    return;
+  }
   if (c >= 'a' && c <= 'z') c -= 32;
   TV.print((char)c);
   shadow_advance(c);
@@ -4123,22 +4454,13 @@ static void tv_print_pgm_upper(const char *p) {
 
 static int initSD( void )
 {
-  if( sd_is_initialized == true ) return kSD_OK;
-
-  pinMode(4, OUTPUT);
+  // Always re-initialise, so cards can be swapped at any time
+  pinMode(kSD_CS, OUTPUT);
 
   if( !SD.begin( kSD_CS )) {
-    // failed
     printmsg( sderrormsg );
     return kSD_Fail;
   }
-  // success - quietly return 0
-  sd_is_initialized = true;
-
-  // and our file redirection flags
-  outStream = kStreamSerial;
-  inStream = kStreamSerial;
-  inhibitOutput = false;
 
   return kSD_OK;
 }
@@ -4147,6 +4469,7 @@ static int initSD( void )
 #ifdef ENABLE_FILEIO
 void cmd_Files( void )
 {
+  if( !initSD() ) return;
   File dir = SD.open( "/" );
   dir.seek(0);
 
@@ -4157,9 +4480,14 @@ void cmd_Files( void )
       break;
     }
 
+    if( breakcheck() ) {
+      entry.close();
+      break;
+    }
+
     // common header
     printmsgNoNL( indentmsg );
-    printmsgNoNL( (const unsigned char *)entry.name() );
+    for( const char *n = entry.name(); *n; n++ ) outchar( *n );  // RAM, not PROGMEM
     if( entry.isDirectory() ) {
       printmsgNoNL( slashmsg );
     }

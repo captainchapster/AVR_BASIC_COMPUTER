@@ -1,5 +1,73 @@
 # Changelog
 
+## v0.38 — 2026-12-21
+
+### New Features
+
+- **String expressions**: join strings with `+`, and use `LEFT$`, `RIGHT$`, `MID$`, `CHR$` and `STR$` in assignments, `PRINT` and comparisons.
+- **`ASC` and `VAL`**, and `LEN` now accepts any string expression.
+- **String comparisons work anywhere a condition does**, so `IF A$="Y" OR A$="N"` and `WHILE A$<>""` are possible.
+- **Tests**: `python tests/run.py` runs the interpreter on a PC against simulated hardware.
+
+### Bug Fixes
+
+- Very deeply nested parentheses could overflow the stack and crash the machine. They now give an error.
+
+---
+
+## v0.37 — 2026-12-21
+
+A full review of the interpreter. Checked by building the firmware and by running the interpreter on a PC with simulated hardware; not yet tested on the real machine.
+
+### Behaviour Changes
+
+- **`AND` / `OR` are now bitwise**, as in most BASICs. Conditions built from comparisons work as before. `IF A AND B` on plain numbers now tests shared bits. Space Invaders already relied on this: its `I AND P` alien mask never worked, so shot aliens stayed on screen.
+- **`GOTO`, `GOSUB`, `ON` and `IF … THEN` to a missing line stop with `How?`** as documented, instead of silently using the next line.
+- **`POKE` uses the same addresses as `PEEK` and `DUMP`** and rejects offsets outside program memory. It used to write to raw chip addresses, so the documented `POKE 100, 255` hit a hardware control register.
+- **`RUN` clears arrays**, so a `DIM` size can be edited without `NEW`. `RUN line` is new.
+- **`PRINT` on its own prints a blank line.**
+
+### Bug Fixes: crashes and lost programs
+
+- `SAVE`, `LOAD`, `CHAIN` and `FILES` never worked, because the SD card was never initialised. The card is now initialised on every command, so it can be swapped. `FILES` also printed garbage names and cut off sizes over 64 KB.
+- `LOAD` and `ELOAD` erased the current program even when there was nothing to load.
+- `CIRCLE` near a screen edge, `LINE` at y=224 and off-screen `LOCATE` wrote outside the framebuffer. All shapes are now clipped.
+- Lines over 250 characters hung the machine.
+- Filling program memory left no room to type any command, including `NEW`. The last 48 bytes are now reserved.
+- A second `DIM` of an array with 128 or more elements never finished.
+- `SAVE` or `ESAVE` inside a program could save only part of it, and `SAVE` damaged its own line. `SAVE` without a name read past the end of the line.
+- Line numbers above 32767 were listed and saved as negative numbers.
+- `AREAD(0)`–`AREAD(7)` changed the pins used by the keyboard, SD card and SPI.
+- Scrolling cleared one byte after the framebuffer, which could damage an open SD file.
+
+### Bug Fixes: language
+
+- `IF A$="X" THEN …` failed with `What?` whenever there was a space before `THEN`.
+- `2 * 3 + 1` failed when there was a space after the second number. `007` was rejected.
+- Statements after `DELAY`, `INPUT A$`, `WHILE`, `WEND` or `ON … GOSUB` on the same line were skipped. `WHILE INKEY()=0: WEND` now waits, so the Sierpinski demo stays on screen.
+- After a program error, the next direct command carried on running the program.
+- `RETURN` from inside a `FOR` or `WHILE` loop corrupted the stack. Leaving a loop with `GOTO` leaked stack space until `Sorry!`.
+- `FOR` loops ending near 32767 never finished.
+- `NEXT` without a variable, `NEXT I :`, `END` before `:` or `ELSE`, and `PRINT …; ELSE` failed.
+- String literals over 32 characters caused an error, or shifted later `READ` values. They are now cut to 32.
+- An apostrophe inside a double-quoted string stopped the rest of the line from being converted to upper case.
+- `INPUT` in direct mode could overwrite the command being run.
+- A failed `CHAIN` made the next `LOAD` start running.
+- The last character of an SD file without a final newline was lost.
+- `-32768` printed incorrectly.
+
+### Improvements
+
+- ESC now interrupts `INPUT`, `DELAY`, `TONEW`, `LIST` and `FILES`.
+- `TONEW 0,ms` is a rest. A full input line beeps instead of printing a stray character.
+- The down arrow no longer acts as Enter at the prompt, and the arrow keys work in the demo menu.
+- A program too big to load reports `Sorry!` after the line count and does not auto-run.
+- EEPROM writes skip unchanged bytes, which is faster and reduces wear.
+- `ENABLE_EEPROM`, `ENABLE_FILEIO` and `ENABLE_TONES` can each be turned off and still build.
+- Corrected the help pages and README (`BOX`, `CHAIN`, `LIST`, `PLOT`, EEPROM slots, build commands).
+
+---
+
 ## v0.36 — 2026-04-29
 
 ### Bug Fix

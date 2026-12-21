@@ -28,9 +28,11 @@ Schematics and PCB files are included in the repository.
 
 **Arduino CLI:**
 ```sh
-arduino-cli compile --fqbn arduino:avr:mega AVR_BASIC_COMPUTER.ino
-arduino-cli upload -p <PORT> --fqbn arduino:avr:mega AVR_BASIC_COMPUTER.ino
+arduino-cli compile --fqbn MightyCore:avr:1284 .
+arduino-cli upload -p <PORT> --fqbn MightyCore:avr:1284 .
 ```
+
+The board comes from [MightyCore](https://github.com/MCUdude/MightyCore) (a copy is in `boards/`). Run `arduino-cli board listall 1284` to see the exact board name on your machine; a manually installed copy may show up as `MightyCore-master:avr:1284`.
 
 ---
 
@@ -93,6 +95,12 @@ All BASIC state lives inside a single flat array `program[6661]`. Sections at th
 
 ---
 
+## Testing
+
+`python tests/run.py` runs the interpreter on a PC against simulated hardware and checks its behaviour. See [tests/README.md](tests/README.md).
+
+---
+
 ## BASIC Language Reference
 
 ### The Basics
@@ -107,9 +115,9 @@ RUN                    <- direct command, starts the program
 
 **Integer variables:** Single letters `A` to `Z`. All are 16-bit signed integers (−32768 to 32767).
 
-**String variables:** `A$` to `Z$`. Each holds up to 32 characters. Assign with `A$ = "text"`, print with `PRINT A$`, compare with `IF A$ = "YES" THEN ...`, and measure with `LEN(A$)`. `INPUT A$` reads a line of text.
+**String variables:** `A$` to `Z$`. Each holds up to 32 characters. Assign with `A$ = "text"`, join with `+`, print with `PRINT A$`, and compare with `IF A$ = "YES" THEN ...`. `INPUT A$` reads a line of text. See [String Functions](#string-functions).
 
-**Line numbers:** 1 to 65535. Lines are stored sorted; entering an existing number replaces it. Entering a number with no statement deletes that line.
+**Line numbers:** 1 to 65534. Lines are stored sorted; entering an existing number replaces it. Entering a number with no statement deletes that line.
 
 **Operators:**
 
@@ -117,9 +125,11 @@ RUN                    <- direct command, starts the program
 |---|---|
 | Arithmetic | `+`  `-`  `*`  `/`  `%` |
 | Relational | `=`  `>`  `<`  `>=`  `<=`  `<>`  `!=` |
-| Logical | `AND`  `OR` |
+| Bitwise / logical | `AND`  `OR` |
 
 Operator precedence (high to low): unary minus → `*` `/` `%` → `+` `-` → relational → `AND` / `OR`.
+
+Comparisons give `1` (true) or `0` (false). `AND` and `OR` work bit by bit, so they combine comparisons as you'd expect and can also mask bits: `6 AND 3` is `2`. To test two plain numbers for non-zero, compare them explicitly: `IF A<>0 AND B<>0`.
 
 ---
 
@@ -134,8 +144,8 @@ LIST 100, 200     ' lines 100 through 200
 LIST 50, 50       ' single line
 ```
 
-#### `RUN`
-Execute the stored program from the first line.
+#### `RUN [line]`
+Execute the stored program from the first line, or from `line`. Arrays are cleared; variables, strings and sprites keep their values.
 
 #### `NEW`
 Erase the stored program from memory.
@@ -160,7 +170,7 @@ Open the built-in demo library menu to load and run example programs stored in F
 ### Program Flow
 
 #### `GOTO linenum`
-Jump unconditionally to a line number.
+Jump unconditionally to a line number. The line must exist, otherwise the program stops with `How?`.
 ```basic
 10 PRINT "LOOP"
 20 GOTO 10
@@ -197,8 +207,8 @@ Execute `statement` if `expr` is non-zero, otherwise the `ELSE` branch (if prese
 99 END
 ```
 
-#### `FOR var = start TO end [STEP n]` / `NEXT var`
-Count-controlled loop. `STEP` defaults to 1 if omitted. Negative step counts down.
+#### `FOR var = start TO end [STEP n]` / `NEXT [var]`
+Count-controlled loop. `NEXT` without a variable closes the innermost loop. `STEP` defaults to 1 if omitted. Negative step counts down.
 ```basic
 10 FOR I = 1 TO 5
 20   PRINT I
@@ -210,7 +220,7 @@ Count-controlled loop. `STEP` defaults to 1 if omitted. Negative step counts dow
 ```
 
 #### `WHILE expr` / `WEND`
-Loop while `expr` is non-zero. Checks the condition at the top of each iteration.
+Loop while `expr` is non-zero. Checks the condition at the top of each iteration. The whole loop may also sit on one line: `WHILE INKEY()=0: WEND`.
 ```basic
 10 A = 1
 20 WHILE A <= 5
@@ -238,7 +248,7 @@ Declare a 1-D integer array of `size` elements, indexed `0` to `size-1`. Maximum
 
 Read an element with `name(index)` anywhere an expression is expected. Write with `name(index) = expr`.
 
-Re-running `DIM` on an already-declared array of the same size zeroes it in place (safe to put at the top of a program). Changing size requires `NEW` first.
+Re-running `DIM` on an already-declared array of the same size zeroes it in place. `RUN` clears all arrays, so you can change a size and run again.
 
 ```basic
 10 DIM A(10)
@@ -268,7 +278,7 @@ To print a character by code use `CHR(n)` inside `PRINT`:
 ```
 
 #### `INPUT [prompt] var`
-Prompt the user to enter a number and store it in `var`. The prompt can be a quoted string followed by `;` or `,`.
+Prompt the user to enter a number and store it in `var`. The prompt can be a quoted string followed by `;` or `,`. ESC stops the program.
 ```basic
 10 INPUT A
 20 INPUT "ENTER VALUE: "; B
@@ -316,7 +326,7 @@ PRINT SGN(42)     ' 1
 ```
 
 #### `PEEK(addr)`
-Read one byte from memory address `addr`.
+Read one byte of BASIC program memory at offset `addr` (0 = first byte of the program).
 ```basic
 PRINT PEEK(0)
 ```
@@ -344,6 +354,32 @@ Return the screen width (columns) and height (rows) in characters, calculated fr
 20 LOCATE 0, (SCRW() - 5) / 2
 30 PRINT "HELLO"
 ```
+
+---
+
+### String Functions
+
+A string expression can be used anywhere a string is expected: in assignments, `PRINT`, comparisons and as an argument to these functions. Join strings with `+`. Results are cut to 32 characters, except in `PRINT`, where the joined text can be longer.
+
+```basic
+10 INPUT "NAME: "; N$
+20 A$ = "HELLO " + LEFT$(N$, 10) + "!"
+30 PRINT A$
+40 IF LEFT$(N$, 1) = "A" AND LEN(N$) > 3 THEN PRINT "NICE NAME"
+```
+
+| Function | Result | Example |
+|---|---|---|
+| `LEFT$(s, n)` | first `n` characters | `LEFT$("HELLO", 2)` → `HE` |
+| `RIGHT$(s, n)` | last `n` characters | `RIGHT$("HELLO", 2)` → `LO` |
+| `MID$(s, start [, n])` | `n` characters from `start` (1 = first), or the rest | `MID$("HELLO", 2, 3)` → `ELL` |
+| `CHR$(n)` | the character with code `n` | `CHR$(65)` → `A` |
+| `STR$(n)` | number as text | `STR$(-42)` → `-42` |
+| `LEN(s)` | length | `LEN("HELLO")` → `5` |
+| `ASC(s)` | code of the first character, 0 if empty | `ASC("A")` → `65` |
+| `VAL(s)` | text as a number, 0 if it doesn't start with one | `VAL("12AB")` → `12` |
+
+A negative count, a `MID$` start below 1, or a `CHR$` code outside 0–255 is an error.
 
 ---
 
@@ -384,9 +420,9 @@ DUMP 0, 64     ' first 64 bytes of program memory
 ```
 
 #### `POKE addr, val`
-Write `val` (0–255) to memory address `addr`. Use with care.
+Write `val` (0–255) to program memory at offset `addr` (same addressing as `PEEK` and `DUMP`). Offsets outside program memory give `How?`. This can still overwrite your program, so use with care.
 ```basic
-POKE 100, 255
+POKE 5000, 255
 ```
 
 ---
@@ -418,13 +454,13 @@ Read a digital pin (returns 0 or 1). Configures the pin as INPUT automatically.
 ```
 
 #### `AREAD(pin)`
-Read an analogue pin (returns 0–1023).
+Read analogue channel 0–7 (returns 0–1023).
 ```basic
 10 PRINT AREAD(0)
 ```
 
 #### `DELAY ms`
-Pause execution for `ms` milliseconds.
+Pause execution for `ms` milliseconds (up to 32767). ESC interrupts it.
 ```basic
 DELAY 1000    ' wait one second
 ```
@@ -449,7 +485,7 @@ Color values: `0` = black (erase), `1` = white (draw), `2` = invert.
 Clear the screen.
 
 #### `LOCATE row, col`
-Move the text cursor to a character position (0-indexed).
+Move the text cursor to a character position (0-indexed). Positions off the screen are moved to the nearest edge.
 ```basic
 CLS
 LOCATE 5, 10
@@ -490,8 +526,8 @@ All arithmetic is integer — scale expressions to avoid losing precision.
 
 | Form | X range | Y interpretation |
 |---|---|---|
-| `PLOT expr` | 0 to 207 (pixel columns) | result is a pixel row directly |
-| `PLOT expr, xmin, xmax` | xmin to xmax | result is a pixel row directly |
+| `PLOT expr` | −104 to 103, origin at screen centre | −112 to 111, 1 unit per pixel |
+| `PLOT expr, xmin, xmax` | xmin to xmax | −112 to 111, 1 unit per pixel |
 | `PLOT expr, xmin, xmax, ymin, ymax` | xmin to xmax | result mapped: ymax=screen top, ymin=screen bottom |
 
 ---
@@ -524,7 +560,7 @@ Open the interactive sprite bitmap editor for sprite `id`. Use WASD to move, Spa
 Play a tone at `freq` Hz for `duration` ms. Returns immediately (non-blocking).
 
 #### `TONEW freq, duration`
-Same as `TONE` but blocks until the tone finishes.
+Same as `TONE` but blocks until the tone finishes. A frequency of 0 is a rest.
 
 #### `NOTONE`
 Stop any currently playing tone.
@@ -540,30 +576,35 @@ Stop any currently playing tone.
 
 ### EEPROM Storage  *(requires `ENABLE_EEPROM`)*
 
-#### `ESAVE`
-Save the current program to EEPROM.
+The EEPROM can be split into equal numbered slots, each holding one program. Slot numbers start at 0, and commands use slot 0 if you leave the number out. With a memory card inserted (pin 9 high) all commands use the card, otherwise the chip's internal EEPROM.
 
-#### `ELOAD`
-Load a program from EEPROM into memory.
+#### `EPARTITION [n]`
+Split the EEPROM into `n` equal slots (default 1). **Erases everything on it.**
 
-#### `ECHAIN`
-Load a program from EEPROM and run it immediately.
+#### `ESAVE [slot]`
+Save the current program. `Sorry!` means it is too large for the slot.
 
-#### `ELIST`
-Print the raw contents of EEPROM to the screen.
+#### `ELOAD [slot]`
+Load a program. An empty slot leaves the current program alone.
 
-#### `EFORMAT`
-Erase all EEPROM contents (writes zeros). Progress dots are shown.
+#### `ECHAIN [slot]`
+Load a program and run it immediately.
+
+#### `ELIST [slot]`
+List all slots and their sizes, or print the program stored in one slot.
+
+#### `EFORMAT [slot]`
+Erase all slots, or just one. Progress dots are shown.
 
 ---
 
 ### SD Card Storage  *(requires `ENABLE_FILEIO`)*
 
 #### `SAVE "filename"`
-Save the current program to an SD card file.
+Save the current program to an SD card file, replacing any file with that name. Names use the 8.3 format (`LANDER.BAS`).
 
 #### `LOAD "filename"`
-Load a program from an SD card file.
+Load a program from an SD card file. If the file is missing, the current program is kept.
 
 #### `CHAIN "filename"`
 Load a program from SD and run it immediately.
@@ -580,7 +621,7 @@ List all files on the SD card.
 | `What?` | Unrecognised command or syntax error |
 | `How?` | Command understood but the operation is impossible (e.g. GOTO missing line, stack overflow) |
 | `Sorry!` | Out of memory |
-| `break!` | ESC pressed during RUN |
+| `break!` | ESC pressed while a program is running |
 
 ---
 
