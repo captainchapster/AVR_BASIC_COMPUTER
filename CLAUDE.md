@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.1) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
+AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.2) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
 
 ## Build & Deploy
 
@@ -19,7 +19,7 @@ This is an Arduino sketch (`.ino`). The sketch file must match the folder name â
 
 The board package is MightyCore; on a manual install the FQBN is `MightyCore-master:avr:1284` (check with `arduino-cli board listall 1284`).
 
-Run `python tests/run.py` after every change to the sketch: it runs the interpreter on the PC against simulated hardware (add cases to `tests/cases.py`; `--fuzz 25` runs random programs). Video, keyboard, sound, SD cards and stack depth still need checking on the physical machine.
+Run `python tests/run.py` after every change to the sketch: it runs the interpreter on the PC against simulated hardware (add cases to `tests/cases.py`; `--fuzz 25` runs random programs). Then run `python emulator/build.py` and `python emulator/check.py`: the same scripts on the real firmware on an emulated ATmega1284p, which also covers RAM, stack depth, interrupts and timing. Expected differences are listed in `check.py`. `emulator/build/avremu.exe` opens the emulator in a window. The SD card isn't emulated, and the real keyboard, video and sound still need checking on the physical machine.
 
 ## Compile-time Configuration
 

@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v1.1"
+#define kVersion "v1.2"
 
 /*
 * Additional Libraries
@@ -165,6 +165,11 @@ static const char demo5_name[] PROGMEM = "SPACE INVADERS";
 static const char demo6_name[] PROGMEM = "GAME OF LIFE";
 #ifdef ENABLE_TONES
 static const char demo7_name[] PROGMEM = "ODE TO JOY";
+static const char demo8_name[] PROGMEM = "PIANO";
+static const char demo9_name[] PROGMEM = "SOUND EFFECTS";
+static const char demo10_name[] PROGMEM = "SIMON";
+static const char demo11_name[] PROGMEM = "JUKEBOX";
+static const char demo12_name[] PROGMEM = "MUSIC MACHINE";
 #endif
 
 static const char prog_lander[] PROGMEM =
@@ -214,10 +219,17 @@ static const char prog_bounce[] PROGMEM =
 "50 K=INKEY(): IF K<>0 THEN END\n"
 "60 SPRITE 1,X,Y,2\n"
 "70 X=X+D: Y=Y+E\n"
+#ifdef ENABLE_TONES
+"80 IF X<0 THEN D=ABS(D): TONE 440,15\n"
+"90 IF X>199 THEN D=0-ABS(D): TONE 440,15\n"
+"100 IF Y<0 THEN E=ABS(E): TONE 330,15\n"
+"110 IF Y>215 THEN E=0-ABS(E): TONE 330,15\n"
+#else
 "80 IF X<0 THEN D=ABS(D)\n"
 "90 IF X>199 THEN D=0-ABS(D)\n"
 "100 IF Y<0 THEN E=ABS(E)\n"
 "110 IF Y>215 THEN E=0-ABS(E)\n"
+#endif
 "120 SPRITE 1,X,Y,2\n"
 "130 DELAY 16\n"
 "140 GOTO 50\n";
@@ -372,10 +384,154 @@ static const char prog_ode[] PROGMEM =
 "130 TONEW 294,450: TONEW 262,150: TONEW 262,600: DELAY 300\n"
 "140 WEND\n"
 "150 CLS\n";
+
+static const char prog_piano[] PROGMEM =
+"10 CLS: DIM F(13): DIM M(26): DIM P(13)\n"
+"20 FOR I=0 TO 12: READ F(I): NEXT I\n"
+"30 DATA 262,277,294,311,330,349,370,392,415,440,466,494,523\n"
+"40 FOR I=0 TO 25: READ M(I): NEXT I\n"
+"50 DATA 1,0,0,5,4,6,8,10,0,12,13,0,0,0,0,0,0,0,3,7,11,0,2,0,9,0\n"
+"60 FOR I=0 TO 12: READ P(I): NEXT I\n"
+"70 DATA 12,27,36,51,60,84,99,108,123,132,147,156,180\n"
+"80 LOCATE 0,13: PRINT \"PIANO\"\n"
+"90 LOCATE 2,1: PRINT \"WHITE KEYS  A S D F G H J K\"\n"
+"100 LOCATE 3,1: PRINT \"BLACK KEYS   W E   T Y U\"\n"
+"110 LOCATE 4,1: PRINT \"OCTAVE 1 2 3      ESC STOPS\"\n"
+"120 FOR I=0 TO 8: LINE 8+I*24,70,8+I*24,180: NEXT I\n"
+"130 LINE 8,70,200,70: LINE 8,180,200,180\n"
+"140 FOR I=0 TO 5\n"
+"150 IF I=2 THEN 180\n"
+"160 X=25+I*24\n"
+"170 FOR J=0 TO 14: LINE X+J,70,X+J,135: NEXT J\n"
+"180 NEXT I\n"
+"190 O=2: N$=\"C C#D D#E F F#G G#A A#B C \"\n"
+"200 LOCATE 25,1: PRINT \"OCTAVE \";O\n"
+"210 K=INKEY(): IF K=0 THEN 210\n"
+"220 IF K>96 THEN K=K-32\n"
+"230 IF K>48 AND K<52 THEN O=K-48: GOTO 200\n"
+"240 IF K<65 OR K>90 THEN 210\n"
+"250 S=M(K-65)-1: IF S<0 THEN 210\n"
+"260 X=P(S): Y=150: W=16\n"
+"270 IF X%24<>12 THEN Y=100: W=10\n"
+"280 BOX X,Y,W,20,2: BOX X+1,Y+1,W-2,18,2\n"
+"290 LOCATE 25,20: PRINT \"NOTE \";MID$(N$,S*2+1,2)\n"
+"300 G=F(S): IF O=1 THEN G=G/2\n"
+"305 IF O=3 THEN G=G*2\n"
+"306 TONEW G,180\n"
+"310 BOX X,Y,W,20,2: BOX X+1,Y+1,W-2,18,2\n"
+"320 GOTO 210\n";
+
+static const char prog_soundfx[] PROGMEM =
+"10 GOSUB 20: GOTO 90\n"
+"20 CLS: LOCATE 0,9: PRINT \"SOUND EFFECTS\"\n"
+"30 LOCATE 2,2: PRINT \"1 LASER       2 EXPLOSION\"\n"
+"40 LOCATE 3,2: PRINT \"3 SIREN       4 COIN\"\n"
+"50 LOCATE 4,2: PRINT \"5 POWER UP    6 JUMP\"\n"
+"60 LOCATE 5,2: PRINT \"7 UFO         8 TELEPHONE\"\n"
+"70 LOCATE 6,2: PRINT \"9 GAME OVER   ESC STOPS\"\n"
+"80 LOCATE 8,1: PRINT \"PITCH\": BOX 0,74,207,149: RETURN\n"
+"90 K=INKEY(): IF K<49 OR K>57 THEN 90\n"
+"100 GOSUB 20: LOCATE 8,7: PRINT \"- PLAYING\"\n"
+"110 X=2: ON K-48 GOSUB 200,300,400,500,600,700,800,900,1000\n"
+"120 NOTONE: LOCATE 8,7: PRINT \"         \": GOTO 90\n"
+"190 ' play F for D ms and plot it\n"
+"191 TONE F,D+40: X=X+2: IF X<205 THEN LINE X-1,220-F/14,X,220-F/14\n"
+"192 DELAY D: RETURN\n"
+"200 D=4: FOR F=1800 TO 200 STEP -40: GOSUB 191: NEXT F: RETURN\n"
+"300 D=10: FOR I=0 TO 70: F=40+RND(400-I*5): GOSUB 191: NEXT I: RETURN\n"
+"400 D=4: FOR R=1 TO 3: FOR F=600 TO 1300 STEP 25: GOSUB 191: NEXT F\n"
+"410 FOR F=1300 TO 600 STEP -25: GOSUB 191: NEXT F: NEXT R: RETURN\n"
+"500 D=80: F=988: GOSUB 191: D=300: F=1319: GOSUB 191: RETURN\n"
+"600 D=25: FOR F=300 TO 1200 STEP 60: GOSUB 191: F=F*5/4: GOSUB 191: F=F*4/5: NEXT F: RETURN\n"
+"700 D=8: FOR F=250 TO 1000 STEP 35: GOSUB 191: NEXT F: RETURN\n"
+"800 D=8: FOR A=0 TO 720 STEP 10: F=800+SIN(A)*4: GOSUB 191: NEXT A: RETURN\n"
+"900 FOR R=1 TO 2: D=20: FOR I=1 TO 12: F=1400: GOSUB 191: F=1000: GOSUB 191: NEXT I\n"
+"910 NOTONE: DELAY 400: NEXT R: RETURN\n"
+"1000 D=350: F=392: GOSUB 191: F=370: GOSUB 191: F=349: GOSUB 191\n"
+"1010 D=40: FOR I=1 TO 8: F=330: GOSUB 191: F=311: GOSUB 191: NEXT I: RETURN\n";
+
+static const char prog_simon[] PROGMEM =
+"10 CLS: DIM S(100): DIM F(4): DIM X(4): DIM Y(4)\n"
+"20 FOR I=0 TO 3: READ F(I),X(I),Y(I): NEXT I\n"
+"30 DATA 392,40,40,330,112,40,262,40,124,196,112,124\n"
+"40 LOCATE 0,12: PRINT \"SIMON\"\n"
+"50 FOR I=0 TO 3: BOX X(I),Y(I),60,60: LOCATE Y(I)/8+3,X(I)/6+4: PRINT I+1: NEXT I\n"
+"60 LOCATE 26,1: PRINT \"WATCH, THEN PRESS 1-4\"\n"
+"70 L=0: RSEED MILLIS()\n"
+"80 S(L)=RND(4): L=L+1: D=450-L*15: IF D<150 THEN D=150\n"
+"90 LOCATE 1,10: PRINT \"SCORE \";L-1;\"  \"\n"
+"100 DELAY 500\n"
+"110 FOR I=0 TO L-1: B=S(I): GOSUB 300: DELAY D/3: NEXT I\n"
+"120 FOR I=0 TO L-1\n"
+"130 K=INKEY(): IF K<49 OR K>52 THEN 130\n"
+"140 B=K-49: GOSUB 300\n"
+"150 IF B<>S(I) THEN 200\n"
+"160 NEXT I\n"
+"170 IF L<100 THEN 80\n"
+"200 LOCATE 26,1: PRINT \"WRONG! SCORE \";L-1;\"         \"\n"
+"210 TONEW 150,250: TONEW 110,600\n"
+"220 LOCATE 27,1: PRINT \"ANY KEY TO PLAY AGAIN\"\n"
+"230 K=INKEY(): IF K=0 THEN 230\n"
+"240 RUN\n"
+"300 ' light button B and play its note\n"
+"310 FOR J=3 TO 29: BOX X(B)+J,Y(B)+J,60-J*2,60-J*2,2: NEXT J\n"
+"320 TONEW F(B),D\n"
+"330 FOR J=3 TO 29: BOX X(B)+J,Y(B)+J,60-J*2,60-J*2,2: NEXT J\n"
+"340 RETURN\n";
+
+static const char prog_jukebox[] PROGMEM =
+"10 CLS: LOCATE 0,11: PRINT \"JUKEBOX\"\n"
+"20 LOCATE 3,2: PRINT \"1 IN THE HALL OF THE\"\n"
+"30 LOCATE 4,4: PRINT \"MOUNTAIN KING   GRIEG\"\n"
+"40 LOCATE 6,2: PRINT \"2 THE ENTERTAINER  JOPLIN\"\n"
+"50 LOCATE 8,2: PRINT \"3 GREENSLEEVES   TRADITIONAL\"\n"
+"60 LOCATE 11,2: PRINT \"PRESS 1-3       ESC STOPS\"\n"
+"70 K=INKEY(): IF K<49 OR K>51 THEN 70\n"
+"80 N=K-48: GOSUB 400: READ T,R\n"
+"90 FOR P=1 TO R: GOSUB 400: READ A,B: X=0: CLS\n"
+"100 LOCATE 0,1: PRINT \"PLAYING \";N;\"  PART \";P;\" OF \";R\n"
+"110 READ F,L: IF F=0 THEN 200\n"
+"120 IF N=1 AND P>3 THEN F=F*2\n"
+"130 Y=200-F/6: W=L*5: IF X+W>207 THEN X=0: CLS\n"
+"140 BOX X,Y,W-1,3: LINE X,Y+1,X+W-2,Y+1\n"
+"150 TONEW F,L*T-L*T/8: DELAY L*T/8: X=X+W: GOTO 110\n"
+"200 IF N=1 THEN T=T*5/6\n"
+"210 NEXT P: GOTO 10\n"
+"400 ' find tune N\n"
+"410 RESTORE: C=N\n"
+"420 IF C=1 THEN RETURN\n"
+"430 READ F,L: IF F=0 THEN C=C-1\n"
+"440 GOTO 420\n"
+"500 DATA 200,6,247,1,277,1,294,1,330,1,370,1,294,1,370,2,349,1,277,1\n"
+"510 DATA 349,2,330,1,262,1,330,2,247,1,277,1,294,1,330,1,370,1,294,1\n"
+"520 DATA 370,1,494,1,440,1,370,1,294,1,370,1,440,4,0,0\n"
+"530 DATA 110,2,294,1,311,1,330,1,523,2,330,1,523,2,330,1,523,6,523,1\n"
+"540 DATA 587,1,622,1,659,1,523,1,587,1,659,2,494,1,587,2,523,6,294,1\n"
+"550 DATA 311,1,330,1,523,2,330,1,523,2,330,1,523,6,440,1,392,1,370,1\n"
+"560 DATA 440,1,523,1,659,2,587,1,523,1,440,1,587,6,0,0\n"
+"570 DATA 180,2,440,2,523,4,587,2,659,3,698,1,659,2,587,4,494,2,392,3\n"
+"580 DATA 440,1,494,2,523,4,440,2,440,3,415,1,440,2,494,4,415,2,330,4\n"
+"590 DATA 440,2,523,4,587,2,659,3,698,1,659,2,587,4,494,2,392,3,440,1\n"
+"600 DATA 494,2,523,3,494,1,440,2,415,3,370,1,415,2,440,6,0,0\n";
+
+static const char prog_musicbox[] PROGMEM =
+"10 CLS: DIM F(10): FOR I=0 TO 9: READ F(I): NEXT I\n"
+"20 DATA 262,294,330,392,440,523,587,659,784,880\n"
+"30 RSEED MILLIS(): P=5: B=0\n"
+"40 IF B%32=0 THEN CLS: LOCATE 0,6: PRINT \"THE MUSIC MACHINE\": LOCATE 27,4: PRINT \"MAKING UP A TUNE.  ESC STOPS\"\n"
+"50 D=180: IF RND(5)=0 THEN D=360\n"
+"60 P=P+RND(5)-2: IF P<0 THEN P=1\n"
+"70 IF P>9 THEN P=8\n"
+"80 IF B%8=7 THEN D=540: P=5: IF RND(2)=0 THEN P=0\n"
+"90 X=(B%32)*6+10: Y=190-P*15\n"
+"100 IF B%32>0 THEN LINE U,V,X,Y\n"
+"110 CIRCLE X,Y,D/90: U=X: V=Y\n"
+"120 TONEW F(P),D-30: DELAY 30\n"
+"130 B=B+1: GOTO 40\n";
 #endif
 
 #ifdef ENABLE_TONES
-#define NUM_DEMOS 8
+#define NUM_DEMOS 13
 #else
 #define NUM_DEMOS 7
 #endif
@@ -383,13 +539,13 @@ static const char prog_ode[] PROGMEM =
 static const char * const demo_names[NUM_DEMOS] PROGMEM = {
   demo0_name, demo1_name, demo2_name, demo3_name, demo4_name, demo5_name, demo6_name
 #ifdef ENABLE_TONES
-  , demo7_name
+  , demo7_name, demo8_name, demo9_name, demo10_name, demo11_name, demo12_name
 #endif
 };
 static const char * const demo_progs[NUM_DEMOS] PROGMEM = {
   prog_lander, prog_bounce, prog_circles, prog_lines, prog_sierpinski, prog_invaders, prog_gol
 #ifdef ENABLE_TONES
-  , prog_ode
+  , prog_ode, prog_piano, prog_soundfx, prog_simon, prog_jukebox, prog_musicbox
 #endif
 };
 
@@ -1727,7 +1883,8 @@ static short int expr4(void)
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
       if(pending_key == -1 && keyboard.available())
         pending_key = (unsigned char)kb_read();
-      if(pending_key != -1) {
+      // ESC stays in pending_key for breakcheck, so it always stops the program
+      if(pending_key != -1 && pending_key != KEY_ESC) {
         short int k = (short int)pending_key;
         pending_key = -1;
         return k;
@@ -4388,7 +4545,7 @@ static void print_welcome_setup()
   uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;
   uint8_t name_len = strlen_P((const char *)wl_name);
 
-  // "**** AVR BASIC COMPUTER V1.1 ****", with fewer stars if the line is narrow
+  // "**** AVR BASIC COMPUTER V1.2 ****", with fewer stars if the line is narrow
   uint8_t stars = cols > name_len + 3 ? (cols - name_len - 2) / 2 : 0;
   if (stars > 4) stars = 4;
   g_cur_x = 0; g_cur_y = 0;

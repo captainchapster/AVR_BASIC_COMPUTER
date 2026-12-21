@@ -101,6 +101,12 @@ All BASIC state lives inside a single flat array `program[6661]`. Sections at th
 
 ---
 
+## Emulator
+
+`python emulator/build.py --run` opens a Windows emulator of the whole computer. It runs the real firmware on an emulated ATmega1284p at the real machine's speed, with the screen in a window, your keyboard as the PS/2 keyboard, and the speaker through your sound card. `python emulator/check.py` runs the test scripts on the emulated chip. See [emulator/README.md](emulator/README.md).
+
+---
+
 ## BASIC Language Reference
 
 ### The Basics
@@ -179,7 +185,24 @@ Open the built-in multi-page help guide and command reference.
 Open the interactive configuration menu to adjust font selection, cursor blink rate and style, auto-run, the start-up beep, the logo screen, and display alignment (H-start/V-start). With `LOGO` on, the computer shows a picture of the chip at power-on and waits for a key (up to 10 seconds) before the banner; it is off by default. Settings are persisted to internal EEPROM.
 
 #### `DEMOS`
-Open the built-in demo library menu to load and run example programs stored in Flash.
+Open the built-in demo library menu to load and run example programs stored in Flash. W/S or the arrows move, Enter runs, and Esc stops a demo.
+
+| Demo | What it does |
+|---|---|
+| LUNAR LANDER | Land gently: keys 0–5 set the thrust, Space is full thrust |
+| BOUNCE BALL | A sprite bouncing round the screen (it clicks off the walls) |
+| RANDOM CIRCLES, RANDOM LINES | Random graphics |
+| SIERPINSKI | The Sierpinski triangle, drawn by the chaos game |
+| SPACE INVADERS | Shoot the invaders before they land |
+| GAME OF LIFE | Conway's cellular automaton |
+| ODE TO JOY | Beethoven, any key stops |
+| PIANO | Play the keyboard like a piano: A–K are the white keys, W E T Y U the black, 1–3 the octave |
+| SOUND EFFECTS | Nine arcade sounds (laser, explosion, siren, coin...) with their pitch drawn as they play |
+| SIMON | Watch the lights, then repeat the tune with 1–4; it gets longer and faster |
+| JUKEBOX | In the Hall of the Mountain King, The Entertainer and Greensleeves, with a piano roll |
+| MUSIC MACHINE | Makes up an endless tune that always sounds right, and draws it |
+
+The sound demos need `ENABLE_TONES`.
 
 ---
 

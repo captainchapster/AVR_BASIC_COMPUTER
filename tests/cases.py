@@ -89,8 +89,9 @@ t('plot','PLOT X\nPRINT 1','\n1\n')
 t('sin cos','PRINT SIN(90);SIN(-90);COS(180);COS(32700)','\n100-100-100')
 t('data/restore','10 DATA 1,-2,"HI"\n20 READ A,B,C$: PRINT A;B;C$\n30 RESTORE: READ A: PRINT A'+R,'\n1-2HI\n1\n')
 t('bye','10 PRINT 1\nBYE\nLIST\nPRINT 4','\n4\n')
-D={0:'LANDER',1:'BOUNCE',2:'CIRC',3:'LINES',4:'SIER',5:'INV',6:'GOL',7:'ODE'}
-for i in range(8): t('demo '+D[i],'DEMOS\n'+'@key s\n'*i+'@key \r\n@key x\n@esc\n@esc\nPRINT 4321','4321',[*ERRORS,'<OOB','<TIMEOUT>','<RC'])
+D={0:'LANDER',1:'BOUNCE',2:'CIRC',3:'LINES',4:'SIER',5:'INV',6:'GOL',7:'ODE',8:'PIANO',9:'SFX',10:'SIMON',11:'JUKE',12:'MUSIC'}
+for i in range(13): t('demo '+D[i],'DEMOS\n'+'@key s\n'*i+'@key \r\n@key x\n@esc\n@esc\nPRINT 4321','4321',[*ERRORS,'<OOB','<TIMEOUT>','<RC'])
+t('esc stops inkey loop','10 K=INKEY(): IF K=0 THEN 10\n20 PRINT "GOT";K\nRUN\n@esc\nPRINT 77','BREAK IN 10',['GOT 27'])
 for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','programs','*.BAS'))):
     t('prog '+os.path.basename(f),open(f).read().rstrip('\n')+'\nRUN\n'+('@key x\n' if 'INKEY' in open(f).read() else '')+'@esc\n@esc\n@esc\nPRINT 4321','4321',[*ERRORS,'<OOB','<TIMEOUT>','<RC 3'])
 

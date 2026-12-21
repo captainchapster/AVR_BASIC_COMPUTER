@@ -1,0 +1,85 @@
+"""Build the emulator and the firmware it runs, then optionally start it.
+
+    python emulator/build.py          build both
+    python emulator/build.py --run    build both, then open the emulator
+
+The firmware is compiled from AVR_BASIC_COMPUTER.ino with arduino-cli, exactly
+as for the real board, so the emulator always runs the current sketch.
+"""
+import argparse, glob, os, shutil, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+BUILD = os.path.join(HERE, 'build')
+EXE = os.path.join(BUILD, 'avremu.exe')
+
+
+def find_arduino_cli():
+    found = shutil.which('arduino-cli')
+    if found:
+        return found
+    ide = os.path.expandvars(r'%LOCALAPPDATA%\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe')
+    if os.path.exists(ide):
+        return ide
+    sys.exit('arduino-cli not found: install the Arduino IDE 2 or arduino-cli')
+
+
+def find_gxx():
+    for d in (r'C:\msys64\mingw64\bin', r'C:\msys64\ucrt64\bin'):
+        if os.path.exists(os.path.join(d, 'g++.exe')):
+            return os.path.join(d, 'g++.exe'), d
+    found = shutil.which('g++')
+    if found:
+        return found, os.path.dirname(found)
+    sys.exit('g++ not found: install MSYS2 and its mingw-w64 g++ (see emulator/README.md)')
+
+
+def build_firmware():
+    cli = find_arduino_cli()
+    boards = subprocess.run([cli, 'board', 'listall', '1284'], capture_output=True, text=True).stdout
+    fqbns = [w for line in boards.splitlines() for w in line.split() if w.endswith(':avr:1284')]
+    fqbn = next((f for f in fqbns if 'MightyCore' in f), None)
+    if not fqbn:
+        sys.exit('The MightyCore board package is not installed (see the main README)')
+    cmd = [cli, 'compile', '--fqbn', fqbn, '--build-path', os.path.join(BUILD, 'firmware'), '--warnings', 'none']
+    home = os.path.expanduser('~')
+    for docs in ('Documents', os.path.join('OneDrive', 'Documents')):
+        libs = os.path.join(home, docs, 'Arduino', 'libraries')
+        if os.path.isdir(libs):
+            cmd += ['--libraries', libs]
+    print('Compiling the firmware...')
+    r = subprocess.run(cmd + [ROOT], capture_output=True, text=True)
+    if r.returncode:
+        print(r.stdout[-3000:], r.stderr[-3000:])
+        sys.exit('The firmware did not compile')
+    elf = glob.glob(os.path.join(BUILD, 'firmware', '*.ino.elf'))[0]
+    shutil.copyfile(elf, os.path.join(BUILD, 'firmware.elf'))
+
+
+def build_emulator():
+    gxx, bindir = find_gxx()
+    sources = [os.path.join(HERE, f) for f in ('main.cpp', 'machine.h', 'avr.h')]
+    if os.path.exists(EXE) and os.path.getmtime(EXE) > max(map(os.path.getmtime, sources)):
+        return
+    print('Compiling the emulator...')
+    env = dict(os.environ, PATH=bindir + os.pathsep + os.environ['PATH'])
+    r = subprocess.run([gxx, '-O2', '-std=c++20', '-static', '-mwindows', '-o', EXE,
+                        os.path.join(HERE, 'main.cpp'), '-lwinmm', '-lgdi32', '-lshell32'], env=env)
+    if r.returncode:
+        sys.exit('The emulator did not compile')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--run', action='store_true', help='start the emulator after building')
+    a = ap.parse_args()
+    os.makedirs(BUILD, exist_ok=True)
+    build_firmware()
+    build_emulator()
+    print('Built', EXE)
+    if a.run:
+        subprocess.Popen([EXE])
+
+
+if __name__ == '__main__':
+    main()

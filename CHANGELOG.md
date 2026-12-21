@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2 — 2026-12-22
+
+Sound demos, and an emulator to run the real firmware on a Windows PC.
+
+- **Five new sound demos** in `DEMOS`: PIANO, SOUND EFFECTS, SIMON, JUKEBOX (Grieg, Joplin and Greensleeves) and MUSIC MACHINE. BOUNCE BALL now clicks when it hits a wall. They live in Flash, so the free memory is unchanged (5699 bytes).
+- **Esc always stops a program.** A program waiting on `INKEY()` could get the Esc as a key instead (SIMON's "any key to play again" restarted rather than stopping); `INKEY()` now leaves Esc for the break check.
+- **Emulator** (`emulator/`): a Windows program that runs the real firmware on an emulated ATmega1284p at the real machine's speed, with the screen in a window, the PC keyboard as the PS/2 keyboard, sound, and the EEPROM and memory card saved between runs. `python emulator/build.py --run` builds and starts it.
+- `emulator/check.py` runs the test scripts on the emulated chip and compares the screens with the PC test rig. It covers what the PC rig can't, such as the chip's real stack limit.
+
+---
+
 ## v1.1 — 2026-12-22
 
 The computer now starts like an 80s home computer: the banner appears straight away and it is ready to type on in about 2 seconds, down from as much as 13.
