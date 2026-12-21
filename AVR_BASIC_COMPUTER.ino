@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.40"
+#define kVersion "v1.0"
 
 /*
 * Additional Libraries
@@ -4283,7 +4283,7 @@ static void boot_splash() {
 
     // Stage 3 — subtitle + first rule
     TV.select_font(font6x8);
-    TV.set_cursor(56, 34);   // "1284 BASIC vX.XX" = 16×6=96px, centred
+    TV.set_cursor(59, 34);   // "1284 BASIC vX.X" = 15×6=90px, centred
     TV.printPGM(PSTR("1284 BASIC " kVersion));
     TV.draw_line(8, 46, 199, 46, WHITE);
     delay(100);

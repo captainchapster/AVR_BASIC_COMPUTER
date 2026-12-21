@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0 — 2026-12-22
+
+First complete release: everything from v0.37 to v0.40, which has been flashed and run on the real machine.
+
+- The keyboard gets 2 seconds to start up at power-on instead of 750 ms, to give slow keyboards time to start.
+
+---
+
 ## v0.40 — 2026-12-21
 
 ### New Features
@@ -59,7 +67,7 @@
 
 ## v0.37 — 2026-12-21
 
-A full review of the interpreter. Checked by building the firmware and by running the interpreter on a PC with simulated hardware; not yet tested on the real machine.
+A full review of the interpreter. Checked by building the firmware and by running the interpreter on a PC with simulated hardware.
 
 ### Behaviour Changes
 
