@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.40 — 2026-12-21
+
+### New Features
+
+- **Clear error messages** replace `What?`, `How?` and `Sorry!`, for example `DIVISION BY ZERO IN 40` or `NEXT WITHOUT FOR IN 120`. For syntax errors the line is shown with `^` in front of the problem. The README lists them all.
+- **`INPUT` asks again** after an answer that isn't a number or doesn't fit, instead of stopping the program. Pressing Enter on its own also asks again.
+- **ESC reports the line**: `BREAK IN 40`.
+
+### Behaviour Changes
+
+- Numbers above 65535 are an error. They used to wrap silently.
+- `READY.` now appears after every error.
+
+### Bug Fixes
+
+- An error was forgotten if an array was read later in the same expression, so `X=1/0+A(1)` gave a wrong result without a message.
+- `INPUT` ignored anything after the number, so `7 8` was read as 7.
+- Errors and breaks no longer continue on the same row as unfinished `PRINT …;` output.
+
+---
+
 ## v0.39 — 2026-12-21
 
 ### New Features

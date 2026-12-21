@@ -1,13 +1,13 @@
 ////////////////////////////////////////////////////////////////////////////////
 // 1284 BASIC — Single Chip Computer
 // An extension of TinyBASIC Plus, optimised for the 1284 AVR chip
-// Authors: Mike Field <hamster@snap.net.nz>, Scott Lawrence <yorgle@gmail.com>, 
+// Authors: Mike Field <hamster@snap.net.nz>, Scott Lawrence <yorgle@gmail.com>,
 // Dan, Alex Higgins
 // AI assistance from CLAUDE CODE & GEMINI
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v0.39"
+#define kVersion "v0.40"
 
 /*
 * Additional Libraries
@@ -748,7 +748,7 @@ static const unsigned char logop_tab[] PROGMEM = {
 #define LOGOP_OR      1
 #define LOGOP_UNKNOWN 2
 
-static const unsigned char highlow_tab[] PROGMEM = { 
+static const unsigned char highlow_tab[] PROGMEM = {
   'H','I','G','H'+0x80,
   'H','I'+0x80,
   'L','O','W'+0x80,
@@ -801,9 +801,6 @@ static unsigned char table_index;
 static LINENUM linenum;
 
 static const unsigned char okmsg[]            PROGMEM = "READY.";
-static const unsigned char whatmsg[]          PROGMEM = "What? ";
-static const unsigned char howmsg[]           PROGMEM =	"How?";
-static const unsigned char sorrymsg[]         PROGMEM = "Sorry!";
 static const unsigned char memorymsg[]        PROGMEM = " bytes free.";
 static const unsigned char linesloadedmsg[]   PROGMEM = " LINES LOADED";
 #ifdef ENABLE_EEPROM
@@ -814,11 +811,10 @@ static const unsigned char ee_emptyMsg[]  PROGMEM = "EMPTY";
 static const unsigned char ee_usedMsg[]   PROGMEM = " SLOTS USED";
 static const unsigned char ee_bytesMsg2[] PROGMEM = " BYTES";
 #endif
-static const unsigned char breakmsg[]         PROGMEM = "break!";
-static const unsigned char unimplimentedmsg[] PROGMEM = "Unimplemented";
+static const unsigned char breakmsg[]         PROGMEM = "BREAK";
+static const unsigned char tryagainmsg[]      PROGMEM = ". TRY AGAIN.";
+static const unsigned char inmsg[]            PROGMEM = " IN ";
 static const unsigned char indentmsg[]        PROGMEM = "    ";
-static const unsigned char sderrormsg[]       PROGMEM = "SD card error.";
-static const unsigned char sdfilemsg[]        PROGMEM = "SD file error.";
 static const unsigned char dirextmsg[]        PROGMEM = "(dir)";
 static const unsigned char slashmsg[]         PROGMEM = "/";
 static const unsigned char spacemsg[]         PROGMEM = " ";
@@ -832,10 +828,102 @@ static int inchar(void);
 static int kb_read(void);
 static void outchar(unsigned char c);
 static void line_terminator(void);
+void printmsgNoNL(const unsigned char *msg);
 static short int expr_relop(void);
 static short int expression(void);
 static unsigned char breakcheck(void);
 static bool wait_ms(uint16_t ms);
+// ---- Errors ----------------------------------------------------------------
+// expression_error holds the code of the first error in the current statement,
+// 0 if there is none. err_msgs must be in the same order as the enum.
+enum {
+  ERR_SYNTAX = 1,
+  ERR_COMMAND,
+  ERR_FUNCTION,
+  ERR_NUMBER,
+  ERR_STRING,   // the last one that shows the line with a marker
+  ERR_DIV0,
+  ERR_VALUE,
+  ERR_BIG,
+  ERR_NOLINE,
+  ERR_LINENO,
+  ERR_MEMORY,
+  ERR_NEST,
+  ERR_NEXT,
+  ERR_RETURN,
+  ERR_WHILE,
+  ERR_WEND,
+  ERR_NODATA,
+  ERR_BADDATA,
+  ERR_NODIM,
+  ERR_INDEX,
+  ERR_REDIM,
+  ERR_ARRAYS,
+  ERR_SPRITES,
+  ERR_SPRITE,
+  ERR_SLOT,
+  ERR_EMPTY,
+  ERR_TOOBIG,
+  ERR_NAME,
+  ERR_FILE,
+  ERR_WRITE,
+  ERR_CARD,
+  ERR_FEATURE,
+};
+static const char err_msgs[] PROGMEM =
+  "SYNTAX ERROR\0"
+  "UNKNOWN COMMAND\0"
+  "UNKNOWN FUNCTION\0"
+  "NUMBER EXPECTED\0"
+  "STRING EXPECTED\0"
+  "DIVISION BY ZERO\0"
+  "VALUE OUT OF RANGE\0"
+  "NUMBER TOO BIG\0"
+  "LINE NOT FOUND\0"
+  "BAD LINE NUMBER\0"
+  "OUT OF MEMORY\0"
+  "NESTED TOO DEEP\0"
+  "NEXT WITHOUT FOR\0"
+  "RETURN WITHOUT GOSUB\0"
+  "WHILE WITHOUT WEND\0"
+  "WEND WITHOUT WHILE\0"
+  "OUT OF DATA\0"
+  "BAD DATA\0"
+  "ARRAY NOT DIMENSIONED\0"
+  "INDEX OUT OF RANGE\0"
+  "ARRAY ALREADY DIMENSIONED\0"
+  "TOO MANY ARRAYS\0"
+  "TOO MANY SPRITES\0"
+  "SPRITE NOT DEFINED\0"
+  "NO SUCH SLOT\0"
+  "SLOT IS EMPTY\0"
+  "PROGRAM TOO BIG FOR SLOT\0"
+  "BAD FILE NAME\0"
+  "FILE NOT FOUND\0"
+  "CANNOT WRITE FILE\0"
+  "SD CARD NOT READY\0"
+  "NOT AVAILABLE\0";
+static unsigned char *err_pos;   // where in the text the error was found
+
+// Record an error. The first one wins, as later ones are usually a consequence.
+static void fail(unsigned char code)
+{
+  if(expression_error) return;
+  expression_error = code;
+  err_pos = txtpos;
+}
+
+// For use in loop(): record an error, stop the program and print the message.
+#define FAIL(code) do { fail(code); goto report; } while(0)
+
+static void print_error(void)
+{
+  const char *m = err_msgs;
+  for(uint8_t i = 1; i < expression_error; i++)
+    m += strlen_P(m) + 1;
+  printmsgNoNL((const unsigned char *)m);
+}
+
 /***************************************************************************/
 static void ignore_blanks(void)
 {
@@ -851,15 +939,16 @@ static bool at_eol(void)
          (txtpos[4] < 'A' || txtpos[4] > 'Z');
 }
 
-// Return pointer to array element name[idx], or NULL if not found / out of bounds.
+// Return pointer to array element name[idx], or NULL with the error set.
 static short int *array_ptr(unsigned char name, short int idx)
 {
   for(uint8_t i = 0; i < num_arrays; i++) {
     if(array_tab[i].name == name) {
-      if(idx < 0 || idx >= (short int)array_tab[i].size) return NULL;
+      if(idx < 0 || idx >= (short int)array_tab[i].size) { fail(ERR_INDEX); return NULL; }
       return ((short int *)array_tab[i].data) + idx;
     }
   }
+  fail(ERR_NODIM);
   return NULL;
 }
 
@@ -1048,7 +1137,7 @@ static bool str_expr(unsigned char *dest);
 // Parse one string term into dest (STRING_SIZE bytes): a literal, a variable or
 // a string function. Functions build their result in place in dest.
 static bool str_term(unsigned char *dest) {
-    if(!at_string()) return false;
+    if(!at_string()) { fail(ERR_STRING); return false; }
     if(*txtpos == '"' || *txtpos == '\'') {
         unsigned char q = *txtpos++;
         uint8_t i = 0;
@@ -1067,8 +1156,8 @@ static bool str_term(unsigned char *dest) {
 
     scantable(strfunc_tab);
     unsigned char f = table_index;
-    if(f == STRFUNC_UNKNOWN || !expect('(')) return false;
-    expression_error = 0;
+    if(f == STRFUNC_UNKNOWN) { fail(ERR_FUNCTION); return false; }
+    if(!expect('(')) return false;
 
     if(f == STRFUNC_CHR || f == STRFUNC_STR) {
         short int n = expression();
@@ -1076,7 +1165,7 @@ static bool str_term(unsigned char *dest) {
         if(f == STRFUNC_STR)
             itoa(n, (char *)dest, 10);
         else {
-            if(n < 0 || n > 255) return false;
+            if(n < 0 || n > 255) { fail(ERR_VALUE); return false; }
             dest[0] = n;
             dest[1] = '\0';
         }
@@ -1086,17 +1175,19 @@ static bool str_term(unsigned char *dest) {
     // LEFT$(s,n)  RIGHT$(s,n)  MID$(s,start[,n]) - start counts from 1
     if(!str_expr(dest) || !expect(',')) return false;
     short int n = expression();
-    if(expression_error || n < 0) return false;
+    if(n < 0) fail(ERR_VALUE);
+    if(expression_error) return false;
     short int len = strlen((char *)dest), from = 0;
     if(f == STRFUNC_MID) {
-        if(n == 0) return false;
+        if(n == 0) { fail(ERR_VALUE); return false; }
         from = n - 1;
         n = STRING_SIZE;
         ignore_blanks();
         if(*txtpos == ',') {
             txtpos++;
             n = expression();
-            if(expression_error || n < 0) return false;
+            if(n < 0) fail(ERR_VALUE);
+            if(expression_error) return false;
         }
     } else if(f == STRFUNC_RIGHT && n < len)
         from = len - n;
@@ -1111,7 +1202,8 @@ static bool str_term(unsigned char *dest) {
 // Parse a string expression, term [+ term ...], into dest (STRING_SIZE bytes).
 // Advances txtpos past it. Results longer than 32 characters are cut.
 static bool str_expr(unsigned char *dest) {
-    if(stack_free() < STACK_RESERVE || !str_term(dest)) return false;
+    if(stack_free() < STACK_RESERVE) { fail(ERR_NEST); return false; }
+    if(!str_term(dest)) return false;
     ignore_blanks();
     while(*txtpos == '+') {
         unsigned char part[STRING_SIZE];
@@ -1157,7 +1249,7 @@ static bool str_print(void) {
 __attribute__((noinline)) static short int str_to_num(unsigned char f) {
     unsigned char tmp[STRING_SIZE];
     if(!expect('(') || !str_expr(tmp) || !expect(')')) {
-        expression_error = 1;
+        fail(ERR_SYNTAX);
         return 0;
     }
     if(f == FUNC_LEN) return strlen((char *)tmp);
@@ -1171,7 +1263,9 @@ __attribute__((noinline)) static short int str_compare(void) {
     if(str_expr(a)) {
         scantable(relop_tab);
         unsigned char relop = table_index;
-        if(relop != RELOP_UNKNOWN && str_expr(b)) {
+        if(relop == RELOP_UNKNOWN)
+            fail(*txtpos == NL || *txtpos == ':' ? ERR_NUMBER : ERR_SYNTAX);  // a string on its own
+        else if(str_expr(b)) {
             int cmp = strcmp((char *)a, (char *)b);
             switch(relop) {
             case RELOP_EQ: return cmp == 0;
@@ -1183,7 +1277,7 @@ __attribute__((noinline)) static short int str_compare(void) {
             }
         }
     }
-    expression_error = 1;
+    fail(ERR_SYNTAX);
     return 0;
 }
 
@@ -1564,6 +1658,11 @@ static short int expr4(void)
     return neg ? -v : v;
   }
 
+  if(at_string()) {
+    fail(ERR_NUMBER);
+    return 0;
+  }
+
   if(*txtpos == '$')
   {
     short int a = 0;
@@ -1579,11 +1678,13 @@ static short int expr4(void)
 
   if(*txtpos >= '0' && *txtpos <= '9')
   {
-    short int a = 0;
+    // 32768-65535 wrap to negative, so that 40000 works as a line number
+    unsigned short a = 0;
     do 	{
+      if(a > 6553 || (a == 6553 && *txtpos > '5')) fail(ERR_BIG);
       a = a*10 + *txtpos - '0';
       txtpos++;
-    } 
+    }
     while(*txtpos >= '0' && *txtpos <= '9');
     return a;
   }
@@ -1599,7 +1700,6 @@ static short int expr4(void)
       if(*txtpos == '(') {
         // array element read: A(idx)
         txtpos++;
-        expression_error = 0;
         short int idx = expression();
         if(expression_error || *txtpos != ')') goto expr4_error;
         txtpos++;
@@ -1612,8 +1712,12 @@ static short int expr4(void)
 
     // Is it a function with a single parameter
     scantable(func_tab);
-    if(table_index == FUNC_UNKNOWN)
+    if(table_index == FUNC_UNKNOWN) {
+      unsigned char *p = txtpos;
+      while(*p >= 'A' && *p <= 'Z') p++;
+      if(*p == '(') fail(ERR_FUNCTION);
       goto expr4_error;
+    }
 
     unsigned char f = table_index;
 
@@ -1657,11 +1761,12 @@ static short int expr4(void)
     switch(f)
     {
     case FUNC_PEEK:
-      if((unsigned short)a >= kRamSize) goto expr4_error;
+      if((unsigned short)a >= kRamSize) fail(ERR_VALUE);
+      if(expression_error) return 0;
       return program[a];
-      
+
     case FUNC_ABS:
-      if(a < 0) 
+      if(a < 0)
         return -a;
       return a;
 
@@ -1678,7 +1783,7 @@ static short int expr4(void)
       return random( a );
 
     case FUNC_SQR:
-      if(a < 0) goto expr4_error;
+      if(a < 0) { fail(ERR_VALUE); return 0; }
       return (short int)sqrt((float)a);
 
     case FUNC_SGN:
@@ -1710,7 +1815,7 @@ static short int expr4(void)
   }
 
 expr4_error:
-  expression_error = 1;
+  fail(ERR_SYNTAX);
   return 0;
 
 }
@@ -1738,7 +1843,7 @@ static short int expr3(void)
       if(b != 0)
         a /= b;
       else
-        expression_error = 1;
+        fail(ERR_DIV0);
     }
     else if(*txtpos == '%')
     {
@@ -1747,7 +1852,7 @@ static short int expr3(void)
       if(b != 0)
         a %= b;
       else
-        expression_error = 1;
+        fail(ERR_DIV0);
     }
     else
       return a;
@@ -1833,7 +1938,7 @@ static short int expr_relop(void)
 static short int expression(void)
 {
   if(stack_free() < STACK_RESERVE) {   // nested too deeply
-    expression_error = 1;
+    fail(ERR_NEST);
     return 0;
   }
   short int a = expr_relop();
@@ -1921,6 +2026,7 @@ prompt:
   current_line = 0;
   sp1 = program+sizeof(program);
   input_buf = program_end+sizeof(LINENUM);
+  expression_error = 0;
   if( triggerRun ){
     triggerRun = false;
     current_line = program_start;
@@ -1967,7 +2073,7 @@ prompt:
     goto direct;
 
   if(linenum == 0xFFFF)
-    goto qhow;
+    FAIL(ERR_LINENO);
 
   // Find the length of what is left, including the (yet-to-be-populated) line header
   linelen = 0;
@@ -2014,7 +2120,7 @@ prompt:
       from++;
       dest++;
       tomove--;
-    }	
+    }
     program_end = dest;
   }
 
@@ -2025,7 +2131,7 @@ prompt:
 
   // Make room for the new line, either all in one hit or lots of little shuffles
   while(linelen > 0)
-  {	
+  {
     unsigned int tomove;
     unsigned char *from,*dest;
     unsigned int space_to_make;
@@ -2061,42 +2167,55 @@ prompt:
   }
   goto prompt;
 
-unimplemented:
-  printmsg(unimplimentedmsg);
-  goto prompt;
-
-qhow:
-  printmsgNoNL(howmsg);
-  if(current_line != NULL) {
-    outchar(' ');
-    printUnum(((LINENUM *)current_line)[0]);
-  }
-  line_terminator();
-  goto prompt;
+// FAIL(code) comes to report; these two are shorthand for the most common errors
+qsorry:
+  fail(ERR_MEMORY);
+  goto report;
 
 qwhat:
-  printmsgNoNL(whatmsg);
+  fail(ERR_SYNTAX);
+
+report:
+#ifdef ENABLE_TONES
+  TV.noTone();
+#endif
+  if(g_cur_x > 0) line_terminator();   // after PRINT ...;
+  print_error();
   if(current_line != NULL)
   {
-    unsigned char tmp = *txtpos;
-    if(*txtpos != NL)
-      *txtpos = '^';
-    list_line = current_line;
-    printline();
-    *txtpos = tmp;
+    printmsgNoNL(inmsg);
+    printUnum(((LINENUM *)current_line)[0]);
+    line_terminator();
+    // Show the line, with ^ in front of the place that wasn't understood
+    if(expression_error <= ERR_STRING &&
+       err_pos >= current_line && err_pos < current_line + current_line[sizeof(LINENUM)])
+    {
+      unsigned char *p = current_line + sizeof(LINENUM) + sizeof(char);
+      printUnum(((LINENUM *)current_line)[0]);
+      outchar(' ');
+      while(1) {
+        if(p == err_pos) outchar('^');
+        if(*p == NL) break;
+        outchar(*p++);
+      }
+      line_terminator();
+    }
   }
-  line_terminator();
-  goto prompt;
-
-qsorry:	
-  printmsg(sorrymsg);
+  else
+    line_terminator();
   goto warmstart;
 
 do_break:
 #ifdef ENABLE_TONES
   TV.noTone();
 #endif
-  printmsg(breakmsg);
+  if(g_cur_x > 0) line_terminator();
+  printmsgNoNL(breakmsg);
+  if(current_line != NULL && current_line != program_end) {
+    printmsgNoNL(inmsg);
+    printUnum(((LINENUM *)current_line)[0]);
+  }
+  line_terminator();
   goto warmstart;
 
 run_next_statement:
@@ -2111,7 +2230,7 @@ run_next_statement:
     goto execnextline;
   goto interperateAtTxtpos;
 
-direct: 
+direct:
   txtpos = program_end+sizeof(LINENUM);
   for(input_buf = txtpos; *input_buf != NL; input_buf++);
   input_buf++;   // INPUT must not overwrite the line being executed
@@ -2120,6 +2239,7 @@ direct:
     goto prompt;
 
 interperateAtTxtpos:
+  expression_error = 0;
   if(breakcheck())
     goto do_break;
 
@@ -2154,7 +2274,7 @@ interperateAtTxtpos:
     linenum = testnum();
     if(!at_eol()) goto qwhat;
     start = linenum ? findline_exact() : program_start;
-    if(start == NULL) goto qhow;
+    if(start == NULL) FAIL(ERR_NOLINE);
     data_ptr = NULL;
     sp1 = program+sizeof(program);
     clear_arrays();
@@ -2174,7 +2294,7 @@ interperateAtTxtpos:
       expression_error = 0;
       val = expression();   // also handles string comparisons
       if(expression_error || *txtpos == NL)
-        goto qhow;
+        goto qwhat;
 
       // consume optional THEN (next char after THEN must not be A-Z)
       if(txtpos[0]=='T' && txtpos[1]=='H' && txtpos[2]=='E' && txtpos[3]=='N' &&
@@ -2244,17 +2364,17 @@ interperateAtTxtpos:
     expression_error = 0;
     linenum = expression();
     if(expression_error || !at_eol())
-      goto qhow;
+      goto qwhat;
   jump:
     start = findline_exact();
-    if(start == NULL) goto qhow;
+    if(start == NULL) FAIL(ERR_NOLINE);
     current_line = start;
     goto execline;
 
   case KW_GOSUB:
     goto gosub;
   case KW_RETURN:
-    goto gosub_return; 
+    goto gosub_return;
   case KW_REM:
   case KW_QUOTE:
   case KW_DATA:
@@ -2266,9 +2386,9 @@ interperateAtTxtpos:
     data_ptr = NULL;
     goto run_next_statement;
   case KW_FOR:
-    goto forloop; 
+    goto forloop;
   case KW_INPUT:
-    goto input; 
+    goto input;
   case KW_PRINT:
   case KW_QMARK:
     goto print;
@@ -2315,7 +2435,7 @@ interperateAtTxtpos:
       short int id;
       expression_error = 0;
       id = expression();
-      if(expression_error || id < 0 || id > 255) goto qwhat;
+      if(expression_error || id < 0 || id > 255) FAIL(ERR_VALUE);
 
       // Find or create
       int idx = -1;
@@ -2325,7 +2445,7 @@ interperateAtTxtpos:
 
       unsigned char *sdata;
       if(idx == -1) {
-        if(num_sprites >= MAX_SPRITES) goto qsorry;
+        if(num_sprites >= MAX_SPRITES) FAIL(ERR_SPRITES);
         if(arrays_top - program_end < SPRITE_SIZE + MIN_FREE) goto qsorry;
         arrays_top -= SPRITE_SIZE;
         sdata = arrays_top;
@@ -2365,13 +2485,13 @@ interperateAtTxtpos:
         if(expression_error) goto qwhat;
       }
       if(!at_eol()) goto qwhat;
-      
+
       // Find sprite
       unsigned char *sdata = NULL;
       for(int i=0; i<num_sprites; i++) {
         if(sprite_tab[i].id == (unsigned char)id) { sdata = sprite_tab[i].data; break; }
       }
-      if(!sdata) goto qhow;
+      if(!sdata) FAIL(ERR_SPRITE);
 
       uint8_t sw = TV.hres();
       uint8_t sh = TV.vres();
@@ -2429,7 +2549,7 @@ interperateAtTxtpos:
       short int id;
       expression_error = 0;
       id = expression();
-      if(expression_error || id < 0 || id > 255) goto qwhat;
+      if(expression_error || id < 0 || id > 255) FAIL(ERR_VALUE);
 
       // Find or create sprite data
       int idx = -1;
@@ -2439,7 +2559,7 @@ interperateAtTxtpos:
 
       unsigned char *sdata;
       if(idx == -1) {
-        if(num_sprites >= MAX_SPRITES) goto qsorry;
+        if(num_sprites >= MAX_SPRITES) FAIL(ERR_SPRITES);
         if(arrays_top - program_end < SPRITE_SIZE + MIN_FREE) goto qsorry;
         arrays_top -= SPRITE_SIZE;
         sdata = arrays_top;
@@ -2509,7 +2629,7 @@ interperateAtTxtpos:
       linenum = testnum();
       if(linenum == 0 || !at_eol()) goto qwhat;
       start = findline_exact();
-      if(start == NULL) goto qhow;
+      if(start == NULL) FAIL(ERR_NOLINE);
       unsigned char *buf = program_end + sizeof(LINENUM);
       unsigned char *text = start + sizeof(LINENUM) + sizeof(char);
       uint8_t n = start[sizeof(LINENUM)] - sizeof(LINENUM) - 2;   // without header and NL
@@ -2564,7 +2684,7 @@ elist:
       // Argument: list the contents of that slot
       expression_error = 0;
       val = expression();
-      if (expression_error || val < 0 || val >= (int)sc) goto qwhat;
+      if (expression_error || val < 0 || val >= (int)sc) FAIL(ERR_SLOT);
       long base = (long)val * ss;
       for (int i = 0; i < ss; i++) {
         if (breakcheck()) break;
@@ -2598,7 +2718,7 @@ eformat:
       // Erase one slot
       expression_error = 0;
       val = expression();
-      if (expression_error || val < 0 || val >= (int)sc) goto qwhat;
+      if (expression_error || val < 0 || val >= (int)sc) FAIL(ERR_SLOT);
       long base = (long)val * ss;
       for (int i = 0; i < ss; i++) {
         if ((i & 0x03f) == 0x20) outchar('.');
@@ -2619,8 +2739,8 @@ epartition:
     if (!at_eol()) {
       expression_error = 0;
       val = expression();
-      if (expression_error || val < 1 || val > 255) goto qwhat;
-      if (ee_data_area() / val < 8) goto qwhat;  // would make slots too small
+      if (expression_error || val < 1 || val > 255) FAIL(ERR_VALUE);
+      if (ee_data_area() / val < 8) FAIL(ERR_VALUE);  // would make slots too small
       new_sc = (uint8_t)val;
     }
     int data_area = ee_data_area();
@@ -2649,11 +2769,11 @@ esave:
     if (!at_eol()) {
       expression_error = 0;
       slot = expression();
-      if (expression_error || slot < 0 || slot >= (int)sc) goto qwhat;
+      if (expression_error || slot < 0 || slot >= (int)sc) FAIL(ERR_SLOT);
     }
     // Pre-check: refuse if the program is too large for the slot
     int save_bytes = count_save_bytes();
-    if (save_bytes > ss) goto qsorry;
+    if (save_bytes > ss) FAIL(ERR_TOOBIG);
     // Write program to slot, then null-terminate
     eepos = (long)slot * ss;
     outStream = kStreamEEProm;
@@ -2664,8 +2784,8 @@ esave:
     ee_write(eepos, 0);  // explicit null terminator
     goto warmstart;
   }
-  
-  
+
+
 eload:
   refresh_ecard();
   {
@@ -2676,12 +2796,9 @@ eload:
     if (!at_eol()) {
       expression_error = 0;
       slot = expression();
-      if (expression_error || slot < 0 || slot >= (int)sc) goto qwhat;
+      if (expression_error || slot < 0 || slot >= (int)sc) FAIL(ERR_SLOT);
     }
-    if (ee_slot_used(slot, ss) == 0) {   // nothing there: keep the current program
-      printmsg(ee_emptyMsg);
-      goto warmstart;
-    }
+    if (ee_slot_used(slot, ss) == 0) FAIL(ERR_EMPTY);   // keep the current program
     clear_program();
     runAfterLoad = chainRun;
     eepos     = (long)slot * ss;
@@ -2697,6 +2814,7 @@ input:
     unsigned char var;
     short int value;
     unsigned char *saved_txtpos;
+    unsigned char *stmt = txtpos;   // to ask again after a bad number
 
     ignore_blanks();
 
@@ -2742,10 +2860,24 @@ input:
     if(!getln('?', input_buf, true, 0)) goto do_break;
     txtpos = input_buf;  // reset to start of input
 
+    // A plain number that comes out with the wrong sign didn't fit in 16 bits
+    bool plain = true;
+    for(unsigned char *p = input_buf + (*input_buf == '-'); *p != NL; p++)
+      if(*p < '0' || *p > '9') plain = false;
+
     expression_error = 0;
     value = expression();
-    if(expression_error)
-      goto qwhat;
+    ignore_blanks();
+    if(plain && value != 0 && (value < 0) != (*input_buf == '-')) fail(ERR_BIG);
+    if(*txtpos != NL) fail(ERR_SYNTAX);
+    if(expression_error) {
+      if(expression_error != ERR_BIG) expression_error = ERR_NUMBER;
+      print_error();
+      printmsg(tryagainmsg);
+      expression_error = 0;
+      txtpos = stmt;
+      goto input;
+    }
 
     ((short int *)variables_begin)[var - 'A'] = value;
     txtpos = saved_txtpos;
@@ -2798,7 +2930,7 @@ forloop:
       struct stack_for_frame *f;
       unwind_loop(STACK_FOR_FLAG, var, NULL);
       if(sp1 - sizeof(struct stack_for_frame) < stack_limit)
-        goto qsorry;
+        FAIL(ERR_NEST);
 
       sp1 -= sizeof(struct stack_for_frame);
       f = (struct stack_for_frame *)sp1;
@@ -2812,7 +2944,7 @@ forloop:
       goto run_next_statement;
     }
   }
-  goto qhow;
+  goto qwhat;
 
 gosub:
   expression_error = 0;
@@ -2821,9 +2953,9 @@ gosub:
   {
     struct stack_gosub_frame *f;
     start = findline_exact();
-    if(start == NULL) goto qhow;
+    if(start == NULL) FAIL(ERR_NOLINE);
     if(sp1 - sizeof(struct stack_gosub_frame) < stack_limit)
-      goto qsorry;
+      FAIL(ERR_NEST);
 
     sp1 -= sizeof(struct stack_gosub_frame);
     f = (struct stack_gosub_frame *)sp1;
@@ -2833,14 +2965,14 @@ gosub:
     current_line = start;
     goto execline;
   }
-  goto qhow;
+  goto qwhat;
 
 next:
   // NEXT [var] - without a variable it closes the innermost loop
   nextVar = 0;
   if(!at_eol()) {
     if(*txtpos < 'A' || *txtpos > 'Z')
-      goto qhow;
+      goto qwhat;
     nextVar = *txtpos++;
     if(!at_eol())
       goto qwhat;
@@ -2899,13 +3031,15 @@ gosub_return:
       goto warmstart;
     }
   }
-  // Didn't find the variable we've been looking for
-  goto qhow;
+  // Didn't find the frame we've been looking for
+  FAIL(table_index == KW_RETURN ? ERR_RETURN : ERR_NEXT);
 
 assignment:
   {
     if(*txtpos < 'A' || *txtpos > 'Z')
-      goto qhow;
+      goto qwhat;
+    if(txtpos[1] >= 'A' && txtpos[1] <= 'Z')   // variables have one letter
+      FAIL(ERR_COMMAND);
 
     // String assignment: A$ = string expression
     if(txtpos[1] == '$') {
@@ -2958,7 +3092,7 @@ poke:
     if(expression_error)
       goto qwhat;
     address = (unsigned short)value;
-    if(address >= kRamSize) goto qhow;
+    if(address >= kRamSize) FAIL(ERR_VALUE);
 
     // check for a comma
     ignore_blanks();
@@ -3096,7 +3230,7 @@ dump:
     ignore_blanks();
     expression_error = 0;
     unsigned int count = (unsigned int)expression();
-    if(expression_error || count == 0) goto qwhat;
+    if(expression_error || count == 0) FAIL(ERR_VALUE);
     if(!at_eol()) goto qwhat;
 
     if(addr >= (unsigned int)kRamSize) goto run_next_statement;
@@ -3141,17 +3275,17 @@ dwrite:
     ignore_blanks();
 
 
-    txtposBak = txtpos; 
+    txtposBak = txtpos;
     scantable(highlow_tab);
     if(table_index != HIGHLOW_UNKNOWN)
     {
       if( table_index <= HIGHLOW_HIGH ) {
         value = 1;
-      } 
+      }
       else {
         value = 0;
       }
-    } 
+    }
     else {
 
       // and the value (numerical)
@@ -3163,7 +3297,7 @@ dwrite:
     pinMode( pinNo, OUTPUT );
     if( isDigital ) {
       digitalWrite( pinNo, value );
-    } 
+    }
     else {
       analogWrite( pinNo, value );
     }
@@ -3177,9 +3311,10 @@ files:
 
 #ifdef ENABLE_FILEIO
     cmd_Files();
+  if(expression_error) goto report;
   goto warmstart;
 #else
-  goto unimplemented;
+  FAIL(ERR_FEATURE);
 #endif // ENABLE_FILEIO
 
 
@@ -3188,15 +3323,12 @@ load:
   {
     char *filename = filenameWord();
     if(filename == NULL)
-      goto qwhat;
+      FAIL(ERR_NAME);
     if(!initSD())
-      goto warmstart;
+      goto report;
     // Only drop the current program once we know there is one to replace it
     if(!SD.exists(filename) || !(fp = SD.open(filename)))
-    {
-      printmsg( sdfilemsg );
-      goto warmstart;
-    }
+      FAIL(ERR_FILE);
     clear_program();
     runAfterLoad = chainRun;
     inStream = kStreamFile;   // the prompt now reads its lines from the file
@@ -3204,7 +3336,7 @@ load:
   }
   goto warmstart;
 #else // ENABLE_FILEIO
-  goto unimplemented;
+  FAIL(ERR_FEATURE);
 #endif // ENABLE_FILEIO
 
 
@@ -3214,19 +3346,16 @@ save:
   {
     char *filename = filenameWord();
     if(filename == NULL)
-      goto qwhat;
+      FAIL(ERR_NAME);
     if(!initSD())
-      goto warmstart;
+      goto report;
 
     if( SD.exists( filename ))
       SD.remove( filename );
 
     fp = SD.open( filename, FILE_WRITE );
     if(!fp)
-    {
-      printmsg( sdfilemsg );
-      goto warmstart;
-    }
+      FAIL(ERR_WRITE);
     outStream = kStreamFile;
 
     list_line = program_start;
@@ -3238,7 +3367,7 @@ save:
     goto warmstart;
   }
 #else // ENABLE_FILEIO
-  goto unimplemented;
+  FAIL(ERR_FEATURE);
 #endif // ENABLE_FILEIO
 
 rseed:
@@ -3416,7 +3545,7 @@ dim_stmt:
     txtpos++;
     expression_error = 0;
     short int arr_size = expression();
-    if(expression_error || arr_size <= 0 || arr_size > 255) goto qwhat;
+    if(expression_error || arr_size <= 0 || arr_size > 255) FAIL(ERR_VALUE);
     if(*txtpos != ')') goto qwhat;
     txtpos++;
     if(!at_eol()) goto qwhat;
@@ -3424,7 +3553,7 @@ dim_stmt:
     // Check for existing array with the same name
     for(uint8_t i = 0; i < num_arrays; i++) {
       if(array_tab[i].name == arr_name) {
-        if(array_tab[i].size != (uint8_t)arr_size) goto qsorry; // can't resize while running
+        if(array_tab[i].size != (uint8_t)arr_size) FAIL(ERR_REDIM); // can't resize while running
         unsigned char *p = array_tab[i].data;
         memset(p, 0, (unsigned int)arr_size * 2);
         goto run_next_statement; // already allocated, just cleared
@@ -3432,7 +3561,7 @@ dim_stmt:
     }
 
     // New allocation: carve from arrays_top downward
-    if(num_arrays >= MAX_ARRAYS) goto qsorry;
+    if(num_arrays >= MAX_ARRAYS) FAIL(ERR_ARRAYS);
     unsigned int bytes = (unsigned int)arr_size * 2;
     if(arrays_top - program_end < (int)bytes + MIN_FREE) goto qsorry;
 
@@ -3455,7 +3584,7 @@ read_stmt:
         // String variable
         unsigned char sname = txtpos[0]; txtpos += 2;
         unsigned char *dest = string_begin + (sname - 'A') * STRING_SIZE;
-        if (!data_advance()) goto qhow;
+        if (!data_advance()) FAIL(ERR_NODATA);
         unsigned char *p = data_ptr;
         if (*p == '"' || *p == '\'') {
           unsigned char q = *p++;
@@ -3494,14 +3623,14 @@ read_stmt:
         } else {
           var = (short int *)variables_begin + vname - 'A';
         }
-        if (!data_advance()) goto qhow;
+        if (!data_advance()) FAIL(ERR_NODATA);
         unsigned char *saved = txtpos;
         txtpos = data_ptr;
         expression_error = 0;
         short int v = expression();
         data_ptr = txtpos;
         txtpos = saved;
-        if (expression_error) goto qhow;
+        if (expression_error) { expression_error = 0; FAIL(ERR_BADDATA); }
         *var = v;
       }
 
@@ -3626,11 +3755,11 @@ on_stmt:
       idx--;
       if(idx == 0) {
         start = findline_exact();
-        if(start == NULL) goto qhow;
+        if(start == NULL) FAIL(ERR_NOLINE);
         if(is_gosub) {
           struct stack_gosub_frame *f;
           if(sp1 - sizeof(struct stack_gosub_frame) < stack_limit)
-            goto qsorry;
+            FAIL(ERR_NEST);
           sp1 -= sizeof(struct stack_gosub_frame);
           f = (struct stack_gosub_frame *)sp1;
           f->frame_type = STACK_GOSUB_FLAG;
@@ -3664,7 +3793,7 @@ while_stmt:
       struct stack_while_frame *f;
       unwind_loop(STACK_WHILE_FLAG, 0, cond_pos);
       if(sp1 - sizeof(struct stack_while_frame) < stack_limit)
-        goto qsorry;
+        FAIL(ERR_NEST);
       sp1 -= sizeof(struct stack_while_frame);
       f = (struct stack_while_frame *)sp1;
       f->frame_type = STACK_WHILE_FLAG;
@@ -3677,7 +3806,7 @@ while_stmt:
     start = current_line;
     if(!skip_to_wend()) {
       current_line = start; // report the WHILE line
-      goto qhow;            // unmatched WHILE
+      FAIL(ERR_WHILE);
     }
     goto run_next_statement;
   }
@@ -3716,7 +3845,7 @@ wend_stmt:
         goto warmstart;
       }
     }
-    goto qhow; // no matching WHILE frame
+    FAIL(ERR_WEND);
   }
 
 help_menu:
@@ -4528,7 +4657,7 @@ static int initSD( void )
   pinMode(kSD_CS, OUTPUT);
 
   if( !SD.begin( kSD_CS )) {
-    printmsg( sderrormsg );
+    fail(ERR_CARD);
     return kSD_Fail;
   }
 

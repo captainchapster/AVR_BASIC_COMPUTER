@@ -89,7 +89,7 @@ All BASIC state lives inside a single flat array `program[6661]`. Sections at th
 
 **`NEW`** resets the program text and arrays pointer, restoring the full free space. String variables are zeroed; integer variables are **not** — they persist across `NEW` until the board is reset.
 
-**Stack overflow** (`Sorry!`) occurs if you exceed 5 simultaneously active `FOR`, `GOSUB`, or `WHILE` frames.
+**Stack overflow** (`NESTED TOO DEEP`) occurs if you exceed 5 simultaneously active `FOR`, `GOSUB`, or `WHILE` frames.
 
 > `program[6661]` is itself carved from the ATmega 1284p's 16 KB SRAM. The remaining ~10 KB is consumed by the TVout framebuffer (~5.5 KB, heap-allocated at boot), the C call stack, SD library buffers, and other global state. See `kRamStaticUsage` in the sketch for recalibration instructions after adding libraries.
 
@@ -113,7 +113,7 @@ Programs are stored by typing numbered lines. Direct commands (no line number) e
 RUN                    <- direct command, starts the program
 ```
 
-**Integer variables:** Single letters `A` to `Z`. All are 16-bit signed integers (−32768 to 32767).
+**Integer variables:** Single letters `A` to `Z`. All are 16-bit signed integers (−32768 to 32767). Results outside that range wrap around, and so do numbers from 32768 to 65535 in a program.
 
 **String variables:** `A$` to `Z$`. Each holds up to 32 characters. Assign with `A$ = "text"`, join with `+`, print with `PRINT A$`, and compare with `IF A$ = "YES" THEN ...`. `INPUT A$` reads a line of text. See [String Functions](#string-functions).
 
@@ -186,7 +186,7 @@ Open the built-in demo library menu to load and run example programs stored in F
 ### Program Flow
 
 #### `GOTO linenum`
-Jump unconditionally to a line number. The line must exist, otherwise the program stops with `How?`.
+Jump unconditionally to a line number. The line must exist, otherwise the program stops with `LINE NOT FOUND`.
 ```basic
 10 PRINT "LOOP"
 20 GOTO 10
@@ -294,7 +294,7 @@ To print a character by code use `CHR(n)` inside `PRINT`:
 ```
 
 #### `INPUT [prompt] var`
-Prompt the user to enter a number and store it in `var`. The prompt can be a quoted string followed by `;` or `,`. ESC stops the program.
+Prompt the user to enter a number and store it in `var`. If the answer isn't a number or doesn't fit, `INPUT` says so and asks again. The prompt can be a quoted string followed by `;` or `,`. ESC stops the program.
 ```basic
 10 INPUT A
 20 INPUT "ENTER VALUE: "; B
@@ -436,7 +436,7 @@ DUMP 0, 64     ' first 64 bytes of program memory
 ```
 
 #### `POKE addr, val`
-Write `val` (0–255) to program memory at offset `addr` (same addressing as `PEEK` and `DUMP`). Offsets outside program memory give `How?`. This can still overwrite your program, so use with care.
+Write `val` (0–255) to program memory at offset `addr` (same addressing as `PEEK` and `DUMP`). Offsets outside program memory give `VALUE OUT OF RANGE`. This can still overwrite your program, so use with care.
 ```basic
 POKE 5000, 255
 ```
@@ -598,7 +598,7 @@ The EEPROM can be split into equal numbered slots, each holding one program. Slo
 Split the EEPROM into `n` equal slots (default 1). **Erases everything on it.**
 
 #### `ESAVE [slot]`
-Save the current program. `Sorry!` means it is too large for the slot.
+Save the current program. The program must fit in the slot.
 
 #### `ELOAD [slot]`
 Load a program. An empty slot leaves the current program alone.
@@ -632,12 +632,30 @@ List all files on the SD card.
 
 ## Error Messages
 
+If a program was running, the message includes the line, as in `DIVISION BY ZERO IN 40`. `EDIT 40` then brings up that line.
+
 | Message | Meaning |
 |---|---|
-| `What?` | Unrecognised command or syntax error |
-| `How?` | Command understood but the operation is impossible (e.g. GOTO missing line, stack overflow) |
-| `Sorry!` | Out of memory |
-| `break!` | ESC pressed while a program is running |
+| `SYNTAX ERROR` | The line isn't valid BASIC. `^` marks the place where it went wrong |
+| `UNKNOWN COMMAND` / `UNKNOWN FUNCTION` | Misspelled word |
+| `NUMBER EXPECTED` / `STRING EXPECTED` | Text used where a number belongs, or the other way round |
+| `DIVISION BY ZERO` | `/` or `%` by zero |
+| `VALUE OUT OF RANGE` | The command or function doesn't accept this value |
+| `NUMBER TOO BIG` | Number above 65535 (above 32767 for `INPUT`) |
+| `LINE NOT FOUND` | `GOTO`, `GOSUB`, `RUN` or `EDIT` to a line that doesn't exist |
+| `BAD LINE NUMBER` | Line numbers go from 1 to 65534 |
+| `OUT OF MEMORY` | No room for the line, array or sprite |
+| `NESTED TOO DEEP` | More than about 5 active `FOR`, `GOSUB` or `WHILE`, or too many parentheses |
+| `NEXT WITHOUT FOR`, `RETURN WITHOUT GOSUB`, `WHILE WITHOUT WEND`, `WEND WITHOUT WHILE` | The matching statement is missing |
+| `OUT OF DATA` / `BAD DATA` | `READ` found no more values, or text where a number belongs |
+| `ARRAY NOT DIMENSIONED` / `ARRAY ALREADY DIMENSIONED` | `DIM` is missing, or repeated with another size |
+| `INDEX OUT OF RANGE` | Array index below 0 or beyond the size |
+| `TOO MANY ARRAYS` / `TOO MANY SPRITES` | The limits are 8 arrays and 16 sprites |
+| `SPRITE NOT DEFINED` | Use `SDEF` or `SEDIT` first |
+| `NO SUCH SLOT`, `SLOT IS EMPTY`, `PROGRAM TOO BIG FOR SLOT` | EEPROM slot problems |
+| `SD CARD NOT READY`, `FILE NOT FOUND`, `BAD FILE NAME`, `CANNOT WRITE FILE` | SD card problems |
+| `NOT AVAILABLE` | The feature was turned off when the firmware was built |
+| `BREAK` | ESC stopped the program |
 
 ---
 

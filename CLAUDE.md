@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v0.39) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
+AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v0.40) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
 
 ## Build & Deploy
 
@@ -75,6 +75,8 @@ The main interpreter loop (`loop()`) is implemented with C `goto` labels rather 
 - `expression()`: bitwise `AND` / `OR`
 
 **String expressions** — `str_expr()` (terms joined with `+`) and `str_term()` (literals, variables, `LEFT$` etc.) write into a caller-supplied `STRING_SIZE` buffer. `expression()` and `str_expr()` check `stack_free()` because nesting recurses on the ~2 KB C stack.
+
+**Errors** — `fail(ERR_x)` records the first error of a statement in `expression_error`; in `loop()` use `FAIL(ERR_x)`, or `goto qwhat` for a syntax error. Messages are in `err_msgs`, in enum order.
 
 **Line editor** — `getln()` with `ln_goto()` / `ln_draw()`: insert-mode editing of a line that may wrap over several rows and scroll. `EDIT` preloads the line into the prompt buffer and passes its length to `getln()`.
 
