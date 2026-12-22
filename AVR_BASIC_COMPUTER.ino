@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v1.2"
+#define kVersion "v1.3"
 
 /*
 * Additional Libraries
@@ -1495,7 +1495,7 @@ static uint8_t line_room(unsigned char *buf) {
 static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len)
 {
   const uint8_t room = line_room(buf);
-  outchar(prompt);
+  if(prompt) outchar(prompt);
 
   if(inStream != kStreamSerial) {    // loading a program
     while(1) {
@@ -2176,6 +2176,9 @@ void loop()
 warmstart:
   // this signifies that it is running in 'direct' mode.
   data_ptr = NULL;
+ready:
+  // READY. after every command, as on a C64, always at the start of a line
+  if(outStream == kStreamSerial && g_cur_x != 0) line_terminator();
   printmsg(okmsg);
 
 prompt:
@@ -2199,7 +2202,7 @@ prompt:
     goto warmstart;
   }
 
-  getln( '>', program_end+sizeof(LINENUM), false, edit_len );
+  getln( 0, program_end+sizeof(LINENUM), false, edit_len );   // no prompt character: READY. is the prompt
   edit_len = 0;
   toUppercaseBuffer();
 
@@ -2809,8 +2812,8 @@ interperateAtTxtpos:
   }
 
 execnextline:
-  if(current_line == NULL)		// Processing direct commands?
-    goto prompt;
+  if(current_line == NULL)		// a direct command has finished
+    goto ready;
   current_line +=	 current_line[sizeof(LINENUM)];
 
 execline:
@@ -4545,7 +4548,7 @@ static void print_welcome_setup()
   uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;
   uint8_t name_len = strlen_P((const char *)wl_name);
 
-  // "**** AVR BASIC COMPUTER V1.2 ****", with fewer stars if the line is narrow
+  // "**** AVR BASIC COMPUTER V1.3 ****", with fewer stars if the line is narrow
   uint8_t stars = cols > name_len + 3 ? (cols - name_len - 2) / 2 : 0;
   if (stars > 4) stars = 4;
   g_cur_x = 0; g_cur_y = 0;

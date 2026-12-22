@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.3 — 2026-12-22
+
+The prompt now works like a Commodore 64's.
+
+- **`READY.` is the prompt.** The `>` before each line has gone: `READY.` and then the cursor on the next line, as on the C64. Lines now have one more character on their first row. `INPUT` still asks with `?`.
+- **`READY.` after every command**, including direct ones such as `PRINT 2+3`, which used to come back with no message. Typing a program line still gives no message, as on the C64.
+- **`READY.` always starts a new line.** A program that ended with `PRINT X;` used to leave it on the same line (`123READY.`).
+
+---
+
 ## v1.2 — 2026-12-22
 
 Sound demos, and an emulator to run the real firmware on a Windows PC.

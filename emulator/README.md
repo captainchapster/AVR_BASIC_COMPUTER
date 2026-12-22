@@ -92,4 +92,4 @@ avr-nm -S emulator/build/firmware.elf
 | `build.py` | Builds the firmware and the emulator |
 | `check.py` | Compares the emulator with the PC test rig |
 
-The screen is read straight from TVout's framebuffer, found through the `display` symbol in the firmware. The prompt is detected by looking for `getln()` on the emulated stack.
+The screen is read straight from TVout's framebuffer, found through the `display` symbol in the firmware. The prompt is detected by following calls to `getln()` until it returns.
