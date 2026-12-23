@@ -17,6 +17,8 @@ This is an Arduino sketch (`.ino`). The sketch file must match the folder name â
   arduino-cli upload -p <PORT> --fqbn MightyCore:avr:1284 .
   ```
 
+`python flash.py` builds with the board options fixed in `emulator/build.py` (`BOARD_OPTIONS`) and flashes through a USBasp on the ISP header; `--check` only reads the chip. Flashing writes to the user's real chip: only run it when they ask.
+
 The board package is MightyCore; on a manual install the FQBN is `MightyCore-master:avr:1284` (check with `arduino-cli board listall 1284`).
 
 Run `python tests/run.py` after every change to the sketch: it runs the interpreter on the PC against simulated hardware (add cases to `tests/cases.py`; `--fuzz 25` runs random programs). Then run `python emulator/build.py` and `python emulator/check.py`: the same scripts on the real firmware on an emulated ATmega1284p, which also covers RAM, stack depth, interrupts and timing. Expected differences are listed in `check.py`. `emulator/build/avremu.exe` opens the emulator in a window. The SD card isn't emulated, and the real keyboard, video and sound still need checking on the physical machine.

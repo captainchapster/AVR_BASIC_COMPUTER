@@ -24,7 +24,24 @@ Schematics and PCB files are in `resources/`. Plans for the next board revisions
 
 ## Building & Flashing
 
-**Arduino IDE:** Open `AVR_BASIC_COMPUTER.ino`, select the ATmega 1284p board, compile and upload.
+**One command:** plug a USBasp into the board's 10-pin ISP header, power the board, and run
+
+```sh
+python flash.py
+```
+
+or double-click `flash.bat`. It compiles the sketch, checks the chip and flashes it, showing a progress bar, with the board settings fixed in the script, so nothing has to be picked in the IDE. It needs the Arduino IDE 2 (or arduino-cli) with MightyCore installed, which supply the compiler and avrdude.
+
+- `python flash.py --check` only reads the chip and its fuses.
+- `python flash.py --no-build` flashes the last build again.
+- `python flash.py --verify` reads the flash back afterwards to check it. It's off by default, as in the Arduino IDE, because reading back takes as long again.
+- A USBasp with old firmware can't change its programming speed (avrdude warns "cannot set sck period"), so it's stuck at about 2 KB/s. One with newer firmware can usually run faster.
+- **A new chip** comes set to run at 1 MHz from its internal clock. Run `python flash.py --slow --fuses` once to set its fuses (external 16 MHz crystal, JTAG off, EEPROM kept, brown-out at 2.7 V), then `python flash.py`.
+- Flashing erases the chip. Your saved programs and SETTINGS are in its EEPROM, which survives only with the EESAVE fuse set; the script checks this and asks before erasing them.
+
+If Windows can't find the USBasp, install a driver for it with [Zadig](https://zadig.akeo.ie/) (libusbK or WinUSB).
+
+**Arduino IDE:** Open `AVR_BASIC_COMPUTER.ino`, select the ATmega 1284p board, compile, then use Sketch → Upload Using Programmer with USBasp. The settings `flash.py` uses are listed in `BOARD_OPTIONS` in `emulator/build.py`.
 
 **Arduino CLI:**
 ```sh

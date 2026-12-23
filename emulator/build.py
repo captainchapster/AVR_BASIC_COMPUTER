@@ -13,6 +13,12 @@ ROOT = os.path.dirname(HERE)
 BUILD = os.path.join(HERE, 'build')
 EXE = os.path.join(BUILD, 'avremu.exe')
 
+# The Arduino IDE's Tools menu settings for this board, so nothing has to be
+# picked by hand. flash.py builds with the same ones, so the firmware it puts
+# on the chip is the one the emulator tests.
+BOARD_OPTIONS = ('clock=16MHz_external,variant=modelP,pinout=standard,BOD=2v7,eeprom=keep,'
+                 'LTO=Os_flto,bootloader=no_bootloader,JTAG=disabled,baudrate=default')
+
 
 def find_arduino_cli():
     found = shutil.which('arduino-cli')
@@ -34,14 +40,15 @@ def find_gxx():
     sys.exit('g++ not found: install MSYS2 and its mingw-w64 g++ (see emulator/README.md)')
 
 
-def build_firmware():
+def build_firmware(out=os.path.join(BUILD, 'firmware')):
+    """Compile the sketch into the folder out; returns the path of the .hex."""
     cli = find_arduino_cli()
     boards = subprocess.run([cli, 'board', 'listall', '1284'], capture_output=True, text=True).stdout
     fqbns = [w for line in boards.splitlines() for w in line.split() if w.endswith(':avr:1284')]
     fqbn = next((f for f in fqbns if 'MightyCore' in f), None)
     if not fqbn:
         sys.exit('The MightyCore board package is not installed (see the main README)')
-    cmd = [cli, 'compile', '--fqbn', fqbn, '--build-path', os.path.join(BUILD, 'firmware'), '--warnings', 'none']
+    cmd = [cli, 'compile', '--fqbn', fqbn + ':' + BOARD_OPTIONS, '--build-path', out, '--warnings', 'none']
     home = os.path.expanduser('~')
     for docs in ('Documents', os.path.join('OneDrive', 'Documents')):
         libs = os.path.join(home, docs, 'Arduino', 'libraries')
@@ -52,8 +59,12 @@ def build_firmware():
     if r.returncode:
         print(r.stdout[-3000:], r.stderr[-3000:])
         sys.exit('The firmware did not compile')
-    elf = glob.glob(os.path.join(BUILD, 'firmware', '*.ino.elf'))[0]
+    elf = glob.glob(os.path.join(out, '*.ino.elf'))[0]
     shutil.copyfile(elf, os.path.join(BUILD, 'firmware.elf'))
+    for line in r.stdout.splitlines():
+        if line.startswith('Sketch uses'):
+            print(' ', line.split('.')[0])
+    return elf[:-4] + '.hex'
 
 
 def build_emulator():

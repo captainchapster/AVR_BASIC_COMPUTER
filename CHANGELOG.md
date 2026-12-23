@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **`flash.py`** (or double-click `flash.bat`): builds the firmware and flashes it through a USBasp in one step, with a progress bar, with the board settings fixed so nothing has to be picked in the Arduino IDE. It checks the chip first, and asks before a flash that would erase the saved programs and SETTINGS. `--fuses` sets up a new chip.
+- `emulator/build.py` uses the same fixed board settings, so the emulator always runs exactly the firmware that gets flashed.
+
 ## v1.3 — 2026-12-22
 
 The prompt now works like a Commodore 64's.
