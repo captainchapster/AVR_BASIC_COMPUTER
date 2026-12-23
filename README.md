@@ -15,7 +15,7 @@ Based on Dan's [AVR BASIC COMPUTER v0.3](https://hackaday.io/project/2428-single
 | PS/2 keyboard | Connected via UART |
 | 9V or 12V power supply | |
 | 25LC640 SPI EEPROM *(optional)* | External program storage |
-| SD card module *(optional)* | Requires `ENABLE_FILEIO` |
+| SD card module *(optional)* | Requires `ENABLE_FILEIO`, which is off by default |
 | Piezo buzzer on pin 15 *(optional)* | Requires `ENABLE_TONES` |
 
 Schematics and PCB files are in `resources/`. Plans for the next board revisions are in [docs/HARDWARE_ROADMAP.md](docs/HARDWARE_ROADMAP.md).
@@ -60,7 +60,7 @@ Edit the `#define` block near the top of `AVR_BASIC_COMPUTER.ino`:
 | Define | Default | What it adds |
 |---|---|---|
 | `ENABLE_EEPROM` | **on** | `ESAVE` / `ELOAD` / `ELIST` / `EFORMAT` / `ECHAIN`, and `EWRITE` / `EREAD` for data |
-| `ENABLE_FILEIO` | **on** | `LOAD` / `SAVE` / `FILES` / `CHAIN` via SD card (+9 KB flash) |
+| `ENABLE_FILEIO` | off | `LOAD` / `SAVE` / `FILES` / `CHAIN` via SD card (+11 KB flash, and 1,100 bytes less for BASIC) |
 | `ENABLE_TONES` | **on** | `TONE` / `TONEW` / `NOTONE` via piezo (+1.5 KB flash) |
 
 The active font is selected at runtime via the `SETTINGS` command and persisted to EEPROM. Two additional optional defines let you tune the position of the image on your composite monitor — uncomment them in the `#define` block to use:
@@ -82,7 +82,7 @@ Note: these controls shift the existing pixel area rather than enlarging it. The
 
 ## Memory Layout
 
-All BASIC state lives inside a single flat array `program[6661]`. Sections at the top are fixed in size; the middle is free space shared between program text (growing up) and arrays/sprites (growing down). `MEM` reports the current size of the free gap.
+All BASIC state lives inside a single flat array `program[7761]`. Sections at the top are fixed in size; the middle is free space shared between program text (growing up) and arrays/sprites (growing down). `MEM` reports the current size of the free gap.
 
 ```
   high address  ┌─────────────────────────────┐
@@ -94,7 +94,7 @@ All BASIC state lives inside a single flat array `program[6661]`. Sections at th
                 ├╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤  ← arrays_top
                 │  Arrays & sprites    ↓       │  each DIM/SDEF carves downward
                 │                             │
-                │       FREE  (~5699 B)        │  ← what MEM reports
+                │       FREE  (~6799 B)        │  ← what MEM reports
                 │                             │
                 │  Program text        ↑       │  stored BASIC lines, sorted by number
   low address   └─────────────────────────────┘  ← program[0]
@@ -108,7 +108,7 @@ All BASIC state lives inside a single flat array `program[6661]`. Sections at th
 
 **Stack overflow** (`NESTED TOO DEEP`) occurs if you exceed 5 simultaneously active `FOR`, `GOSUB`, or `WHILE` frames.
 
-> `program[6661]` is itself carved from the ATmega 1284p's 16 KB SRAM. The remaining ~10 KB is consumed by the TVout framebuffer (~5.5 KB, heap-allocated at boot), the C call stack, SD library buffers, and other global state. See `kRamStaticUsage` in the sketch for recalibration instructions after adding libraries.
+> `program[7761]` is itself carved from the ATmega 1284p's 16 KB SRAM. The remaining ~10 KB is consumed by the TVout framebuffer (~5.5 KB, heap-allocated at boot), the C call stack, the SD library's buffers when it is on, and other global state. See `kRamStaticUsage` in the sketch for recalibration instructions after adding libraries.
 
 ---
 
@@ -226,7 +226,7 @@ The sound demos need `ENABLE_TONES`.
 #### `WORDPRO` and `SHEET`
 Two apps built into the firmware, like the word processor and spreadsheet in a Commodore Plus/4's ROM. They are written in C, so they run fast and take no room from your programs. While one runs, its document uses all the free BASIC memory, and the program you had loaded is still there when you quit. Lower case typed into them shows as capitals, as everywhere on this machine.
 
-**WORDPRO** is a word processor. With nothing loaded, a document can be about 5,600 characters long.
+**WORDPRO** is a word processor. With nothing loaded, a document can be about 6,700 characters long.
 
 | Key | Action |
 |---|---|
@@ -238,7 +238,7 @@ Two apps built into the firmware, like the word processor and spreadsheet in a C
 | Tab | move to the next column of 4 |
 | Esc | the menu: **S** save, **L** load, **N** new, **W** count the words, **Q** quit |
 
-**SHEET** is a spreadsheet with columns A to Z and rows 1 to 99. A cell holds a number such as `12` or `450.50`, a label such as `RENT`, or a formula starting with `=`. Numbers keep two decimal places, so money adds up exactly, from −21,474,836.47 to 21,474,836.47.
+**SHEET** is a spreadsheet with columns A to Z and rows 1 to 99. A cell holds a number such as `12` or `450.50`, a label such as `RENT`, or a formula starting with `=`. A label too long for its column runs on into the empty cells to its right, as far as the next cell that holds something. Numbers keep two decimal places, so money adds up exactly, from −21,474,836.47 to 21,474,836.47.
 
 | Formula | Gives |
 |---|---|
@@ -715,6 +715,8 @@ Read them back. The list must match the one given to `EWRITE` (same arrays, same
 ---
 
 ### SD Card Storage  *(requires `ENABLE_FILEIO`)*
+
+The SD card is off by default: it takes 1,100 bytes of BASIC memory. To use it, uncomment `#define ENABLE_FILEIO` in `AVR_BASIC_COMPUTER.ino` and rebuild; without it these commands say `NOT AVAILABLE`.
 
 #### `SAVE "filename"`
 Save the current program to an SD card file, replacing any file with that name. Names use the 8.3 format (`LANDER.BAS`).

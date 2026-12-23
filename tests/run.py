@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')
 EXE = os.path.join(BUILD, 'basic.exe')
+EXE_SD = os.path.join(BUILD, 'basic_sd.exe')   # with the SD card, if the sketch has it off
 
 
 def build():
@@ -23,16 +24,18 @@ def build():
     sketch = os.path.join(BUILD, 'sketch.cpp')
     with open(sketch, 'w', encoding='utf-8') as f:
         f.write('#include "Arduino.h"\n' + join.join())
-    r = subprocess.run([gxx, '-O1', '-fpermissive', '-w', '-static', '-I', host, '-o', EXE,
-                        sketch, os.path.join(host, 'main.cpp')], env=env)
-    if r.returncode:
-        sys.exit('build failed')
+    import cases
+    for exe, extra in [(EXE, [])] + ([] if cases.FILEIO else [(EXE_SD, ['-DENABLE_FILEIO'])]):
+        r = subprocess.run([gxx, '-O1', '-fpermissive', '-w', '-static', '-I', host, *extra, '-o', exe,
+                            sketch, os.path.join(host, 'main.cpp')], env=env)
+        if r.returncode:
+            sys.exit('build failed')
 
 
-def screen(script, env):
+def screen(script, env, exe=EXE):
     """Type the script and return what appeared after the first READY."""
     try:
-        r = subprocess.run([EXE], input=script.encode(), capture_output=True, timeout=5,
+        r = subprocess.run([exe], input=script.encode(), capture_output=True, timeout=5,
                            env=dict(os.environ, **(env or {})))
         o = r.stdout.decode('latin1') + (f'<RC {r.returncode}>' if r.returncode else '')
     except subprocess.TimeoutExpired:
@@ -42,8 +45,9 @@ def screen(script, env):
 
 
 def check(case):
+    import cases
     name, script, must, no, env = case
-    o = screen(script, env)
+    o = screen(script, env, EXE_SD if not cases.FILEIO and cases.needs_sd(case) else EXE)
     return name, all(m in o for m in must) and not any(m in o for m in no), o
 
 

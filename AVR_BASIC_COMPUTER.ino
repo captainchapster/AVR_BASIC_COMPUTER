@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v1.6"
+#define kVersion "v1.7"
 
 /*
 * Additional Libraries
@@ -35,7 +35,7 @@ struct sh_expr;
 ////////////////////////////////////////////////////////////////////////////////
 // Feature configuration — uncomment a line to enable that feature.
 
-#define ENABLE_FILEIO         // SD card LOAD/SAVE/FILES support (+9KB flash)
+//#define ENABLE_FILEIO         // SD card LOAD/SAVE/FILES support (+11KB flash, -1100 bytes of BASIC memory)
 #define ENABLE_TONES          // piezo buzzer TONE/TONEW/NOTONE support (+1.5KB flash)
 
 #define ENABLE_EEPROM         // internal/external EEPROM save/load (disable for non-AVR)
@@ -111,11 +111,11 @@ File fp;
 //   3. Adjust kRamStaticUsage until the reported free matches expectation.
 //
 // Current calibration (ATmega 1284p @ 16 MHz, 208x224 framebuffer, font6x8,
-//   ENABLE_TONES, ENABLE_FILEIO, 26 string vars):
+//   ENABLE_TONES, 26 string vars; ENABLE_FILEIO on takes kRamFileIO more):
 //   TVout framebuffer: 26 bytes/row × 224 rows = 5824 bytes (heap-allocated).
 //   26 bytes/row (208px) is the hard limit at 16 MHz — 28+ bytes causes render_line3c to overrun
 //   the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay().
-//   5699 bytes free  (was 7732 before ENABLE_FILEIO + string vars)
+//   6799 bytes free without ENABLE_FILEIO, 5699 with it
 #define kRamStaticUsage 8838
 
 #ifdef ENABLE_FILEIO
@@ -3407,7 +3407,11 @@ help_menu:
       "  A=5: PRINT A -> 5\n"
       "Variables A-Z (integers).\n"
       "LIST / NEW / RUN\n"
+#ifdef ENABLE_FILEIO
       "SAVE stores. LOAD retrieves.";
+#else
+      "ESAVE stores. ELOAD retrieves.";
+#endif
     static const char hp1[] PROGMEM =
       "== PROGRAM COMMANDS =======\n"
       "NEW          clear program\n"
@@ -3415,12 +3419,16 @@ help_menu:
       "LIST [s[,e]] show lines\n"
       "EDIT n       change line n\n"
       "ESAVE/ELOAD/EPARTITION/EFORMAT\n"
+#ifdef ENABLE_FILEIO
       "SAVE/LOAD f  SD card I/O\n"
       "CHAIN f      load f and run it\n"
+#endif
       "STOP / END   halt\n"
       "BYE          system reset\n"
       "MEM          free memory\n"
+#ifdef ENABLE_FILEIO
       "FILES        SD card listing\n"
+#endif
       "DEMOS        built-in demos\n"
       "WORDPRO      word processor\n"
       "SHEET        spreadsheet\n"

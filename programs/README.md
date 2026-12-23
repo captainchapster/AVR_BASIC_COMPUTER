@@ -4,7 +4,7 @@ Programs to load and run. The apps do something useful; the rest are games and s
 
 ## Loading a program
 
-- **From an SD card:** copy the `.BAS` file onto the card, then type `LOAD "CALC.BAS"` and `RUN`. Use `FILES` to see what is on the card. Names must be 8.3, so copy `ODE_TO_JOY.BAS` as something like `ODE.BAS`.
+- **From an SD card** (if the firmware is built with `ENABLE_FILEIO`): copy the `.BAS` file onto the card, then type `LOAD "CALC.BAS"` and `RUN`. Use `FILES` to see what is on the card. Names must be 8.3, so copy `ODE_TO_JOY.BAS` as something like `ODE.BAS`.
 - **In the emulator:** `emulator\build\avremu.exe programs\CALC.BAS` types it in once the computer has started. You can also drop the file onto the window. Then type `RUN`.
 - Once a program is in, `ESAVE` keeps it in the EEPROM, so `ELOAD` brings it back without the card.
 

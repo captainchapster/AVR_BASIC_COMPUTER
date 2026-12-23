@@ -774,14 +774,27 @@ static uint8_t sh_format(char *b, long v, bool cents)
   return n;
 }
 
+// A label too long for its column runs on into the empty cells to its right,
+// up to the next cell that holds something
+#define SH_SPILL (SH_TEXT / SH_W)   // how many cells to the right a label can reach
+
 static void sh_draw_cell(sh_t *s, uint8_t c, uint8_t r)
 {
   if(c < s->vx || c >= s->vx + s->vcols || r < s->vy || r >= s->vy + s->vrows) return;
   uint8_t x = 3 + (c - s->vx) * SH_W, y = 2 + (r - s->vy);
   char b[SH_W + 1];
   memset(b, ' ', SH_W);
-  unsigned char *p = sh_find(s, c, r);
-  if(p && p[2] == SH_LABEL) {
+  // Find the cell and the nearest filled cell to its left: the records are
+  // sorted by row, then column
+  unsigned char *p = NULL, *left = NULL;
+  for(unsigned char *q = s->buf; q < s->buf + s->len; q += SH_HEAD + q[3]) {
+    if(q[1] > r || (q[1] == r && q[0] > c)) break;
+    if(q[1] == r) { if(q[0] == c) p = q; else left = q; }
+  }
+  if(!p && left && left[2] == SH_LABEL) {
+    uint16_t from = (uint16_t)(c - left[0]) * SH_W;
+    for(uint8_t i = 0; i < SH_W && from + i < left[3]; i++) b[i] = left[SH_HEAD + from + i];
+  } else if(p && p[2] == SH_LABEL) {
     for(uint8_t i = 0; i < p[3] && i < SH_W; i++) b[i] = p[SH_HEAD + i];
   } else if(p && (p[2] & SH_ERR)) {
     memcpy_P(b + SH_W - 5, PSTR("ERROR"), 5);
@@ -796,10 +809,11 @@ static void sh_draw_cell(sh_t *s, uint8_t c, uint8_t r)
   for(uint8_t i = 0; i < SH_W; i++) if(b[i] != ' ') app_putc(x + i, y, b[i]);
 }
 
-// Draw again the cells whose value may have changed: formulas, and cell c,r.
+// Draw again the cells whose value may have changed: formulas, and cell c,r
+// with the cells a label in it could run on into.
 static void sh_draw_formulas(sh_t *s, uint8_t c, uint8_t r)
 {
-  sh_draw_cell(s, c, r);
+  for(uint8_t i = 0; i <= SH_SPILL && c + i < SH_NCOLS; i++) sh_draw_cell(s, c + i, r);
   for(unsigned char *p = s->buf; p < s->buf + s->len; p += SH_HEAD + p[3])
     if(p[2] & SH_FORMULA) sh_draw_cell(s, p[0], p[1]);
 }

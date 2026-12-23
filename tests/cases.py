@@ -5,6 +5,14 @@ T = []
 # every error message, taken from the sketch
 SKETCH = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'AVR_BASIC_COMPUTER.ino'), encoding='utf-8').read()
 ERRORS = [m + x for m in re.findall(r'^  "(.+)\\0"', SKETCH, re.M) for x in ('\n', ' IN ', '. TRY')]
+# Whether the sketch is built with the SD card. If not, run.py runs the SD tests
+# on a second build of the PC rig that has it, so that code stays tested.
+FILEIO = re.search(r'^#define ENABLE_FILEIO\b', SKETCH, re.M) is not None
+SD_ONLY = {'SAVE LOAD', 'LOAD missing keeps prog', 'SAVE in program', 'error files'}
+
+
+def needs_sd(case):
+    return '@sd' in case[1] or case[0] in SD_ONLY
 
 
 def t(name, script, must=(), no=(), env=None):
@@ -87,6 +95,8 @@ t('error eread empty', 'EREAD 0,B', '\nSLOT IS EMPTY\n')
 t('error ewrite too big', 'EPARTITION 8\n10 DIM A(400): EWRITE 0,A()'+R, '\nTOO BIG FOR SLOT IN 10\n')
 t('error ewrite no dim', 'EWRITE 0,Q()', '\nARRAY NOT DIMENSIONED\n')
 t('error ewrite slot', 'EWRITE 5,B', '\nNO SUCH SLOT\n')
+if not FILEIO:
+    t('no sd card', 'LOAD "A.BAS"\nSAVE "B.BAS"', ['\nNOT AVAILABLE\nREADY.\nSAVE "B.BAS"\nNOT AVAILABLE\n'])
 t('slots','EPARTITION 4\n10 PRINT "S2"\nESAVE 2\nNEW\nECHAIN 2','\nS2\n')
 fill='\n'.join(f'{i} REM '+'X'*200 for i in range(10,50))
 t('fill memory',fill+'\nNEW\n10 PRINT "OK"'+R,['OUT OF MEMORY\n','\nOK\n'],['<RC','<TIMEOUT>'])
@@ -226,8 +236,12 @@ t('wordpro asks', W+'@key X\n@esc\n@key q\n@key n\n@key Y', '\nXY\n', env=SCREEN
 t('wordpro not a document', 'B=5: EWRITE 0,B\n'+W+'@esc\n@key l', 'NO DOCUMENT THERE', env=SCREEN)
 t('wordpro replace program', '10 PRINT 1\nESAVE\n'+W+'@key X\n@esc\n@key s', 'SLOT HOLDS A PROGRAM. REPLACE? Y/N', env=SCREEN)
 t('wordpro keeps program', '10 PRINT "KEPT"\n'+W+'@key HELLO\n@esc\n@key q\n@key y'+R, '\nKEPT\n')
-t('wordpro no memory', '10 DIM A(2750)\nRUN\n'+W, '\nOUT OF MEMORY\n')
+t('wordpro no memory', f'10 DIM A({2750 if FILEIO else 3300})\nRUN\n'+W, '\nOUT OF MEMORY\n')
 S = 'SHEET\n'
+t('sheet label spills', S+'@key Monthly budget\n@down', '\n 1 MONTHLY BUDGET\n', env=SCREEN)
+t('sheet label cut', S+'@key Monthly budget\n@tab\n@key 5\n@down', '\n 1 MONTHLY      5\n', env=SCREEN)
+t('sheet label uncut', S+'@key Monthly budget\n@tab\n@key 5\n@down\n@up\n@bs 1', '\n 1 MONTHLY BUDGET\n', env=SCREEN)
+t('sheet label scrolled', S+'@key Monthly budget\n@right 4', '\n 1  BUDGET\n', env=SCREEN)
 t('sheet sums', S+'@key Rent\n@tab\n@key 450.50\n@down\n@key =b1*2\n@down\n@key =sum(b1:b2)\n@down\n@key =avg(b1:b3)\n@down',
   '\n 1 RENT    450.50\n 2            901\n 3        1351.50\n 4            901\n', env=SCREEN)
 t('sheet rounding', S+'@key 1.5\n@down\n@key =a1*a1\n@down\n@key =avg(a1:a2)\n@down\n@key =10/3\n@down\n@key =-(2+1)*-2\n@down',
@@ -239,7 +253,7 @@ t('sheet recalc', S+'@key 5\n@down\n@key =a1*3\n@down\n@up\n@up\n@key 7\n@down',
 t('sheet edit', S+'@key 5\n@down\n@up\n@enter\n@key 0\n@enter', '\n 1      50\n', env=SCREEN)
 t('sheet clear', S+'@key 5\n@down\n@key =a1\n@down\n@up\n@up\n@bs 1', ['\n 1\n 2       0\n', '<SCREEN>\nA1\n'], env=SCREEN)
 t('sheet scroll', S+'@right 5\n@key X\n@enter', ['\n      C      D      E      F\n', '\n 1 '+' '*21+'X\n'], env=SCREEN)
-t('sheet label', S+'@key 12 apples\n@down', '\n 1 12 APPL\n', env=SCREEN)
+t('sheet label', S+'@key 12 apples\n@down', '\n 1 12 APPLES\n', env=SCREEN)
 t('sheet save load', S+'@key 5\n@down\n@key =a1*2\n@down\n@esc\n@key s\n@esc\n@key n\n@esc\n@key l', '\n 1       5\n 2      10\n', env=SCREEN)
 t('sheet not a sheet', S+'@esc\n@key l', 'NO SHEET THERE', env=SCREEN)
 t('sheet keeps program', '10 PRINT "KEPT"\n'+S+'@key 1\n@down\n@esc\n@key q\n@key y'+R, '\nKEPT\n')

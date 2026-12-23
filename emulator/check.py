@@ -47,7 +47,7 @@ def norm(s):
 
 def compare(case):
     name, script, must, no, env = case
-    if '@sd' in script or env:
+    if '@sd' in script or env or (not cases.FILEIO and cases.needs_sd(case)):
         return name, 'skip', [], []
     h = subprocess.run([run.EXE], input=script.encode(), capture_output=True, timeout=30,
                        env=dict(os.environ, SCREEN='1')).stdout.decode('latin1').replace('\r', '')

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.6) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
+AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.7) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
 
 ## Build & Deploy
 
@@ -30,13 +30,13 @@ All features are toggled via `#define` near the top of `AVR_BASIC_COMPUTER.ino`.
 | Define | Default | Effect |
 |---|---|---|
 | `ENABLE_EEPROM` | on | Internal/external EEPROM save/load |
-| `ENABLE_FILEIO` | on | SD card file I/O (+9KB flash) |
+| `ENABLE_FILEIO` | off | SD card file I/O (+11KB flash, 1100 bytes less BASIC memory). The tests still cover it: `run.py` builds a second PC rig with it on for the SD cases |
 | `ENABLE_TONES` | on | Piezo buzzer support (+1.5KB flash) |
 
 ## Memory
 
 On boot the interpreter prints `N bytes free` — this is the BASIC program space.  
-Current reading: **~5699 bytes free** (ATmega 1284p @ 16 MHz, 208×224 framebuffer, font6x8, ENABLE_TONES + ENABLE_FILEIO + 26 string vars on). The framebuffer is locked at 26 bytes/row (208px) — 28+ bytes/row causes render_line3c to overrun the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay() timing.  
+Current reading: **~6799 bytes free** (ATmega 1284p @ 16 MHz, 208×224 framebuffer, font6x8, ENABLE_TONES + 26 string vars on; 5699 with ENABLE_FILEIO). The framebuffer is locked at 26 bytes/row (208px) — 28+ bytes/row causes render_line3c to overrun the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay() timing.  
 See the `kRamStaticUsage` comment in the sketch for recalibration instructions.
 
 ## Architecture

@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## v1.7 — 2026-12-23
 
+- **1,100 more bytes for BASIC: 6,799 free** (was 5,699). The SD card is now off by default, since the board doesn't need one: the EEPROM slots and the memory card do the saving. It also frees 11 KB of flash. To have it back, uncomment `#define ENABLE_FILEIO`; HELP lists the SD commands only when it is on. WORDPRO and SHEET get the room too: a document can now be about 6,700 characters.
+- **SHEET: long labels run on** into the empty cells to their right, as in a real spreadsheet, up to the next cell that holds something. Before, they were cut off at the column edge.
 - The sketch is split into files by subject (`boot.ino`, `editor.ino`, `expr.ino`, `graphics.ino`, `io.ino`, `storage.ino`, `tokens.ino`), so it is easier to find your way round; the main file keeps the interpreter loop. The firmware is unchanged: every function is the same size as before.
 - The PC tests join the files the way the Arduino tools do, so they no longer need a hand-kept list of function prototypes.
 
