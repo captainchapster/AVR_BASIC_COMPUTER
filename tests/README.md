@@ -28,6 +28,7 @@ Lines are typed one at a time, each followed by Enter. Special lines:
 | `@up`, `@down`, `@enter`, `@tab`, `@pgup`, `@pgdn` | press that key |
 | `@left 3`, `@right 3`, `@bs 3` | press an arrow or Backspace 3 times |
 | `@key x` | press keys without Enter |
+| `@wait` | type nothing for a while (on the emulator, `@wait 500` waits 500 ms) |
 | `@sd NAME text` | put a file on the SD card (`\n` for a new line) |
 
 With `env=SCREEN` as the last argument, the final screen contents are added after `<SCREEN>`, for checking layout.

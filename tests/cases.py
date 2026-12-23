@@ -237,10 +237,26 @@ t('wordpro not a document', 'B=5: EWRITE 0,B\n'+W+'@esc\n@key l', 'NO DOCUMENT T
 t('wordpro replace program', '10 PRINT 1\nESAVE\n'+W+'@key X\n@esc\n@key s', 'SLOT HOLDS A PROGRAM. REPLACE? Y/N', env=SCREEN)
 t('wordpro keeps program', '10 PRINT "KEPT"\n'+W+'@key HELLO\n@esc\n@key q\n@key y'+R, '\nKEPT\n')
 t('wordpro no memory', f'10 DIM A({2750 if FILEIO else 3300})\nRUN\n'+W, '\nOUT OF MEMORY\n')
-t('jukebox tunes', 'DEMOS\n@key sssssssssss\n@enter\n@key 9\n@wait 2000\n',
+t('jukebox tunes', 'DEMOS\n@key '+'s'*15+'\n@enter\n@key 9\n@wait 2000\n',
   ['\n 9 THE BLUE DANUBE    STRAUSS\n', 'PRESS 1-9'], ERRORS, env=SCREEN)
 t('point', 'CLS: PIXEL 205,220: PRINT POINT(205,220);POINT( 204 , 220 );POINT(-1,5);POINT(300,5)\nPIXEL 205,220,2: PRINT POINT(205,220)', ['1000\n', '\n0\n'], ERRORS)
 t('point syntax', 'PRINT POINT(1)', 'SYNTAX ERROR')
+# Every demo in DEMOS loads and runs for a while without an error, then Esc stops it.
+# The names are taken in menu order, with sound on, as the default build has it.
+_names = dict(re.findall(r'static const char (demo\w*_name)\[\] PROGMEM = "(.+?)";', SKETCH))
+_order = re.search(r'demo_names\[NUM_DEMOS\] PROGMEM = \{(.*?)\};', SKETCH, re.S).group(1)
+DEMO_NAMES = [_names[n] for n in re.findall(r'demo\w*_name', _order)]
+_not_break = [e for e in ERRORS if not e.startswith('BREAK')]
+_answers = {'CLOCK': '10\n30\n', 'HI-LO': '50\n', 'ARTILLERY': '45\n60\n'}   # demos that start with INPUT
+_progs = re.search(r'demo_progs\[NUM_DEMOS\] PROGMEM = \{(.*?)\};', SKETCH, re.S).group(1)
+_first = {p: re.search(r'static const char ' + p + r'\[\] PROGMEM =\s*"(.*?)\\n"', SKETCH).group(1).replace('\\"', '"')
+          for p in re.findall(r'prog_\w+', _progs)}
+DEMO_FIRST = [_first[p] for p in re.findall(r'prog_\w+', _progs)]   # each demo's first line
+for i, name in enumerate(DEMO_NAMES):
+    # S moves down the menu; in fives, as 15 keys at once would fill the keyboard's buffer
+    keys = ''.join(f'@key {"s" * min(5, i - j)}\n@wait 300\n' for j in range(0, i, 5))
+    t('demo ' + name.lower(), 'DEMOS\n' + keys + '@enter\n' + _answers.get(name, '@wait 3000\n') + '@esc\nLIST 10,10\n',
+      '\n' + DEMO_FIRST[i] + '\n', _not_break + ['<RC', '<TIMEOUT>', '<OOB'])
 S = 'SHEET\n'
 t('sheet label spills', S+'@key Monthly budget\n@down', '\n 1 MONTHLY BUDGET\n', env=SCREEN)
 t('sheet label cut', S+'@key Monthly budget\n@tab\n@key 5\n@down', '\n 1 MONTHLY      5\n', env=SCREEN)

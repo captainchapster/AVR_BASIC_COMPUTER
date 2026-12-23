@@ -58,6 +58,14 @@ def compare(case):
     except subprocess.TimeoutExpired:
         e = '<emulator did not finish>'
     hn, en = norm(h), norm(e)
+    # The demos draw over their text and depend on timing, so their screens can't
+    # match the PC rig's: on the chip they only have to run without an error
+    if name.startswith('demo '):
+        bad = [n for n in no if n in e or (n == '<TIMEOUT>' and e == '<emulator did not finish>')]
+        # the program's first line must be listed: on the chip's screen a long one wraps
+        flat = ''.join(e.split())   # without spaces, as a wrap at a space loses the space
+        bad += [m for m in must if ''.join(m.split()) not in flat]
+        return name, 'different' if bad else 'same', hn, en
     return name, 'same' if hn == en else 'different', hn, en
 
 

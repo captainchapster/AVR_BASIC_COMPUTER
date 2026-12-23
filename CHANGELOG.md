@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.9 — 2026-12-23
+
+- **Twelve new DEMOS**, 25 in all:
+  - graphics: WIREFRAME CUBE, MANDELBROT and SPIROGRAPH;
+  - games: TEXT ADVENTURE (*The Dark Lighthouse*), HANGMAN, HI-LO, WORD RAIN (a typing game), BRICK BASH, WORM and ARTILLERY (two players);
+  - and CLOCK and MORSE CODE.
+  The ones with sound need `ENABLE_TONES`. They are BASIC programs in flash, as before, so `LIST` shows how they work.
+- **`POINT(x, y)`** gives 1 if a pixel is lit, 0 if not. Games use it to see what is in the way.
+- **Assignments are about 4 times faster** (`A=I` takes 0.5 ms, from 2 ms). A line such as `A=5` was compared to every keyword's spelling before it was run as an assignment.
+- The tests check that each demo loads and runs without an error, on the PC and on the emulated chip.
+
 ## v1.8 — 2026-12-23
 
 - **Six more tunes in the JUKEBOX**, nine in all: Für Elise (Beethoven), the Turkish March (Mozart), the Can-can (Offenbach), Morning Mood (Grieg), the Toccata in D minor (Bach) and The Blue Danube (Strauss), as well as In the Hall of the Mountain King, The Entertainer and Greensleeves. Press 1 to 9.

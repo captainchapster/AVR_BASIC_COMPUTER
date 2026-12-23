@@ -214,12 +214,24 @@ Open the built-in demo library menu to load and run example programs stored in F
 | SIERPINSKI | The Sierpinski triangle, drawn by the chaos game |
 | SPACE INVADERS | Shoot the invaders before they land |
 | GAME OF LIFE | Conway's cellular automaton |
+| WIREFRAME CUBE | A cube turning in 3D, about 6 frames a second; the arrows spin it |
+| MANDELBROT | The Mandelbrot set in whole numbers, drawn in about two minutes |
+| SPIROGRAPH | A new spirograph figure on every key |
+| TEXT ADVENTURE | *The Dark Lighthouse*: six rooms, a storm coming, and a lamp to light. Type HELP for the words it knows |
 | ODE TO JOY | Beethoven, any key stops |
 | PIANO | Play the keyboard like a piano: A–K are the white keys, W E T Y U the black, 1–3 the octave |
 | SOUND EFFECTS | Nine arcade sounds (laser, explosion, siren, coin...) with their pitch drawn as they play |
 | SIMON | Watch the lights, then repeat the tune with 1–4; it gets longer and faster |
 | JUKEBOX | Nine tunes with a piano roll: In the Hall of the Mountain King, The Entertainer, Greensleeves, Für Elise, the Turkish March, the Can-can, Morning Mood, Bach's Toccata in D minor and The Blue Danube |
 | MUSIC MACHINE | Makes up an endless tune that always sounds right, and draws it |
+| CLOCK | An analogue clock that ticks. The board has no clock chip, so you type in the time to start it |
+| HANGMAN | Guess the word one letter at a time, from 50 words |
+| HI-LO | Guess a number from 1 to 100; a bar shows where it can still be |
+| WORD RAIN | A typing game: type each falling word before it lands. It gets faster |
+| BRICK BASH | Knock out the wall of bricks with the ball; the arrows or A and D move the bat |
+| WORM | Steer with the arrows or WASD, eat, grow, and don't crash |
+| ARTILLERY | Two players, two cannons and a hill: type the angle and the power, and mind the wind |
+| MORSE CODE | Type a message and hear it in Morse, or guess the letters it plays |
 
 The sound demos need `ENABLE_TONES`.
 
@@ -596,6 +608,12 @@ Draw or erase a single pixel. Color defaults to 1 (white).
 ```basic
 PIXEL 100, 50
 PIXEL 100, 50, 0    ' erase it
+```
+
+#### `POINT(x, y)`
+Returns 1 if the pixel is lit, 0 if not, or off the screen. Games use it to see what is in the way.
+```basic
+IF POINT(X, Y+1) THEN PRINT "LANDED"
 ```
 
 #### `LINE x0, y0, x1, y1 [, color]`
