@@ -9,11 +9,12 @@ typedef void(*pt2Funct)();
 #define DOWN 1
 #define INVERT 2
 struct TVout{ int cx=0,cy=0; const unsigned char*f=font6x8; char g[224][209]; // g: character drawn at each pixel position
- TVout(){memset(g,' ',sizeof g);}
+ uint8_t px[224][208]; // pixels set with set_pixel (lines, boxes and circles aren't drawn)
+ TVout(){memset(g,' ',sizeof g);memset(px,0,sizeof px);}
  void begin(int,int,int){} unsigned char hres(){return 208;} unsigned char vres(){return 224;}
  void force_outstart(int){} void force_linestart(int){} void set_hbi_hook(pt2Funct){}
  void select_font(const unsigned char*p){f=p;} void set_cursor(uint8_t x,uint8_t y){cx=x;cy=y;}
- void clear_screen(){cx=cy=0;memset(g,' ',sizeof g);emit('\f');}
+ void clear_screen(){cx=cy=0;memset(g,' ',sizeof g);memset(px,0,sizeof px);emit('\f');}
  void shift(uint8_t n,int d){ if(d==DOWN){ memmove(g+n,g,(224-n)*209); memset(g,' ',n*209); } else { memmove(g,g+n,(224-n)*209); memset(g+224-n,' ',n*209); } }
  void print_char(uint8_t x,uint8_t y,unsigned char c){ put(x,y,c); }
  void draw_row(uint8_t y,uint16_t x0,uint16_t x1,uint8_t c){ if(y>=224||x1>208||x0>x1)oob("row"); else if(c==BLACK) for(uint16_t x=x0;x<x1;x++) g[y][x]=' '; }
@@ -24,7 +25,9 @@ struct TVout{ int cx=0,cy=0; const unsigned char*f=font6x8; char g[224][209]; //
   else if(c) {if(cx>=208-f[0]){cx=0;line();} put(cx,cy,c); cx+=f[0];} emit(c);}
  void print(const char*s){while(*s)wr(*s++);} void print(char c){wr(c);} void print(int n){char b[20];sprintf(b,"%d",n);print(b);}
  void printPGM(const char*s){print(s);}
- void set_pixel(uint8_t x,uint8_t y,char c){ if(getenv("PIX")) {char b[40];printf("[P%d,%d]",x,y);} }
+ void set_pixel(uint8_t x,uint8_t y,char c){ if(getenv("PIX")) {char b[40];printf("[P%d,%d]",x,y);}
+  if(x<208&&y<224) px[y][x]=c==2?!px[y][x]:c; }
+ unsigned char get_pixel(uint8_t x,uint8_t y){ return x<208&&y<224?px[y][x]:0; }
  void draw_line(uint8_t a,uint8_t b,uint8_t c,uint8_t d,char){ if(a>208||b>224||c>208||d>224)return; if(b==224||d==224)oob("line"); }
  void draw_rect(uint8_t x,uint8_t y,uint8_t w,uint8_t h,char c,char fc=-1){draw_line(x,y,x+w,y,c);draw_line(x,y+h,x+w,y+h,c);}
  void draw_circle(uint8_t x,uint8_t y,uint8_t r,char,char fc=-1){ if((uint8_t)(y+r)>=224||(uint8_t)(y-r)>=224)oob("circle"); }

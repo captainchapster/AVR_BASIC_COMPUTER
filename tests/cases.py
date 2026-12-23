@@ -239,6 +239,8 @@ t('wordpro keeps program', '10 PRINT "KEPT"\n'+W+'@key HELLO\n@esc\n@key q\n@key
 t('wordpro no memory', f'10 DIM A({2750 if FILEIO else 3300})\nRUN\n'+W, '\nOUT OF MEMORY\n')
 t('jukebox tunes', 'DEMOS\n@key sssssssssss\n@enter\n@key 9\n@wait 2000\n',
   ['\n 9 THE BLUE DANUBE    STRAUSS\n', 'PRESS 1-9'], ERRORS, env=SCREEN)
+t('point', 'CLS: PIXEL 205,220: PRINT POINT(205,220);POINT( 204 , 220 );POINT(-1,5);POINT(300,5)\nPIXEL 205,220,2: PRINT POINT(205,220)', ['1000\n', '\n0\n'], ERRORS)
+t('point syntax', 'PRINT POINT(1)', 'SYNTAX ERROR')
 S = 'SHEET\n'
 t('sheet label spills', S+'@key Monthly budget\n@down', '\n 1 MONTHLY BUDGET\n', env=SCREEN)
 t('sheet label cut', S+'@key Monthly budget\n@tab\n@key 5\n@down', '\n 1 MONTHLY      5\n', env=SCREEN)

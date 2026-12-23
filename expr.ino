@@ -296,6 +296,16 @@ static short int expr4(void)
     }
 #endif
 
+    if(f == FUNC_POINT) {    // POINT(x, y): 1 if the pixel is lit, 0 if not or off the screen
+      if(!expect('(')) goto expr4_error;
+      short int x = expression();
+      if(!expect(',')) goto expr4_error;
+      short int y = expression();
+      if(!expect(')')) goto expr4_error;
+      if(expression_error || x < 0 || y < 0 || x >= TV.hres() || y >= TV.vres()) return 0;
+      return TV.get_pixel(x, y) ? 1 : 0;
+    }
+
     // String argument, handled before the generic numeric-arg path
     if(f == FUNC_LEN || f == FUNC_ASC || f == FUNC_VAL)
       return str_to_num(f);

@@ -838,6 +838,7 @@ static const unsigned char func_tab[] PROGMEM = {
   'L','E','N'+0x80,
   'A','S','C'+0x80,
   'V','A','L'+0x80,
+  'P','O','I','N','T'+0x80,
 #ifdef ENABLE_EEPROM
   'E','S','L','O','T'+0x80,
   'E','S','I','Z','E'+0x80,
@@ -862,13 +863,14 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_LEN     14
 #define FUNC_ASC     15
 #define FUNC_VAL     16
+#define FUNC_POINT   17
 #ifdef ENABLE_EEPROM
-#define FUNC_ESLOT   17
-#define FUNC_ESIZE   18
-#define FUNC_ELEN    19
-#define FUNC_UNKNOWN 20
+#define FUNC_ESLOT   18
+#define FUNC_ESIZE   19
+#define FUNC_ELEN    20
+#define FUNC_UNKNOWN 21
 #else
-#define FUNC_UNKNOWN 17
+#define FUNC_UNKNOWN 18
 #endif
 
 // Functions that return a string
@@ -1190,6 +1192,14 @@ static void scantable(const unsigned char *table)
         table_index = hi - lo;   // a token, but not one of this table's
       return;
     }
+  }
+  // Every statement that runs comes from a line crunch() has turned into tokens
+  // (DATA skips the raw rest of its line), so a statement that starts with a
+  // letter is an assignment: comparing it with each keyword's spelling would
+  // only waste about 1.5 ms per statement
+  if(table == keywords && *txtpos >= 'A' && *txtpos <= 'Z') {
+    table_index = KW_DEFAULT;
+    return;
   }
   // Text: the relational operators, ? and ', and what INPUT and READ parse
   while(1)
