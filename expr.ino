@@ -480,6 +480,10 @@ static short int expr_relop(void)
   if(expression_error) return a;
 
   ignore_blanks();
+  // Most numbers are followed by a comma or the end of the statement: only
+  // look in the table if a relational operator could start here
+  if(*txtpos != '<' && *txtpos != '>' && *txtpos != '=' && *txtpos != '!')
+    return a;
   scantable(relop_tab);
   if(table_index == RELOP_UNKNOWN)
     return a;
@@ -526,6 +530,9 @@ static short int expression(void)
   if(expression_error) return a;
   while(1) {
     ignore_blanks();
+    // AND and OR are tokens in a program, text in an INPUT reply or DATA
+    unsigned char ch = *txtpos;
+    if(ch != TOK_LOGOP + LOGOP_AND && ch != TOK_LOGOP + LOGOP_OR && ch != 'A' && ch != 'O') return a;
     scantable(logop_tab);
     if(table_index == LOGOP_UNKNOWN) return a;
     unsigned char op = table_index;

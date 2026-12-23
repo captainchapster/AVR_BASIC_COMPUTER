@@ -2,6 +2,21 @@
 
 ## Since v1.9
 
+- **The older demos are redone** to look and play like the new ones, most of them with sound:
+  - LUNAR LANDER: rough ground with a landing pad, stars, a flame and an engine rumble, sideways thrust on the arrows, a crash with debris, and levels with less fuel each time.
+  - BOUNCING BALLS (was BOUNCE BALL): five balls under gravity, each ringing its own note when it lands; Space kicks them up.
+  - RAINDROPS (was RANDOM CIRCLES): ripples spreading over the screen, with a plink for each drop.
+  - KALEIDOSCOPE (was RANDOM LINES): a bouncing line mirrored four ways, with a trail.
+  - FRACTALS (was SIERPINSKI): the triangle, a ring of pentagons and a fern; a key goes on to the next.
+  - ALIEN RAID (was SPACE INVADERS): rows of marching aliens with their thump, bombs, waves, lives and a score.
+  - GAME OF LIFE: a 30×24 grid (16×14 before) at about 1.5 s a generation (7 s before), with a tick that tells how much changed. Space or a pattern that has settled starts a new one.
+  - ODE TO JOY: the theme drawn as sheet music, with the note playing marked.
+  - PIANO: R records what you play and P plays it back with the same timing.
+  - SOUND EFFECTS: 0 plays all nine. SIMON keeps your best score.
+- **Graphics are faster.** `SPRITE` takes 0.8 ms (it was 2.3), a long `LINE` half the time it did, and `CIRCLE` a little less: they draw into the screen memory a byte at a time.
+- **Every statement is faster:** `A=B` takes 0.18 ms (it was 0.37). Expressions looked up the comparison and `AND`/`OR` tables after every value, even with nothing there to find.
+- `TONE`, `TONEW` and `NOTONE` are always there. Without `ENABLE_TONES` they make no sound, and `TONEW` still waits, so programs with sound run on a board without a buzzer.
+
 - **A missing memory card is noticed.** With pin 9 (MEM_SELECT) high and the card pulled out, `MEM` showed made-up slot figures and `ESAVE` waited for ever for the card to finish writing. Now the card has to answer before it is used: `MEM` says `NO MEMORY CARD`, and `ESAVE`, `ELOAD`, `ECHAIN`, `ELIST`, `EFORMAT`, `EPARTITION`, `EWRITE`, `EREAD`, `ESLOT`, `ESIZE`, `ELEN` and the WORDPRO and SHEET saves stop with that error. A card pulled out during a save stops it with the same error at the next write (within 20 ms) and the program in memory is kept. It takes no RAM. The emulator can model it: `--jumper` holds pin 9 high with no card in, and scripts can pull the card out with `@card out` (or `@card out N`, N ms into the line before) and put it back with `@card in`. `emulator/check.py` has four memory card tests.
 - **Short sounds always play, and for as long as asked.** `TONE` was timed by the video library in TV frames, counted at 60 a second and rounded down, so anything under 17 ms (the clock's tick, bounce and hit clicks) stopped at the next frame, anywhere from 0 to 20 ms later, and often wasn't heard, and long tones played a fifth too long. Now BASIC stops each tone at its time, to about a millisecond: a 4 ms tick measures 3 to 6 ms on the emulated chip (it was 0.4 to 18 ms) and a 200 ms tone 200 ms (it was 242). It takes no RAM: the end time is kept in the chip's spare GPIOR registers.
 - The emulator can list every tone it plays, with its length and frequency: `EMU_TONES=1`.

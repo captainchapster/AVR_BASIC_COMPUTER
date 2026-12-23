@@ -208,20 +208,21 @@ Open the built-in demo library menu to load and run example programs stored in F
 
 | Demo | What it does |
 |---|---|
-| LUNAR LANDER | Land gently: keys 0–5 set the thrust, Space is full thrust |
-| BOUNCE BALL | A sprite bouncing round the screen (it clicks off the walls) |
-| RANDOM CIRCLES, RANDOM LINES | Random graphics |
-| SIERPINSKI | The Sierpinski triangle, drawn by the chaos game |
-| SPACE INVADERS | Shoot the invaders before they land |
-| GAME OF LIFE | Conway's cellular automaton |
+| LUNAR LANDER | Land on the pad: keys 0–5 or Space set the thrust and the arrows push sideways. Each level has less fuel |
+| BOUNCING BALLS | Five balls under gravity, each ringing its own note on the floor; Space kicks them up |
+| RAINDROPS | Drops ripple out over the screen, each with a plink |
+| KALEIDOSCOPE | A line bouncing round the screen, mirrored four ways, with a trail |
+| FRACTALS | The Sierpinski triangle, a ring of pentagons and a fern, drawn by the chaos game. A key goes to the next |
+| ALIEN RAID | Shoot the marching aliens before they land; the arrows move, Space fires. Waves, lives and a score |
+| GAME OF LIFE | Conway's cellular automaton on a 30×24 grid, about a generation a second and a half. Space starts a new one |
 | WIREFRAME CUBE | A cube turning in 3D, about 6 frames a second; the arrows spin it |
 | MANDELBROT | The Mandelbrot set in whole numbers, drawn in about two minutes |
 | SPIROGRAPH | A new spirograph figure on every key |
 | TEXT ADVENTURE | *The Dark Lighthouse*: six rooms, a storm coming, and a lamp to light. Type HELP for the words it knows |
-| ODE TO JOY | Beethoven, any key stops |
-| PIANO | Play the keyboard like a piano: A–K are the white keys, W E T Y U the black, 1–3 the octave |
-| SOUND EFFECTS | Nine arcade sounds (laser, explosion, siren, coin...) with their pitch drawn as they play |
-| SIMON | Watch the lights, then repeat the tune with 1–4; it gets longer and faster |
+| ODE TO JOY | Beethoven's theme played from sheet music, with the note playing marked |
+| PIANO | Play the keyboard like a piano: A–K are the white keys, W E T Y U the black, 1–3 the octave. R records a tune and P plays it back |
+| SOUND EFFECTS | Nine arcade sounds (laser, explosion, siren, coin...) with their pitch drawn as they play; 0 plays them all |
+| SIMON | Watch the lights, then repeat the tune with 1–4; it gets longer and faster. It keeps your best score |
 | JUKEBOX | Nine tunes with a piano roll: In the Hall of the Mountain King, The Entertainer, Greensleeves, Für Elise, the Turkish March, the Can-can, Morning Mood, Bach's Toccata in D minor and The Blue Danube |
 | MUSIC MACHINE | Makes up an endless tune that always sounds right, and draws it |
 | CLOCK | An analogue clock that ticks. The board has no clock chip, so you type in the time to start it |
@@ -233,7 +234,7 @@ Open the built-in demo library menu to load and run example programs stored in F
 | ARTILLERY | Two players, two cannons and a hill: type the angle and the power, and mind the wind |
 | MORSE CODE | Type a message and hear it in Morse, or guess the letters it plays |
 
-The sound demos need `ENABLE_TONES`.
+Without `ENABLE_TONES` only the eleven from LUNAR LANDER to TEXT ADVENTURE are built in, and they run silently.
 
 #### `WORDPRO` and `SHEET`
 Two apps built into the firmware, like the word processor and spreadsheet in a Commodore Plus/4's ROM. They are written in C, so they run fast and take no room from your programs. While one runs, its document uses all the free BASIC memory, and the program you had loaded is still there when you quit. Lower case typed into them shows as capitals, as everywhere on this machine.
@@ -671,7 +672,9 @@ Open the interactive sprite bitmap editor for sprite `id`. Use WASD to move, Spa
 
 ---
 
-### Sound  *(requires `ENABLE_TONES`)*
+### Sound  *(heard with `ENABLE_TONES`)*
+
+Without `ENABLE_TONES` these commands are still accepted but make no sound; `TONEW` still waits its time, so a program keeps its rhythm.
 
 #### `TONE freq, duration`
 Play a tone at `freq` Hz for `duration` ms. Returns immediately (non-blocking): the program carries on, and the tone stops on time, to within a millisecond or two, even if it is only a few milliseconds long.
