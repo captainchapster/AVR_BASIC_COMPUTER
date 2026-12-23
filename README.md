@@ -218,7 +218,7 @@ Open the built-in demo library menu to load and run example programs stored in F
 | PIANO | Play the keyboard like a piano: A–K are the white keys, W E T Y U the black, 1–3 the octave |
 | SOUND EFFECTS | Nine arcade sounds (laser, explosion, siren, coin...) with their pitch drawn as they play |
 | SIMON | Watch the lights, then repeat the tune with 1–4; it gets longer and faster |
-| JUKEBOX | In the Hall of the Mountain King, The Entertainer and Greensleeves, with a piano roll |
+| JUKEBOX | Nine tunes with a piano roll: In the Hall of the Mountain King, The Entertainer, Greensleeves, Für Elise, the Turkish March, the Can-can, Morning Mood, Bach's Toccata in D minor and The Blue Danube |
 | MUSIC MACHINE | Makes up an endless tune that always sounds right, and draws it |
 
 The sound demos need `ENABLE_TONES`.

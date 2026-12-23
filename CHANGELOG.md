@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8 — 2026-12-23
+
+- **Six more tunes in the JUKEBOX**, nine in all: Für Elise (Beethoven), the Turkish March (Mozart), the Can-can (Offenbach), Morning Mood (Grieg), the Toccata in D minor (Bach) and The Blue Danube (Strauss), as well as In the Hall of the Mountain King, The Entertainer and Greensleeves. Press 1 to 9.
+
 ## v1.7 — 2026-12-23
 
 - **1,100 more bytes for BASIC: 6,799 free** (was 5,699). The SD card is now off by default, since the board doesn't need one: the EEPROM slots and the memory card do the saving. It also frees 11 KB of flash. To have it back, uncomment `#define ENABLE_FILEIO`; HELP lists the SD commands only when it is on. WORDPRO and SHEET get the room too: a document can now be about 6,700 characters.

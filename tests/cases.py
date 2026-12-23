@@ -237,6 +237,8 @@ t('wordpro not a document', 'B=5: EWRITE 0,B\n'+W+'@esc\n@key l', 'NO DOCUMENT T
 t('wordpro replace program', '10 PRINT 1\nESAVE\n'+W+'@key X\n@esc\n@key s', 'SLOT HOLDS A PROGRAM. REPLACE? Y/N', env=SCREEN)
 t('wordpro keeps program', '10 PRINT "KEPT"\n'+W+'@key HELLO\n@esc\n@key q\n@key y'+R, '\nKEPT\n')
 t('wordpro no memory', f'10 DIM A({2750 if FILEIO else 3300})\nRUN\n'+W, '\nOUT OF MEMORY\n')
+t('jukebox tunes', 'DEMOS\n@key sssssssssss\n@enter\n@key 9\n@wait 2000\n',
+  ['\n 9 THE BLUE DANUBE    STRAUSS\n', 'PRESS 1-9'], ERRORS, env=SCREEN)
 S = 'SHEET\n'
 t('sheet label spills', S+'@key Monthly budget\n@down', '\n 1 MONTHLY BUDGET\n', env=SCREEN)
 t('sheet label cut', S+'@key Monthly budget\n@tab\n@key 5\n@down', '\n 1 MONTHLY      5\n', env=SCREEN)
