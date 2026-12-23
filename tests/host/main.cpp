@@ -26,5 +26,6 @@ int main(){ char base; stack_top=&base; setvbuf(stdout,0,_IOFBF,1<<20); std::str
   if(l.rfind("@sd ",0)==0){ auto q=l.find(' ',4); std::string b; for(size_t i=q+1;i<l.size();i++) if(l[i]=='\\'&&l[i+1]=='n'){b+='\n';i++;} else b+=l[i]; sdf[l.substr(4,q-4)]=b; }
   else if(l=="@esc")steps.push_back("\x1b"); else if(l=="@up")steps.push_back("\x0b"); else if(l=="@enter")steps.push_back("\r");
   else if(l.rfind("@left",0)==0||l.rfind("@right",0)==0||l.rfind("@bs",0)==0){ size_t i=l.find(' '); int n=i==std::string::npos?1:atoi(l.c_str()+i); steps.push_back(std::string(n,l[1]=='l'?8:l[1]=='r'?21:127)); }
+  else if(l=="@tab")steps.push_back("\t"); else if(l=="@pgup")steps.push_back("\x19"); else if(l=="@pgdn")steps.push_back("\x1a");
   else if(l=="@down")steps.push_back("\n"); else if(l.rfind("@key ",0)==0)steps.push_back(l.substr(5)); else steps.push_back(l+"\r"); }
  setup(); while(1)loop(); }

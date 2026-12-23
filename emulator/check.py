@@ -23,9 +23,10 @@ EMU = os.environ.get('AVREMU', os.path.join(HERE, 'build', 'avremu.exe'))   # AV
 # Cases whose screens are expected to differ, and why.
 EXPECTED = {
     'the SD card is not emulated': ['SAVE LOAD', 'LOAD missing keeps prog', 'SAVE in program', 'error files'],
-    'graphics cover the text (the PC rig draws no pixels)': ['sprite survives run', 'circle edge', 'plot', 'prog CIRCLES.BAS'],
+    'graphics cover the text (the PC rig draws no pixels)': ['sprite survives run', 'circle edge', 'plot', 'prog CIRCLES.BAS',
+                                                             'prog CALC.BAS', 'prog GRAPH.BAS', 'prog ORBIT.BAS', 'prog SHEET.BAS'],
     'depends on timing or random numbers': ['prog INVADERS.BAS', 'prog LANDER.BAS', 'prog LANDER_S.BAS', 'prog MAZE.BAS',
-                                            'prog ODE_TO_JOY.BAS'],
+                                            'prog ODE_TO_JOY.BAS', 'prog WORDPRO.BAS'],
     'the PC build has a different amount of memory': ['fill memory'],
     'the real chip runs out of stack first and says NESTED TOO DEEP': ['deep parens'],
 }

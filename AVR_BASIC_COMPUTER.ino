@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v1.3"
+#define kVersion "v1.4"
 
 /*
 * Additional Libraries
@@ -77,6 +77,7 @@ boolean use_ecard = false; // set at runtime: true = external SPI EEPROM, false 
 // External usable area: 0..(8192-5), header at (8192-4)..(8192-1)
 // Internal usable area: 0..(SETTINGS_ADDR-5), header at (SETTINGS_ADDR-4)..(SETTINGS_ADDR-1)
 #define EE_MAGIC    0xB5
+#define EE_DATA_MARK 0x01   // first byte of a slot saved by EWRITE: then a 2-byte length, then the data
 #define EE_EXT_DATA (8192 - 4)
 #define EE_INT_DATA (SETTINGS_ADDR - 4)
 #endif
@@ -570,7 +571,12 @@ static unsigned char program[kRamSize];
 static unsigned char *txtpos,*list_line;
 static unsigned char expression_error;
 static unsigned char *tempsp;
-static int pending_key = -1; // one-key lookahead shared by breakcheck and INKEY
+// Keys typed while a program runs wait here, so none are lost while it is busy.
+// The ESC check (breakcheck) moves keys from the keyboard into this queue;
+// INKEY() and the line editor take them out. ESC itself sets esc_pending.
+#define KQ_SIZE 8
+static uint8_t kq[KQ_SIZE], kq_head = 0, kq_count = 0;
+static bool esc_pending = false;
 
 #define HISTORY_LEN 80
 static char    history_buf[HISTORY_LEN];
@@ -707,6 +713,8 @@ static const unsigned char keywords[] PROGMEM = {
   'E','F','O','R','M','A','T'+0x80,
   'E','S','A','V','E'+0x80,
   'E','P','A','R','T','I','T','I','O','N'+0x80,
+  'E','W','R','I','T','E'+0x80,
+  'E','R','E','A','D'+0x80,
 #endif
   'E','L','S','E'+0x80,
   'C','L','S'+0x80,
@@ -754,7 +762,7 @@ enum {
   KW_TONEW, KW_TONE, KW_NOTONE,
 #endif
 #ifdef ENABLE_EEPROM
-  KW_ECHAIN, KW_ELIST, KW_ELOAD, KW_EFORMAT, KW_ESAVE, KW_EPARTITION,
+  KW_ECHAIN, KW_ELIST, KW_ELOAD, KW_EFORMAT, KW_ESAVE, KW_EPARTITION, KW_EWRITE, KW_EREAD,
 #endif
   KW_ELSE,
   KW_CLS, KW_LOCATE,
@@ -829,6 +837,11 @@ static const unsigned char func_tab[] PROGMEM = {
   'L','E','N'+0x80,
   'A','S','C'+0x80,
   'V','A','L'+0x80,
+#ifdef ENABLE_EEPROM
+  'E','S','L','O','T'+0x80,
+  'E','S','I','Z','E'+0x80,
+  'E','L','E','N'+0x80,
+#endif
   0
 };
 #define FUNC_PEEK    0
@@ -848,7 +861,14 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_LEN     14
 #define FUNC_ASC     15
 #define FUNC_VAL     16
+#ifdef ENABLE_EEPROM
+#define FUNC_ESLOT   17
+#define FUNC_ESIZE   18
+#define FUNC_ELEN    19
+#define FUNC_UNKNOWN 20
+#else
 #define FUNC_UNKNOWN 17
+#endif
 
 // Functions that return a string
 static const unsigned char strfunc_tab[] PROGMEM = {
@@ -934,7 +954,7 @@ static unsigned char *sp1;
 #define MAX_ARRAYS 8
 struct array_entry_t {
   unsigned char  name;   // 'A'..'Z'
-  uint8_t        size;   // element count (1..255)
+  uint16_t       size;   // element count (as many as fit in memory)
   unsigned char *data;   // pointer into program[] below variables_begin
 };
 static struct array_entry_t array_tab[MAX_ARRAYS];
@@ -967,6 +987,7 @@ static const unsigned char ee_eachMsg[]   PROGMEM = " BYTES EACH)";
 static const unsigned char ee_emptyMsg[]  PROGMEM = "EMPTY";
 static const unsigned char ee_usedMsg[]   PROGMEM = " SLOTS USED";
 static const unsigned char ee_bytesMsg2[] PROGMEM = " BYTES";
+static const unsigned char ee_dataMsg[]   PROGMEM = " DATA";
 #endif
 static const unsigned char breakmsg[]         PROGMEM = "BREAK";
 static const unsigned char tryagainmsg[]      PROGMEM = ". TRY AGAIN.";
@@ -1026,6 +1047,8 @@ enum {
   ERR_WRITE,
   ERR_CARD,
   ERR_FEATURE,
+  ERR_ISDATA,
+  ERR_MISMATCH,
 };
 static const char err_msgs[] PROGMEM =
   "SYNTAX ERROR\0"
@@ -1054,12 +1077,14 @@ static const char err_msgs[] PROGMEM =
   "SPRITE NOT DEFINED\0"
   "NO SUCH SLOT\0"
   "SLOT IS EMPTY\0"
-  "PROGRAM TOO BIG FOR SLOT\0"
+  "TOO BIG FOR SLOT\0"
   "BAD FILE NAME\0"
   "FILE NOT FOUND\0"
   "CANNOT WRITE FILE\0"
   "SD CARD NOT READY\0"
-  "NOT AVAILABLE\0";
+  "NOT AVAILABLE\0"
+  "SLOT HOLDS DATA\0"
+  "DATA DOES NOT MATCH\0";
 static unsigned char *err_pos;   // where in the text the error was found
 
 // Record an error. The first one wins, as later ones are usually a consequence.
@@ -1522,7 +1547,7 @@ static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len
     unsigned char c;
     ln_goto(pos);
 
-    if(pending_key == -1 && !keyboard.available()) {
+    if(!kq_count && !esc_pending && !keyboard.available()) {
       bool cur_on = true;     // visible straight away, so it can be followed while moving
       unsigned long blink_ms = millis();
       cursor_toggle();
@@ -1535,7 +1560,9 @@ static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len
       }
       if(cur_on) cursor_toggle();
     }
-    if(pending_key != -1) { c = pending_key; pending_key = -1; }
+    // keys queued while a program ran come first, then the keyboard
+    if(esc_pending) { esc_pending = false; c = KEY_ESC; }
+    else if(kq_count) c = kq_pop();
     else c = kb_read();
 
     switch(c)
@@ -1881,15 +1908,10 @@ static short int expr4(void)
     // Zero-argument functions — handle before the '(' check
     if(f == FUNC_INKEY) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-      if(pending_key == -1 && keyboard.available())
-        pending_key = (unsigned char)kb_read();
-      // ESC stays in pending_key for breakcheck, so it always stops the program
-      if(pending_key != -1 && pending_key != KEY_ESC) {
-        short int k = (short int)pending_key;
-        pending_key = -1;
-        return k;
-      }
-      return 0;
+      kq_drain();
+      if(esc_pending) return 0;   // left for breakcheck, so ESC always stops the program
+      int k = kq_pop();
+      return k < 0 ? 0 : (short int)k;
     }
     if(f == FUNC_MILLIS) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
@@ -1903,6 +1925,13 @@ static short int expr4(void)
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
       return (short int)(TV.vres() / FONT_H);
     }
+#ifdef ENABLE_EEPROM
+    if(f == FUNC_ESIZE) {    // bytes in each EEPROM slot
+      if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+      refresh_ecard();
+      return (short int)ee_slot_size(ee_slot_count());
+    }
+#endif
 
     // String argument, handled before the generic numeric-arg path
     if(f == FUNC_LEN || f == FUNC_ASC || f == FUNC_VAL)
@@ -1957,6 +1986,27 @@ static short int expr4(void)
 
     case FUNC_COS:
       return sin_deg(a % 360 + 90);
+
+#ifdef ENABLE_EEPROM
+    case FUNC_ESLOT:         // what slot a holds: 0 empty, 1 program, 2 data; -1 no such slot
+      {
+        refresh_ecard();
+        uint8_t sc = ee_slot_count();
+        if(a < 0 || a >= (short int)sc) return -1;
+        uint8_t first = ee_read((long)a * ee_slot_size(sc));
+        if(first == 0x00 || first == 0xFF) return 0;
+        return first == EE_DATA_MARK ? 2 : 1;
+      }
+    case FUNC_ELEN:          // bytes of data EWRITE saved in slot a, 0 if it holds none
+      {
+        refresh_ecard();
+        uint8_t sc = ee_slot_count();
+        if(a < 0 || a >= (short int)sc) { fail(ERR_SLOT); return 0; }
+        long base = (long)a * ee_slot_size(sc);
+        if(ee_read(base) != EE_DATA_MARK) return 0;
+        return (short int)(ee_read(base + 1) + 256 * ee_read(base + 2));
+      }
+#endif
     }
   }
 
@@ -2156,6 +2206,7 @@ void loop()
   boolean isDigital;
   boolean alsoWait;
   boolean chainRun;        // CHAIN/ECHAIN: run the program once loaded
+  boolean dataWrite;       // EWRITE (true) or EREAD
   unsigned char nextVar = 0;
   uint8_t edit_len = 0;    // EDIT: length of the line waiting at the prompt
   int val;
@@ -2703,6 +2754,10 @@ interperateAtTxtpos:
     goto elist;
   case KW_EPARTITION:
     goto epartition;
+  case KW_EWRITE:
+  case KW_EREAD:
+    dataWrite = (table_index == KW_EWRITE);
+    goto edata;
 #endif
 
   case KW_SEDIT:
@@ -2837,7 +2892,10 @@ elist:
         printnum(s); outchar(':'); outchar(' ');
         int used = ee_slot_used(s, ss);
         if (used == 0) printmsgNoNL(ee_emptyMsg);
-        else { printnum(used); printmsgNoNL(ee_bytesMsg2); }
+        else {
+          printnum(used); printmsgNoNL(ee_bytesMsg2);
+          if (ee_read((long)s * ss) == EE_DATA_MARK) printmsgNoNL(ee_dataMsg);
+        }
         line_terminator();
         if (breakcheck()) goto execnextline;
       }
@@ -2847,6 +2905,7 @@ elist:
       val = expression();
       if (expression_error || val < 0 || val >= (int)sc) FAIL(ERR_SLOT);
       long base = (long)val * ss;
+      if (ee_read(base) == EE_DATA_MARK) FAIL(ERR_ISDATA);
       for (int i = 0; i < ss; i++) {
         if (breakcheck()) break;
         uint8_t b = ee_read(base + i);
@@ -2960,6 +3019,7 @@ eload:
       if (expression_error || slot < 0 || slot >= (int)sc) FAIL(ERR_SLOT);
     }
     if (ee_slot_used(slot, ss) == 0) FAIL(ERR_EMPTY);   // keep the current program
+    if (ee_read((long)slot * ss) == EE_DATA_MARK) FAIL(ERR_ISDATA);
     clear_program();
     runAfterLoad = chainRun;
     eepos     = (long)slot * ss;
@@ -2968,6 +3028,64 @@ eload:
     inhibitOutput = true;
   }
   goto warmstart;
+
+edata:
+  // EWRITE slot, items   — save numbers, strings and whole arrays in a slot
+  // EREAD slot, items    — load them back; the list must match what was saved
+  // Items: A (a number), A$ (a string), A() (an array). The slot holds
+  // EE_DATA_MARK, the length (2 bytes, low first), then the items in order.
+  refresh_ecard();
+  {
+    uint8_t sc = ee_slot_count();
+    int ss = ee_slot_size(sc);
+    expression_error = 0;
+    val = expression();
+    if (expression_error) goto qwhat;
+    if (val < 0 || val >= (int)sc) FAIL(ERR_SLOT);
+    long base = (long)val * ss;
+    ignore_blanks();
+    if (*txtpos != ',') goto qwhat;
+    unsigned char *list = ++txtpos;
+    // First pass: check the list and add up its size
+    long total = 0;
+    while (true) {
+      uint16_t n;
+      if (!data_item(&n)) goto report;
+      total += n;
+      ignore_blanks();
+      if (*txtpos != ',') break;
+      txtpos++;
+    }
+    if (!at_eol()) goto qwhat;
+    unsigned char *after = txtpos;
+    if (dataWrite) {
+      if (total + 3 > ss) FAIL(ERR_TOOBIG);
+      unsigned char head[3] = { EE_DATA_MARK, (unsigned char)(total & 0xFF), (unsigned char)(total >> 8) };
+      ee_write_block(base, head, 3);
+    } else {
+      uint8_t first = ee_read(base);
+      if (first == 0x00 || first == 0xFF) FAIL(ERR_EMPTY);
+      if (first != EE_DATA_MARK || ee_read(base + 1) + 256L * ee_read(base + 2) != total) FAIL(ERR_MISMATCH);
+    }
+    // Second pass: copy each item
+    long addr = base + 3;
+    txtpos = list;
+    while (true) {
+      uint16_t n;
+      unsigned char *p = data_item(&n);
+      if (dataWrite) ee_write_block(addr, p, n);
+      else {
+        for (uint16_t i = 0; i < n; i++) p[i] = ee_read(addr + i);
+        if (n == STRING_SIZE && p >= string_begin && p < variables_begin) p[STRING_SIZE - 1] = 0;
+      }
+      addr += n;
+      ignore_blanks();
+      if (*txtpos != ',') break;
+      txtpos++;
+    }
+    txtpos = after;
+  }
+  goto run_next_statement;
 #endif /* ENABLE_EEPROM */
 
 input:
@@ -3706,7 +3824,7 @@ dim_stmt:
     txtpos++;
     expression_error = 0;
     short int arr_size = expression();
-    if(expression_error || arr_size <= 0 || arr_size > 255) FAIL(ERR_VALUE);
+    if(expression_error || arr_size <= 0) FAIL(ERR_VALUE);
     if(*txtpos != ')') goto qwhat;
     txtpos++;
     if(!at_eol()) goto qwhat;
@@ -3714,7 +3832,7 @@ dim_stmt:
     // Check for existing array with the same name
     for(uint8_t i = 0; i < num_arrays; i++) {
       if(array_tab[i].name == arr_name) {
-        if(array_tab[i].size != (uint8_t)arr_size) FAIL(ERR_REDIM); // can't resize while running
+        if(array_tab[i].size != (uint16_t)arr_size) FAIL(ERR_REDIM); // can't resize while running
         unsigned char *p = array_tab[i].data;
         memset(p, 0, (unsigned int)arr_size * 2);
         goto run_next_statement; // already allocated, just cleared
@@ -3724,12 +3842,12 @@ dim_stmt:
     // New allocation: carve from arrays_top downward
     if(num_arrays >= MAX_ARRAYS) FAIL(ERR_ARRAYS);
     unsigned int bytes = (unsigned int)arr_size * 2;
-    if(arrays_top - program_end < (int)bytes + MIN_FREE) goto qsorry;
+    if((long)(arrays_top - program_end) < (long)bytes + MIN_FREE) goto qsorry;
 
     arrays_top -= bytes;
     { unsigned char *p = arrays_top; for(unsigned int j = 0; j < bytes; j++) *p++ = 0; }
     array_tab[num_arrays].name = arr_name;
-    array_tab[num_arrays].size = (uint8_t)arr_size;
+    array_tab[num_arrays].size = (uint16_t)arr_size;
     array_tab[num_arrays].data = arrays_top;
     num_arrays++;
   }
@@ -4372,8 +4490,10 @@ static int kb_read() {
     if (k == PS2_LEFTARROW)  return KEY_LEFT;   // before backspace: they'd share a code
     if (k == PS2_RIGHTARROW) return KEY_RIGHT;
     if (k == 0x7F) k = 0x08;  // PS2 library sends DEL for backspace; interpreter wants CTRLH
-    // Keep only: printable ASCII (0x20-0x7E), backspace (0x08), NL (0x0A), CR (0x0D), ESC (0x1B), UP arrow (0x0B).
-    if (k > 0 && k < 0x20 && k != 0x08 && k != 0x0A && k != 0x0D && k != 0x1B && k != KEY_UP)
+    // Keep only: printable ASCII (0x20-0x7E), backspace (0x08), TAB (0x09), NL (0x0A), CR (0x0D),
+    // ESC (0x1B), the arrows, and PgUp/PgDn (25/26), which programs can read with INKEY().
+    if (k > 0 && k < 0x20 && k != 0x08 && k != TAB && k != 0x0A && k != 0x0D && k != 0x1B && k != KEY_UP
+        && k != PS2_PAGEUP && k != PS2_PAGEDOWN)
         k = 0;
     return k;
 }
@@ -4548,7 +4668,7 @@ static void print_welcome_setup()
   uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;
   uint8_t name_len = strlen_P((const char *)wl_name);
 
-  // "**** AVR BASIC COMPUTER V1.3 ****", with fewer stars if the line is narrow
+  // "**** AVR BASIC COMPUTER V1.4 ****", with fewer stars if the line is narrow
   uint8_t stars = cols > name_len + 3 ? (cols - name_len - 2) / 2 : 0;
   if (stars > 4) stars = 4;
   g_cur_x = 0; g_cur_y = 0;
@@ -4597,6 +4717,45 @@ static void ee_write(long addr, uint8_t v) {
   if (use_ecard) disk1.write(addr, v);
   else           EEPROM.update((int)addr, v);  // skips unchanged bytes: faster, less wear
 }
+// Write n bytes, a 32-byte page at a time, skipping pages that already hold them.
+// The memory card writes a whole page in one go; the internal EEPROM a byte at a time.
+static void ee_write_block(long addr, const unsigned char *src, uint16_t n) {
+  while (n) {
+    uint16_t chunk = 32 - (uint16_t)(addr & 31);
+    if (chunk > n) chunk = n;
+    uint16_t i = 0;
+    while (i < chunk && ee_read(addr + i) == src[i]) i++;
+    if (i < chunk) {
+      if (use_ecard) disk1.write(addr, (byte *)src, (int)chunk);
+      else for (i = 0; i < chunk; i++) EEPROM.update((int)(addr + i), src[i]);
+    }
+    addr += chunk; src += chunk; n -= chunk;
+  }
+}
+// One item of an EWRITE/EREAD list: A() an array, A$ a string, A a number.
+// Returns where its bytes are in RAM, or NULL with the error set.
+static unsigned char *data_item(uint16_t *len) {
+  ignore_blanks();
+  if (*txtpos < 'A' || *txtpos > 'Z') { fail(ERR_SYNTAX); return NULL; }
+  unsigned char v = *txtpos++;
+  if (*txtpos == '$') {
+    txtpos++;
+    *len = STRING_SIZE;
+    return string_begin + (v - 'A') * STRING_SIZE;
+  }
+  if (*txtpos == '(') {
+    txtpos++;
+    ignore_blanks();
+    if (*txtpos != ')') { fail(ERR_SYNTAX); return NULL; }
+    txtpos++;
+    for (uint8_t i = 0; i < num_arrays; i++)
+      if (array_tab[i].name == v) { *len = array_tab[i].size * 2; return array_tab[i].data; }
+    fail(ERR_NODIM);
+    return NULL;
+  }
+  *len = VAR_SIZE;
+  return variables_begin + (v - 'A') * VAR_SIZE;
+}
 static int ee_data_area() {
   return use_ecard ? EE_EXT_DATA : EE_INT_DATA;
 }
@@ -4614,6 +4773,10 @@ static int ee_slot_used(int slot, int ss) {
   long base = (long)slot * ss;
   uint8_t first = ee_read(base);
   if (first == 0x00 || first == 0xFF) return 0;
+  if (first == EE_DATA_MARK) {
+    long n = 3 + ee_read(base + 1) + 256L * ee_read(base + 2);
+    return n < ss ? (int)n : ss;
+  }
   for (int i = 1; i < ss; i++) {
     if (ee_read(base + i) == 0x00) return i;
   }
@@ -4713,19 +4876,29 @@ void setup()
 
 
 /***********************************************************/
-static unsigned char breakcheck(void)
+// Move every key from the keyboard into the queue, so ESC is never buried
+// behind other keys. ESC empties the queue: the keys typed before it are dropped.
+static void kq_drain(void)
 {
-  // Drain the entire keyboard buffer every call so ESC is never buried behind
-  // other keys. ESC breaks immediately; any other non-null key (including CR/NL)
-  // is kept in pending_key so INKEY() sees it.
   while (keyboard.available()) {
     int k = kb_read();
-    if (k == KEY_ESC) { pending_key = -1; return 1; }
-    if (k != 0) pending_key = k;
+    if (k == KEY_ESC) { esc_pending = true; kq_count = 0; }
+    else if (k != 0 && kq_count < KQ_SIZE) { kq[(kq_head + kq_count) % KQ_SIZE] = k; kq_count++; }
   }
-  // Also check a key that was pre-loaded into pending_key by a prior INKEY() path.
-  if (pending_key == KEY_ESC) { pending_key = -1; return 1; }
-  if (pending_key == 0) pending_key = -1;
+}
+// The next key from the queue, or -1.
+static int kq_pop(void)
+{
+  if (!kq_count) return -1;
+  int k = kq[kq_head];
+  kq_head = (kq_head + 1) % KQ_SIZE;
+  kq_count--;
+  return k;
+}
+static unsigned char breakcheck(void)
+{
+  kq_drain();
+  if (esc_pending) { esc_pending = false; return 1; }
   return 0;
 }
 // Pause for ms milliseconds. Returns true if ESC was pressed.
@@ -4769,12 +4942,9 @@ static int inchar()
 
   case kStreamSerial:
   default:
-    while(pending_key == -1 && !keyboard.available()) {}
-    if(pending_key != -1) {
-      int k = pending_key;
-      pending_key = -1;
-      return k;
-    }
+    while(!kq_count && !esc_pending && !keyboard.available()) {}
+    if(esc_pending) { esc_pending = false; return KEY_ESC; }
+    if(kq_count) return kq_pop();
     return kb_read();
   }
 

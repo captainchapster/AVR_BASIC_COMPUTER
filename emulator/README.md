@@ -63,7 +63,7 @@ For scripts and tests, `--headless` types what it reads from standard input and 
 echo PRINT 2+3 | emulator\build\avremu.exe --headless
 ```
 
-Script lines use the vocabulary of `tests/cases.py`. A plain line is typed and followed by Enter. The special lines are `@esc`, `@up`, `@down`, `@enter`, `@left N`, `@right N`, `@bs N`, `@key TEXT` (text without Enter) and `@wait N` (let N emulated milliseconds pass). Nothing is typed before the first prompt. Before each line the emulator waits until BASIC is at its prompt, or until a running program checks the keyboard. A run ends when everything is typed and BASIC is back at its prompt, so end a script that runs a program with `@esc`. Options: `--card` inserts the memory card, and `--timeout S` sets the most emulated seconds to run (default 120).
+Script lines use the vocabulary of `tests/cases.py`. A plain line is typed and followed by Enter. The special lines are `@esc`, `@up`, `@down`, `@enter`, `@left N`, `@right N`, `@bs N`, `@tab`, `@pgup`, `@pgdn`, `@key TEXT` (text without Enter, typed fast, a key every 2 ms) and `@wait N` (let N emulated milliseconds pass). Nothing is typed before the first prompt. Before each line the emulator waits until BASIC is at its prompt, or until a running program checks the keyboard. A run ends when everything is typed and BASIC is back at its prompt, so end a script that runs a program with `@esc`. Options: `--card` inserts the memory card, `--timeout S` sets the most emulated seconds to run (default 120), and `--shot FILE.bmp` saves the final screen as a picture.
 
 These environment variables help with debugging the firmware:
 

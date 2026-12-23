@@ -12,6 +12,10 @@ static uint8_t ee_slot_count();
 static int ee_slot_size(uint8_t sc);
 static int ee_slot_used(int slot, int ss);
 static int count_save_bytes();
+static void kq_drain(void);
+static int kq_pop(void);
+static void ee_write_block(long addr, const unsigned char *src, uint16_t n);
+static unsigned char *data_item(uint16_t *len);
 static void tv_print_pgm_upper(const char *p);
 
 #include "../../AVR_BASIC_COMPUTER.ino"

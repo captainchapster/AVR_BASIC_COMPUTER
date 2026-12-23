@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## v1.4 — 2026-12-23
 
+- **Apps to load, in `programs/`:** WORDPRO (a word processor), SHEET (a spreadsheet), CALC (a 12-digit calculator), GRAPH (plots up to four curves, finds where they cross zero and traces them) and ORBIT (fire a cannonball round the Earth). `programs/README.md` lists them all, with how to load them.
+- **Programs can save their data**, in an EEPROM slot or on the memory card: `EWRITE slot, A(), B, C$` saves numbers, strings and whole arrays, and `EREAD` reads them back. `ESLOT(n)` says whether a slot is empty or holds a program or data, `ESIZE()` gives the slot size and `ELEN(n)` the length of the data in one. `ELIST` marks data slots `DATA`. New errors `SLOT HOLDS DATA` and `DATA DOES NOT MATCH`; `PROGRAM TOO BIG FOR SLOT` is now `TOO BIG FOR SLOT`.
+- **Keys aren't lost while a program is busy.** They wait in a queue of 8 for `INKEY()`; before, only the last one was kept.
+- `INKEY()` now returns Tab (9), Page Up (25) and Page Down (26).
+- `DIM` arrays can be bigger than 255 elements: the limit is free memory.
 - **`flash.py`** (or double-click `flash.bat`): builds the firmware and flashes it through a USBasp in one step, with a progress bar, with the board settings fixed so nothing has to be picked in the Arduino IDE. It checks the chip first, and asks before a flash that would erase the saved programs and SETTINGS. `--fuses` sets up a new chip.
 - `emulator/build.py` uses the same fixed board settings, so the emulator always runs exactly the firmware that gets flashed.
 

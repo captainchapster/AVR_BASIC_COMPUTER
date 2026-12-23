@@ -59,7 +59,7 @@ Edit the `#define` block near the top of `AVR_BASIC_COMPUTER.ino`:
 
 | Define | Default | What it adds |
 |---|---|---|
-| `ENABLE_EEPROM` | **on** | `ESAVE` / `ELOAD` / `ELIST` / `EFORMAT` / `ECHAIN` |
+| `ENABLE_EEPROM` | **on** | `ESAVE` / `ELOAD` / `ELIST` / `EFORMAT` / `ECHAIN`, and `EWRITE` / `EREAD` for data |
 | `ENABLE_FILEIO` | **on** | `LOAD` / `SAVE` / `FILES` / `CHAIN` via SD card (+9 KB flash) |
 | `ENABLE_TONES` | **on** | `TONE` / `TONEW` / `NOTONE` via piezo (+1.5 KB flash) |
 
@@ -265,6 +265,8 @@ Execute `statement` if `expr` is non-zero, otherwise the `ELSE` branch (if prese
 
 #### `FOR var = start TO end [STEP n]` / `NEXT [var]`
 Count-controlled loop. `NEXT` without a variable closes the innermost loop. `STEP` defaults to 1 if omitted. Negative step counts down.
+
+As on the Commodore 64, the test is made at `NEXT`, so the body always runs at least once: `FOR I = 5 TO 3` runs once with `I = 5`. Guard a loop that may have nothing to do with `IF`.
 ```basic
 10 FOR I = 1 TO 5
 20   PRINT I
@@ -300,7 +302,7 @@ Assign a value to a variable. `LET` is optional.
 ```
 
 #### `DIM name(size)`
-Declare a 1-D integer array of `size` elements, indexed `0` to `size-1`. Maximum 255 elements per array, 8 arrays total. Array data is carved out of free program memory (shown by `MEM`).
+Declare a 1-D integer array of `size` elements, indexed `0` to `size-1`. Each element takes 2 bytes, so the size is limited only by free memory; there can be 8 arrays. Array data is carved out of free program memory (shown by `MEM`).
 
 Read an element with `name(index)` anywhere an expression is expected. Write with `name(index) = expr`.
 
@@ -396,7 +398,9 @@ Milliseconds elapsed since boot (wraps at 32767 due to 16-bit integer).
 ```
 
 #### `INKEY()`
-Return the ASCII code of the next key in the keyboard buffer, or 0 if no key is waiting. Does not block. The arrow keys return 11 (up), 10 (down), 29 (left) and 28 (right).
+Return the ASCII code of the next key in the keyboard buffer, or 0 if no key is waiting. Does not block. Letters come back in lower case. The arrow keys return 11 (up), 10 (down), 29 (left) and 28 (right); Enter 13, Backspace 8, Tab 9, Page Up 25 and Page Down 26. Esc is never returned: it stops the program.
+
+Keys typed while the program is busy wait in a queue of 8, so fast typing isn't lost.
 ```basic
 10 K = INKEY()
 20 IF K = 0 GOTO 10
@@ -632,7 +636,7 @@ Stop any currently playing tone.
 
 ### EEPROM Storage  *(requires `ENABLE_EEPROM`)*
 
-The EEPROM can be split into equal numbered slots, each holding one program. Slot numbers start at 0, and commands use slot 0 if you leave the number out. With a memory card inserted (pin 9 high) all commands use the card, otherwise the chip's internal EEPROM.
+The EEPROM can be split into equal numbered slots, each holding one program or a program's data. Slot numbers start at 0, and commands use slot 0 if you leave the number out. With a memory card inserted (pin 9 high) all commands use the card, otherwise the chip's internal EEPROM.
 
 #### `EPARTITION [n]`
 Split the EEPROM into `n` equal slots (default 1). **Erases everything on it.**
@@ -651,6 +655,23 @@ List all slots and their sizes, or print the program stored in one slot.
 
 #### `EFORMAT [slot]`
 Erase all slots, or just one. Progress dots are shown.
+
+#### `EWRITE slot, item [, item ...]`
+Save a program's data in a slot: numbers (`A`), strings (`A$`) and whole arrays (`A()`), in any mix. Only the bytes that changed are written, so saving again is quick. `ELIST` shows the slot as `DATA`.
+```basic
+10 DIM S(10)
+20 EWRITE 1, S(), N, N$
+```
+
+#### `EREAD slot, item [, item ...]`
+Read them back. The list must match the one given to `EWRITE` (same arrays, same sizes), or it fails with `DATA DOES NOT MATCH` and nothing changes.
+```basic
+10 DIM S(10)
+20 IF ELEN(1) = 55 THEN EREAD 1, S(), N, N$
+```
+
+#### `ESLOT(slot)` / `ESIZE()` / `ELEN(slot)`
+`ESLOT` says what a slot holds: 0 empty, 1 a program, 2 data, or -1 if there is no such slot. `ESIZE()` is the size of each slot in bytes. `ELEN` is the number of bytes of data in a slot (0 if it holds no data), so a program can check a slot is its own before reading it: a number takes 2 bytes, a string 33, an array 2 per element, and a slot needs 3 more for itself.
 
 ---
 
@@ -692,7 +713,9 @@ If a program was running, the message includes the line, as in `DIVISION BY ZERO
 | `INDEX OUT OF RANGE` | Array index below 0 or beyond the size |
 | `TOO MANY ARRAYS` / `TOO MANY SPRITES` | The limits are 8 arrays and 16 sprites |
 | `SPRITE NOT DEFINED` | Use `SDEF` or `SEDIT` first |
-| `NO SUCH SLOT`, `SLOT IS EMPTY`, `PROGRAM TOO BIG FOR SLOT` | EEPROM slot problems |
+| `NO SUCH SLOT`, `SLOT IS EMPTY`, `TOO BIG FOR SLOT` | EEPROM slot problems |
+| `SLOT HOLDS DATA` | `ELOAD`, `ECHAIN` or `ELIST n` on a slot saved with `EWRITE` |
+| `DATA DOES NOT MATCH` | `EREAD` on a slot holding a program, or data of another size |
 | `SD CARD NOT READY`, `FILE NOT FOUND`, `BAD FILE NAME`, `CANNOT WRITE FILE` | SD card problems |
 | `NOT AVAILABLE` | The feature was turned off when the firmware was built |
 | `BREAK` | ESC stopped the program |
@@ -701,7 +724,7 @@ If a program was running, the message includes the line, as in `DIVISION BY ZERO
 
 ## Example Programs
 
-The built-in `DEMOS` menu contains ready-to-run programs (Lunar Lander, Space Invaders, Game of Life, and more). The examples below are shorter programs you can type in to explore specific features.
+The built-in `DEMOS` menu contains ready-to-run programs (Lunar Lander, Space Invaders, Game of Life, and more). [`programs/`](programs/README.md) has larger ones to load: a word processor, a spreadsheet, a calculator, a graph plotter and an orbit simulator, as well as games. The examples below are shorter programs you can type in to explore specific features.
 
 ---
 

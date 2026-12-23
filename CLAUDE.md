@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.3) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
+AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.4) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
 
 ## Build & Deploy
 

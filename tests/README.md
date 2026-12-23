@@ -25,7 +25,7 @@ Lines are typed one at a time, each followed by Enter. Special lines:
 | Line | Effect |
 |---|---|
 | `@esc` | press ESC |
-| `@up`, `@down`, `@enter` | press that key |
+| `@up`, `@down`, `@enter`, `@tab`, `@pgup`, `@pgdn` | press that key |
 | `@left 3`, `@right 3`, `@bs 3` | press an arrow or Backspace 3 times |
 | `@key x` | press keys without Enter |
 | `@sd NAME text` | put a file on the SD card (`\n` for a new line) |

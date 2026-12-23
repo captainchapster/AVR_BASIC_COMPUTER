@@ -67,7 +67,24 @@ static void audio_count(int16_t s) {
     snd_last = s;
 }
 
-static int headless(const char *elf, double timeout_s, bool card) {
+// The screen as a .bmp picture, 2 pixels wide and 2 high for each of the machine's.
+static void save_bmp(const std::string &path) {
+    const uint8_t *fb; int w, h;
+    if (!M.screen(fb, w, h)) return;
+    int W = w * 8 * 2, H = h * 2, row = W * 3;
+    std::vector<uint8_t> img(54 + row * H);
+    auto put32 = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) img[at + i] = v >> (8 * i); };
+    img[0] = 'B'; img[1] = 'M'; put32(2, img.size()); put32(10, 54); put32(14, 40);
+    put32(18, W); put32(22, H); img[26] = 1; img[28] = 24;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            uint8_t v = M.pixel(x / 2, h - 1 - y / 2) ? 235 : 0;
+            uint8_t *p = &img[54 + y * row + x * 3]; p[0] = p[1] = p[2] = v;
+        }
+    write_file(path, img.data(), img.size());
+}
+
+static int headless(const char *elf, double timeout_s, bool card, const std::string &shot) {
     std::string err = M.load_elf(elf);
     if (!err.empty()) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
     M.card_in = card;
@@ -93,6 +110,7 @@ static int headless(const char *elf, double timeout_s, bool card) {
     }
     bool timed_out = M.cpu.cyc >= limit;
     printf("%s", M.screen_text().c_str());
+    if (!shot.empty()) save_bmp(shot);
     if (timed_out) printf("<TIMEOUT>\n");
     if (getenv("EMU_DEBUG")) fprintf(stderr, "typist %d kbq %d rx %d track_sp %04X track_pc %05X pc %05X sp %04X\n", (int)M.typist.size(), (int)M.kbq.size(), (int)M.cpu.rx.size(), M.cpu.track_sp, M.cpu.track_pc * 2, M.cpu.pc * 2, M.cpu.sp());
     if (M.audio_on)
@@ -380,7 +398,7 @@ static int gui(const char *elf, const std::string &type_file) {
 }
 
 int main(int argc, char **argv) {
-    std::string elf = exe_dir() + "\\firmware.elf", type_file;
+    std::string elf = exe_dir() + "\\firmware.elf", type_file, shot;
     bool hl = false, card = false;
     double timeout = 120;
     for (int i = 1; i < argc; i++) {
@@ -388,6 +406,7 @@ int main(int argc, char **argv) {
         if (a == "--headless") hl = true;
         else if (a == "--card") card = true;
         else if (a == "--timeout" && i + 1 < argc) timeout = atof(argv[++i]);
+        else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a.size() > 4 && _stricmp(a.c_str() + a.size() - 4, ".elf") == 0) elf = a;
         else type_file = a;   // a program to type in once BASIC is ready
     }
@@ -398,7 +417,7 @@ int main(int argc, char **argv) {
             freopen("CONOUT$", "w", stderr);
             if (GetFileType(GetStdHandle(STD_INPUT_HANDLE)) == FILE_TYPE_UNKNOWN) freopen("CONIN$", "r", stdin);
         }
-        return headless(elf.c_str(), timeout, card);
+        return headless(elf.c_str(), timeout, card, shot);
     }
     return gui(elf.c_str(), type_file);
 }

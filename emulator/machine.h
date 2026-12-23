@@ -320,6 +320,9 @@ struct Machine : Board {
         else if (l == "@up") rep(0x75, true, 1);
         else if (l == "@down") rep(0x72, true, 1);
         else if (l == "@enter") rep(0x5A, false, 1);
+        else if (l == "@tab") rep(0x0D, false, 1);
+        else if (l == "@pgup") rep(0x7D, true, 1);
+        else if (l == "@pgdn") rep(0x7A, true, 1);
         else if (l.rfind("@left", 0) == 0) rep(0x6B, true, count());
         else if (l.rfind("@right", 0) == 0) rep(0x74, true, count());
         else if (l.rfind("@bs", 0) == 0) rep(0x66, false, count());
