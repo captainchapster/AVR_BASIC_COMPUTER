@@ -1,6 +1,6 @@
 # Changelog
 
-## Since v1.9
+## v1.10 — 2026-12-24
 
 - **The older demos are redone** to look and play like the new ones, most of them with sound:
   - LUNAR LANDER: rough ground with a landing pad, stars, a flame and an engine rumble, sideways thrust on the arrows, a crash with debris, and levels with less fuel each time.

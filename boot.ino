@@ -161,8 +161,8 @@ static void print_welcome_setup()
   uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;
   uint8_t name_len = strlen_P((const char *)wl_name);
 
-  // "**** AVR BASIC COMPUTER V1.9 ****", with fewer stars if the line is narrow
-  uint8_t stars = cols > name_len + 3 ? (cols - name_len - 2) / 2 : 0;
+  // "**** AVR BASIC COMPUTER V1.10 ****", with fewer stars if the line is narrow
+  uint8_t stars = cols > name_len + 3 ? (cols - name_len - 3) / 2 : 0;   // leaves the last column free
   if (stars > 4) stars = 4;
   g_cur_x = 0; g_cur_y = 0;
   banner_indent(name_len + (stars ? 2 * stars + 2 : 0));
