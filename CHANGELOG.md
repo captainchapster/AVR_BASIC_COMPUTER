@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.5 — 2026-12-23
+
+- **Programs take about a fifth less memory.** Keywords are now stored as one-byte tokens, as on a C64 or BBC Micro. The BASIC WORDPRO takes 850 bytes less and SHEET 1029. `LIST`, `EDIT`, `SAVE` and `ESAVE` spell the keywords out again, so listings look the same and saved programs stay plain text: programs saved before this version load as they are. A filename typed without quotes, such as `LOAD ORBIT.BAS`, still works even though it contains a keyword (OR).
+
 ## v1.4 — 2026-12-23
 
 - **Apps to load, in `programs/`:** WORDPRO (a word processor), SHEET (a spreadsheet), CALC (a 12-digit calculator), GRAPH (plots up to four curves, finds where they cross zero and traces them) and ORBIT (fire a cannonball round the Earth). `programs/README.md` lists them all, with how to load them.

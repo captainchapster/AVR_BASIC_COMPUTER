@@ -142,6 +142,8 @@ RUN                    <- direct command, starts the program
 
 **Line numbers:** 1 to 65534. Lines are stored sorted; entering an existing number replaces it. Entering a number with no statement deletes that line.
 
+**Keywords take one byte.** When a line is entered, each keyword (`PRINT`, `GOTO`, `LEFT$`, `THEN`...) is stored as a single byte, a *token*, as on a C64 or BBC Micro. Programs take about a fifth less memory. `LIST`, `EDIT` and the save commands spell the keywords out again, so you see exactly what you typed, and saved programs stay plain text. Spaces, numbers and strings are stored as typed. Text inside strings, and after `REM` or `DATA`, is never turned into tokens.
+
 **Operators:**
 
 | Type | Symbols |

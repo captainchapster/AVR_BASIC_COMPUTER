@@ -196,3 +196,16 @@ t('break shows line', '10 GOTO 10'+R+'\n@esc', '\nBREAK IN 10\nREADY.')
 t('input retry', '10 INPUT "AGE: ";A\n20 PRINT "GOT";A'+R+'\nABC!\n\n7 8\n1/0\n42', ['AGE: ?ABC!\nNUMBER EXPECTED. TRY AGAIN.\nAGE: ?\nNUMBER EXPECTED. TRY AGAIN.\nAGE: ?7 8\n', '\nGOT42\n'])
 t('input too big', '10 INPUT A\n20 PRINT "GOT";A'+R+'\n99999\n40000\n-40000\n-32768', ['?99999\nNUMBER TOO BIG. TRY AGAIN.\n?40000\nNUMBER TOO BIG. TRY AGAIN.\n?-40000\nNUMBER TOO BIG. TRY AGAIN.\n?-32768\nGOT-32768\n'])
 t('input expression ok', '10 INPUT A: PRINT "GOT";A'+R+'\n 2 * 3 + 1 ', '\nGOT7\n')
+
+# --- Tokens: keywords are stored as one byte and spelled out again by LIST
+TOK = '10 FOR I=1TO3:PRINT I;:NEXT\n20 IF A$="" THEN PRINT "TO PRINT REM";A$ELSE PRINT "N"\n30 REM PRINT GOTO stays\n40 DATA PRINT,"IF"\n50 X=$ABC+$DEF: PRINT X;CHR(65);LEFT$("ORBIT",2)\n60 TONE 440,1: DWRITE 13,HIGH: PRINT 5 AND 3 OR 8\n'
+t('token list', TOK+'LIST', '\n'+TOK.upper())
+t('token run', TOK+'RUN', '\n123TO PRINT REM\n'+str(0xABC+0xDEF)+'AOR\n9\n')
+t('token no spaces', '10 A=1:B=3:C=1:FORI=ATOBSTEPC:PRINTI;:NEXTI'+R, '\n123\n', ERRORS)
+t('token edit', '10 PRINT "HI";LEN("AB")\nEDIT 10\n@key 1\n@enter\nLIST'+R, ['\n10 PRINT "HI";LEN("AB")1\n'])
+t('token marker', '10 PRINT 1:GOTO 1+'+R, 'SYNTAX ERROR IN 10\n10 PRINT 1:GOTO 1+^\n')
+t('token save size', '10 PRINT "A"\n20 GOSUB 10: RETURN\nESAVE\nNEW\nELOAD\nLIST', '\n10 PRINT "A"\n20 GOSUB 10: RETURN\n')
+t('token file name', '@sd ORBIT.BAS 10 PRINT "ORB"\nLOAD ORBIT.BAS'+R, '\nORB\n')
+t('token while wend', '10 I=0: WHILE I<3: I=I+1: WEND: PRINT I\n20 WHILE 0\n30 PRINT "NO"\n40 WEND: PRINT "OK"'+R, ['\n3\n', '\nOK\n'], '\nNO\n')
+t('token read data', '10 DATA 4,"X Y"\n20 READ A,B$: PRINT A;B$'+R, '\n4X Y\n')
+t('token input', '10 INPUT A: PRINT "GOT";A'+R+'\nABS(-4)', '\nGOT4\n')

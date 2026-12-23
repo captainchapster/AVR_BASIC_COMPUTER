@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.4) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
+AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.5) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
 
 ## Build & Deploy
 
@@ -68,6 +68,8 @@ The main interpreter loop (`loop()`) is implemented with C `goto` labels rather 
 ### Key Subsystems
 
 **Lexer/Keyword dispatch** — `scantable()` matches against PROGMEM keyword tables (`keywords[]`, `func_tab[]`, `relop_tab[]`). Keywords use a terminator-bit encoding (MSB set on last byte).
+
+**Tokens** — `crunch()` replaces keywords with one-byte tokens (0x80 and up, one run per table in `tok_tables`) when a line is entered; `untoken()` spells them out for LIST, EDIT, error lines and saving, so saved programs are plain text. `scantable()` matches a token first and falls back to text, which INPUT replies and DATA items still are. Code that inspects program text directly must compare tokens (`TOK_ELSE`, `TOK_THEN`, `TOK_DATA`...), never keyword spellings.
 
 **Expression evaluator** — Recursive descent with five precedence levels:
 - `expr4()`: literals, variables, functions, parentheses

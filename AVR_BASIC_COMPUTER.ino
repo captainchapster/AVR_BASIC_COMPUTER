@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v1.4"
+#define kVersion "v1.5"
 
 /*
 * Additional Libraries
@@ -935,6 +935,143 @@ static const unsigned char highlow_tab[] PROGMEM = {
 #define HIGHLOW_HIGH    1
 #define HIGHLOW_UNKNOWN 4
 
+static const unsigned char then_tab[] PROGMEM = {
+  'T','H','E','N'+0x80,
+  0
+};
+
+// ---- Tokens ----------------------------------------------------------------
+// When a line is typed (or loaded), each keyword is replaced by one byte of 0x80
+// or more, as on a C64 or BBC Micro: PRINT takes 1 byte instead of 5, so
+// programs take about a third less memory. LIST, EDIT and SAVE spell the
+// keywords out again, so saved programs stay plain text.
+// Each table's words get a run of token numbers, in the order of tok_tables.
+// Relational operators are only 1 or 2 characters, so they stay as text; so do
+// ? and ' (scantable still matches text, for these and for INPUT and DATA).
+#define TOK_KW    0x80
+#define TOK_FUNC  (TOK_KW + KW_DEFAULT)
+#define TOK_STRF  (TOK_FUNC + FUNC_UNKNOWN)
+#define TOK_TO    (TOK_STRF + STRFUNC_UNKNOWN)
+#define TOK_STEP  (TOK_TO + 1)
+#define TOK_LOGOP (TOK_STEP + 1)
+#define TOK_HL    (TOK_LOGOP + LOGOP_UNKNOWN)
+#define TOK_THEN  (TOK_HL + HIGHLOW_UNKNOWN)
+#define TOK_END   (TOK_THEN + 1)      // first number that isn't a token
+#define TOK_TABLES 8
+#if TOK_END > 0x100
+#error too many keywords to give each a one-byte token
+#endif
+#define TOK_ELSE  (TOK_KW + KW_ELSE)
+#define TOK_REM   (TOK_KW + KW_REM)
+#define TOK_DATA  (TOK_KW + KW_DATA)
+#define TOK_WHILE (TOK_KW + KW_WHILE)
+#define TOK_WEND  (TOK_KW + KW_WEND)
+
+static const unsigned char * const tok_tables[TOK_TABLES] PROGMEM = {
+  keywords, func_tab, strfunc_tab, to_tab, step_tab, logop_tab, highlow_tab, then_tab
+};
+static const uint8_t tok_base[TOK_TABLES + 1] PROGMEM = {
+  TOK_KW, TOK_FUNC, TOK_STRF, TOK_TO, TOK_STEP, TOK_LOGOP, TOK_HL, TOK_THEN, TOK_END
+};
+
+static bool is_token(unsigned char c) { return c >= TOK_KW && c < TOK_END; }
+
+// The spelling of token t in PROGMEM, its last letter with 0x80 added.
+static const unsigned char *tok_name(uint8_t t)
+{
+  uint8_t i = 0;
+  while(t >= pgm_read_byte(&tok_base[i + 1])) i++;
+  const unsigned char *p = (const unsigned char *)pgm_read_ptr(&tok_tables[i]);
+  for(t -= pgm_read_byte(&tok_base[i]); t; t--)
+    while(!(pgm_read_byte(p++) & 0x80));
+  return p;
+}
+
+// Replace the keywords in the upper-cased line at p (up to NL) with tokens, in
+// place. The longest word wins (TONE, not TO). Strings stay as typed, and so
+// does the rest of the line after REM or DATA.
+static void crunch(unsigned char *p)
+{
+  unsigned char *d = p, *start = p;
+  while(*p != NL) {
+    unsigned char c = *p;
+    if(c == '"' || c == '\'') {                 // a string: copy it as it is
+      *d++ = *p++;
+      while(*p != NL && *p != c) *d++ = *p++;
+      if(*p == c) *d++ = *p++;
+      continue;
+    }
+    if(c == '$' && (d == start || d[-1] < 'A' || d[-1] > 'Z')) {   // hex number, not A$
+      *d++ = *p++;
+      while((*p >= '0' && *p <= '9') || (*p >= 'A' && *p <= 'F')) *d++ = *p++;
+      continue;
+    }
+    if(c < 'A' || c > 'Z') { *d++ = *p++; continue; }
+
+    uint8_t best = 0, best_len = 0;
+    for(uint8_t i = 0; i < TOK_TABLES; i++) {
+      const unsigned char *w = (const unsigned char *)pgm_read_ptr(&tok_tables[i]);
+      uint8_t t = pgm_read_byte(&tok_base[i]);
+      while(pgm_read_byte(w)) {
+        uint8_t n = 0, k;
+        while(1) {
+          k = pgm_read_byte(w++);
+          if(p[n] != (k & 0x7F)) break;
+          n++;
+          if(k & 0x80) {
+            if(n > best_len) { best = t; best_len = n; }
+            break;
+          }
+        }
+        while(!(k & 0x80)) k = pgm_read_byte(w++);   // to the next word
+        t++;
+      }
+    }
+    if(best_len < 2) { *d++ = *p++; continue; }   // a variable (or ? and ')
+    *d++ = best;
+    p += best_len;
+    if(best == TOK_REM || best == TOK_DATA)
+      while(*p != NL) *d++ = *p++;
+  }
+  *d = NL;
+}
+
+static void outchar(unsigned char c);
+
+// The text of the stored line at p (up to NL), with its keywords spelled out.
+// mode 0 only counts; 1 prints it, with ^ in front of mark; 2 copies it to dst.
+// Returns the number of characters.
+static uint16_t untoken(const unsigned char *p, uint8_t mode, unsigned char *dst, const unsigned char *mark)
+{
+  uint16_t n = 0;
+  unsigned char q = 0;       // inside a string: the quote it started with
+  bool raw = false;          // after REM or DATA
+  for(; *p != NL; p++) {
+    if(mode == 1 && p == mark) outchar('^');
+    unsigned char c = *p;
+    if(!q && !raw && is_token(c)) {
+      if(c == TOK_REM || c == TOK_DATA) raw = true;
+      const unsigned char *w = tok_name(c);
+      do {
+        c = pgm_read_byte(w++);
+        if(mode == 1) outchar(c & 0x7F);
+        else if(mode == 2) *dst++ = c & 0x7F;
+        n++;
+      } while(!(c & 0x80));
+      continue;
+    }
+    if(!raw) {
+      if(q) { if(c == q) q = 0; }
+      else if(c == '"' || c == '\'') q = c;
+    }
+    if(mode == 1) outchar(c);
+    else if(mode == 2) *dst++ = c;
+    n++;
+  }
+  if(mode == 1 && p == mark) outchar('^');
+  return n;
+}
+
 #define STACK_SIZE (sizeof(struct stack_for_frame)*5)
 #define VAR_SIZE   sizeof(short int)  // size of numeric variables
 #define STRING_SIZE 33                // 32 usable chars + null terminator
@@ -1116,9 +1253,7 @@ static void ignore_blanks(void)
 static bool at_eol(void)
 {
   ignore_blanks();
-  if(*txtpos == NL || *txtpos == ':') return true;
-  return txtpos[0]=='E' && txtpos[1]=='L' && txtpos[2]=='S' && txtpos[3]=='E' &&
-         (txtpos[4] < 'A' || txtpos[4] > 'Z');
+  return *txtpos == NL || *txtpos == ':' || *txtpos == TOK_ELSE;
 }
 
 // Return pointer to array element name[idx], or NULL with the error set.
@@ -1140,6 +1275,21 @@ static void scantable(const unsigned char *table)
 {
   int i = 0;
   table_index = 0;
+  ignore_blanks();
+  if(is_token(*txtpos)) {
+    for(uint8_t t = 0; t < TOK_TABLES; t++) {
+      if((const unsigned char *)pgm_read_ptr(&tok_tables[t]) != table) continue;
+      uint8_t lo = pgm_read_byte(&tok_base[t]), hi = pgm_read_byte(&tok_base[t + 1]);
+      if(*txtpos >= lo && *txtpos < hi) {
+        table_index = *txtpos - lo;
+        txtpos++;
+        ignore_blanks();
+      } else
+        table_index = hi - lo;   // a token, but not one of this table's
+      return;
+    }
+  }
+  // Text: the relational operators, ? and ', and what INPUT and READ parse
   while(1)
   {
     // Run out of table entries?
@@ -1301,6 +1451,7 @@ static int stack_free(void) {
 static bool at_string(void) {
     ignore_blanks();
     if(*txtpos == '"' || *txtpos == '\'') return true;
+    if(*txtpos >= TOK_STRF && *txtpos < TOK_STRF + STRFUNC_UNKNOWN) return true;
     unsigned char *p = txtpos;
     while(*p >= 'A' && *p <= 'Z') p++;
     return p != txtpos && *p == '$';
@@ -1647,13 +1798,6 @@ static unsigned char *findline_exact(void)
   return line;
 }
 
-// True if the PROGMEM keyword kw starts at p and isn't part of a longer word.
-static bool word_at(const unsigned char *p, const char *kw)
-{
-  uint8_t n = strlen_P(kw);
-  return strncmp_P((const char *)p, kw, n) == 0 && (p[n] < 'A' || p[n] > 'Z');
-}
-
 // From inside a WHILE statement, advance current_line/txtpos to just past the
 // matching WEND, on this line or a later one. Returns false if there is none.
 static bool skip_to_wend(void)
@@ -1673,13 +1817,13 @@ static bool skip_to_wend(void)
     if(stmt) {
       stmt = false;
       ignore_blanks();
-      if(*txtpos == '\'' || word_at(txtpos, PSTR("REM")) || word_at(txtpos, PSTR("DATA"))) {
+      if(*txtpos == '\'' || *txtpos == TOK_REM || *txtpos == TOK_DATA) {
         while(*txtpos != NL) txtpos++;
         continue;
       }
-      if(word_at(txtpos, PSTR("WHILE"))) depth++;
-      else if(word_at(txtpos, PSTR("WEND")) && --depth == 0) {
-        txtpos += 4;
+      if(*txtpos == TOK_WHILE) depth++;
+      else if(*txtpos == TOK_WEND && --depth == 0) {
+        txtpos++;
         return true;
       }
       if(*txtpos == NL) continue;
@@ -1817,12 +1961,8 @@ void printline()
 
   printUnum(line_num);
   outchar(' ');
-  while(*list_line != NL)
-  {
-    outchar(*list_line);
-    list_line++;
-  }
-  list_line++;
+  untoken(list_line, 1, NULL, NULL);
+  list_line += list_line[-1] - sizeof(LINENUM) - sizeof(char);   // on to the next line
   line_terminator();
 }
 
@@ -1874,11 +2014,11 @@ static short int expr4(void)
   }
 
   // Is it a function or variable reference?
-  if(txtpos[0] >= 'A' && txtpos[0] <= 'Z')
+  if((txtpos[0] >= 'A' && txtpos[0] <= 'Z') || is_token(txtpos[0]))
   {
     short int a;
     // Is it a variable or array reference (single alpha, possibly followed by '(')
-    if(txtpos[1] < 'A' || txtpos[1] > 'Z')
+    if(txtpos[0] <= 'Z' && (txtpos[1] < 'A' || txtpos[1] > 'Z'))
     {
       unsigned char vname = *txtpos++;
       if(*txtpos == '(') {
@@ -2182,9 +2322,8 @@ static bool data_advance(void) {
             if (p >= program_end) { data_ptr = program_end; return false; }
             unsigned char *t = p + sizeof(LINENUM) + 1;
             while (*t == ' ' || *t == '\t') t++;
-            if (t[0]=='D' && t[1]=='A' && t[2]=='T' && t[3]=='A' &&
-                (t[4] < 'A' || t[4] > 'Z')) {
-                t += 4;
+            if (*t == TOK_DATA) {
+                t++;
                 while (*t == ' ' || *t == '\t') t++;
                 if (*t != NL) { data_ptr = t; return true; }
             }
@@ -2256,6 +2395,7 @@ prompt:
   getln( 0, program_end+sizeof(LINENUM), false, edit_len );   // no prompt character: READY. is the prompt
   edit_len = 0;
   toUppercaseBuffer();
+  crunch(program_end+sizeof(LINENUM));
 
   txtpos = program_end+sizeof(unsigned short);
 
@@ -2405,11 +2545,7 @@ report:
       unsigned char *p = current_line + sizeof(LINENUM) + sizeof(char);
       printUnum(((LINENUM *)current_line)[0]);
       outchar(' ');
-      while(1) {
-        if(p == err_pos) outchar('^');
-        if(*p == NL) break;
-        outchar(*p++);
-      }
+      untoken(p, 1, NULL, err_pos);
       line_terminator();
     }
   }
@@ -2435,8 +2571,7 @@ run_next_statement:
     txtpos++;
   ignore_blanks();
   // if the ELSE clause follows, skip it — the true branch just completed
-  if(txtpos[0]=='E' && txtpos[1]=='L' && txtpos[2]=='S' && txtpos[3]=='E' &&
-     (txtpos[4] < 'A' || txtpos[4] > 'Z'))
+  if(*txtpos == TOK_ELSE)
     while(*txtpos != NL) txtpos++;
   if(*txtpos == NL)
     goto execnextline;
@@ -2508,10 +2643,9 @@ interperateAtTxtpos:
       if(expression_error || *txtpos == NL)
         goto qwhat;
 
-      // consume optional THEN (next char after THEN must not be A-Z)
-      if(txtpos[0]=='T' && txtpos[1]=='H' && txtpos[2]=='E' && txtpos[3]=='N' &&
-         (txtpos[4] < 'A' || txtpos[4] > 'Z')) {
-        txtpos += 4;
+      // consume optional THEN
+      if(*txtpos == TOK_THEN) {
+        txtpos++;
         ignore_blanks();
       }
 
@@ -2534,9 +2668,8 @@ interperateAtTxtpos:
             txtpos++;
           } else if(*txtpos == '"' || *txtpos == '\'') {
             q = *txtpos++;
-          } else if(txtpos[0]=='E' && txtpos[1]=='L' && txtpos[2]=='S' && txtpos[3]=='E' &&
-                    (txtpos[4] < 'A' || txtpos[4] > 'Z')) {
-            txtpos += 4;
+          } else if(*txtpos == TOK_ELSE) {
+            txtpos++;
             ignore_blanks();
             if(*txtpos >= '0' && *txtpos <= '9') {
               linenum = testnum();
@@ -2554,9 +2687,8 @@ interperateAtTxtpos:
           if(next_ln != program_end) {
             unsigned char *p = next_ln + sizeof(LINENUM) + sizeof(char);
             while(*p == SPACE || *p == TAB) p++;
-            if(p[0]=='E' && p[1]=='L' && p[2]=='S' && p[3]=='E' &&
-               (p[4] < 'A' || p[4] > 'Z')) {
-              p += 4;
+            if(*p == TOK_ELSE) {
+              p++;
               while(*p == SPACE || *p == TAB) p++;
               current_line = next_ln;
               txtpos = p;
@@ -2848,14 +2980,14 @@ interperateAtTxtpos:
       if(start == NULL) FAIL(ERR_NOLINE);
       unsigned char *buf = program_end + sizeof(LINENUM);
       unsigned char *text = start + sizeof(LINENUM) + sizeof(char);
-      uint8_t n = start[sizeof(LINENUM)] - sizeof(LINENUM) - 2;   // without header and NL
+      uint16_t n = untoken(text, 0, NULL, NULL);   // its length, keywords spelled out
       char num[6];
       ultoa(linenum, num, 10);
       uint8_t digits = strlen(num);
       if((int)n + digits + 1 > line_room(buf)) goto qsorry;
       memcpy(buf, num, digits);
       buf[digits] = ' ';
-      memcpy(buf + digits + 1, text, n);
+      untoken(text, 2, buf + digits + 1, NULL);
       edit_len = digits + 1 + n;
       goto prompt;
     }
@@ -3426,11 +3558,11 @@ print:
     {
       if(!str_print()) goto qwhat;
     }
-    else if(txtpos[0]=='C' && txtpos[1]=='H' && txtpos[2]=='R' && txtpos[3]=='(')
+    else if(txtpos[0] == TOK_FUNC + FUNC_CHR && txtpos[1] == '(')
     {
       // CHR(n) in PRINT outputs the character, not the number
       short int e;
-      txtpos += 4;
+      txtpos += 2;
       expression_error = 0;
       e = expression();
       if(expression_error) goto qwhat;
@@ -4435,9 +4567,21 @@ char * filenameWord(void)
   static char name[13];
   uint8_t n = 0;
 
-  while( *txtpos != NL && !isValidFnChar( *txtpos )) txtpos++;
-  while( isValidFnChar( *txtpos ))
+  // A name typed without quotes may hold keywords (ORBIT.BAS starts with OR),
+  // which are tokens by now: spell them out again.
+  while( *txtpos != NL && !isValidFnChar( *txtpos ) && !is_token( *txtpos )) txtpos++;
+  while( isValidFnChar( *txtpos ) || is_token( *txtpos ))
   {
+    if( is_token( *txtpos )) {
+      const unsigned char *w = tok_name( *txtpos++ );
+      unsigned char c;
+      do {
+        c = pgm_read_byte( w++ );
+        if( n == sizeof(name) - 1 ) return NULL;
+        name[n++] = c & 0x7F;
+      } while( !(c & 0x80) );
+      continue;
+    }
     if( n == sizeof(name) - 1 ) return NULL;
     name[n++] = *txtpos++;
   }
@@ -4668,7 +4812,7 @@ static void print_welcome_setup()
   uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;
   uint8_t name_len = strlen_P((const char *)wl_name);
 
-  // "**** AVR BASIC COMPUTER V1.4 ****", with fewer stars if the line is narrow
+  // "**** AVR BASIC COMPUTER V1.5 ****", with fewer stars if the line is narrow
   uint8_t stars = cols > name_len + 3 ? (cols - name_len - 2) / 2 : 0;
   if (stars > 4) stars = 4;
   g_cur_x = 0; g_cur_y = 0;
@@ -4783,7 +4927,7 @@ static int ee_slot_used(int slot, int ss) {
   return ss;
 }
 // Count bytes ESAVE would write for the current in-RAM program (including null terminator).
-// Programs are stored as ASCII in program[]; line numbers are 2-byte binary, printed as decimal.
+// Line numbers are stored in binary and keywords as tokens; both are saved as text.
 static int count_save_bytes() {
   int total = 0;
   unsigned char *line = program_start;
@@ -4792,8 +4936,8 @@ static int count_save_bytes() {
     int digits = 1;
     LINENUM tmp = n / 10;
     while (tmp) { digits++; tmp /= 10; }
-    // record layout: [LINENUM:2][len:1][content bytes][NL] → content_len = len - 4
-    int content_len = (int)line[sizeof(LINENUM)] - (int)sizeof(LINENUM) - 2;
+    // record layout: [LINENUM:2][len:1][content bytes][NL]
+    int content_len = untoken(line + sizeof(LINENUM) + 1, 0, NULL, NULL);
     total += digits + 1 + content_len + 2;  // num + space + content + NL+CR
     line += line[sizeof(LINENUM)];
   }

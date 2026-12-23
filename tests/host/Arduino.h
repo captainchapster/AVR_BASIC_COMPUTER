@@ -13,6 +13,7 @@
 #define PSTR(x) x
 #define pgm_read_byte(p) (*(const unsigned char*)(p))
 #define pgm_read_word(p) (*(p))
+#define pgm_read_ptr(p) (*(p))
 #define strncmp_P strncmp
 #define strlen_P strlen
 #define HIGH 1
