@@ -21,7 +21,8 @@ To type a program in when the computer has started, give its file name: `avremu.
 | Your keyboard | Acts as the PS/2 keyboard, US layout |
 | **F12** | Speed limit on or off. Off runs as fast as your PC can, about 8× real speed |
 | **F11** | Reset, like the reset button |
-| **F9** | Insert or remove the 25LC640 memory card in the STORAGE socket |
+| **F9** | Insert or remove the 25LC640 memory card in the STORAGE socket. With the jumper off, pin 9 goes high and low with it, as if the card itself selected it |
+| **F8** | The MEM_SELECT jumper on or off. On, pin 9 stays high with the card out, as on the board: the card commands then say `NO MEMORY CARD`. Off, a pulled-out card means the internal EEPROM is used |
 | **Ctrl+V** | Type the clipboard in, waiting for BASIC to be ready before each line |
 
 The title bar shows the speed. 100% means the emulated chip runs exactly as fast as the real one.

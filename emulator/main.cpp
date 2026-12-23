@@ -7,6 +7,7 @@
 //                                         type a script, print the screen as text
 //
 // Keys: F12 speed limit on/off, F11 reset, F9 insert/remove the memory card,
+// F8 the MEM_SELECT jumper (pin 9 high even with the card out),
 // Ctrl+V paste text (or drop a .bas file on the window).
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -252,8 +253,8 @@ static void paste(const std::string &text) {
 
 static void set_title() {
     char t[256];
-    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   Ctrl+V paste",
-             turbo ? "no speed limit:" : "real speed:", speed_pct.load(), M.card_in ? "in" : "out");
+    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   Ctrl+V paste",
+             turbo ? "no speed limit:" : "real speed:", speed_pct.load(), M.card_in ? "in" : "out", M.jumper ? "on" : "off");
     SetWindowTextA(hwnd, t);
 }
 
@@ -304,13 +305,14 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;   // Alt+F4 still closes
-        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9) {
+        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8) {
             if (!down || (lp & (1 << 30))) return 0;
             if (wp == VK_F12) turbo = !turbo;
             else {
                 std::lock_guard<std::mutex> lk(mtx);
                 if (wp == VK_F11) { M.reset(); memset(held, 0, sizeof held); }
-                else M.card_in = !M.card_in;
+                else if (wp == VK_F9) M.card_in = !M.card_in;
+                else M.jumper = !M.jumper;
             }
             set_title();
             return 0;
@@ -422,5 +424,7 @@ int main(int argc, char **argv) {
         }
         return headless(elf.c_str(), timeout, card, jumper, shot);
     }
+    M.card_in = card;
+    M.jumper = jumper;
     return gui(elf.c_str(), type_file);
 }
