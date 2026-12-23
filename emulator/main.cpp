@@ -84,10 +84,11 @@ static void save_bmp(const std::string &path) {
     write_file(path, img.data(), img.size());
 }
 
-static int headless(const char *elf, double timeout_s, bool card, const std::string &shot) {
+static int headless(const char *elf, double timeout_s, bool card, bool jumper, const std::string &shot) {
     std::string err = M.load_elf(elf);
     if (!err.empty()) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
     M.card_in = card;
+    M.jumper = jumper;
     if (getenv("EMU_SOUND")) { M.audio_on = true; M.audio_out = audio_count; }
     if (getenv("EMU_WATCH")) M.cpu.watch = strtol(getenv("EMU_WATCH"), nullptr, 16);
     if (getenv("EMU_BRK")) M.cpu.brk = strtol(getenv("EMU_BRK"), nullptr, 16);
@@ -400,12 +401,13 @@ static int gui(const char *elf, const std::string &type_file) {
 
 int main(int argc, char **argv) {
     std::string elf = exe_dir() + "\\firmware.elf", type_file, shot;
-    bool hl = false, card = false;
+    bool hl = false, card = false, jumper = false;
     double timeout = 120;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--headless") hl = true;
         else if (a == "--card") card = true;
+        else if (a == "--jumper") jumper = true;
         else if (a == "--timeout" && i + 1 < argc) timeout = atof(argv[++i]);
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a.size() > 4 && _stricmp(a.c_str() + a.size() - 4, ".elf") == 0) elf = a;
@@ -418,7 +420,7 @@ int main(int argc, char **argv) {
             freopen("CONOUT$", "w", stderr);
             if (GetFileType(GetStdHandle(STD_INPUT_HANDLE)) == FILE_TYPE_UNKNOWN) freopen("CONIN$", "r", stdin);
         }
-        return headless(elf.c_str(), timeout, card, shot);
+        return headless(elf.c_str(), timeout, card, jumper, shot);
     }
     return gui(elf.c_str(), type_file);
 }

@@ -100,8 +100,11 @@ static void boot_splash() {
 
 #ifdef ENABLE_EEPROM
     TV.set_cursor(20, 178);
-    TV.print((int)(use_ecard ? 8192 : (E2END + 1)));
-    TV.printPGM(PSTR(" BYTES EEPROM"));
+    if (use_ecard && CARD_LOST) TV.printPGM(PSTR("NO MEMORY CARD"));
+    else {
+      TV.print((int)(use_ecard ? 8192 : (E2END + 1)));
+      TV.printPGM(PSTR(" BYTES EEPROM"));
+    }
 #endif
     TV.draw_line(8, 188, 199, 188, WHITE);
     delay(100);

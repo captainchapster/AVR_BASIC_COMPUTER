@@ -175,6 +175,7 @@ struct Machine : Board {
 
     // ------------------------------------------------------------ memory card (25LC640)
     bool card_in = false, card_dirty = false;
+    bool jumper = false;   // MEM_SELECT held high with no card in, as a jumper on the board does
     uint8_t card[8192];
     bool cs_low = false, wel = false;
     uint64_t card_busy = 0;   // a page write takes about 4 ms (5 ms at most)
@@ -220,7 +221,7 @@ struct Machine : Board {
             ps2_lines(clk_low, data_low);
             if (port == 1) { driven = 0x01; return clk_low ? 0 : 1; }          // PB0: PS/2 clock
             driven = 0x03;                                                      // PD0: PS/2 data, PD1: MEM_SELECT
-            return (data_low ? 0 : 1) | (card_in ? 2 : 0);
+            return (data_low ? 0 : 1) | (card_in || jumper ? 2 : 0);
         }
         driven = 0;
         return 0;
@@ -304,7 +305,10 @@ struct Machine : Board {
     // ------------------------------------------------------------ typist
     // Types text in. Before each new line it waits until BASIC is back at its
     // prompt (getln is on the stack) or until timeout, like a person would.
-    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; };
+    // card: 0 pull it out, 1 put it in. On a wait item, card_ms after the wait starts,
+    // so the card can be pulled out while the line typed before it is still running.
+    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; int card = -1; uint32_t card_ms = 0; };
+    uint64_t card_at = 0; bool card_to = false;
     std::deque<Item> typist;
     uint64_t type_next = 0, idle_since = 0, wait_start = 0, wait_polls = 0;
     bool was_idle = false, waiting = false, booted = false;   // booted: the first prompt has been seen
@@ -338,6 +342,10 @@ struct Machine : Board {
         auto count = [&]() { size_t i = l.find(' '); return i == std::string::npos ? 1 : atoi(l.c_str() + i); };
         auto rep = [&](uint8_t code, bool ext, int n) { type_codes([=](Machine &m) { for (int i = 0; i < n; i++) m.tap(code, ext); }); };
         if (l.rfind("@wait ", 0) == 0) { typist.push_back({{}, false, (uint32_t)atoi(l.c_str() + 6)}); return; }
+        if (l == "@card in" || l == "@card out") { typist.push_back({{}, false, 0, l == "@card in"}); return; }
+        if (l.rfind("@card out ", 0) == 0 && !typist.empty() && typist.back().wait) {
+            typist.back().card = 0; typist.back().card_ms = (uint32_t)atoi(l.c_str() + 10); return;
+        }
         if (l == "@esc") rep(0x76, false, 1);
         else if (l == "@up") rep(0x75, true, 1);
         else if (l == "@down") rep(0x72, true, 1);
@@ -355,6 +363,7 @@ struct Machine : Board {
 
     // Called about once per emulated millisecond.
     void service() {
+        if (card_at && cpu.cyc >= card_at) { card_in = card_to; card_at = 0; if (trace) fprintf(stderr, "%.3f card %s\n", cpu.cyc / 16e6, card_in ? "in" : "out"); }
         bool idle = at_prompt();
         if (idle && !was_idle) idle_since = cpu.cyc;
         if (idle || cpu.cyc > 3 * Avr::F_CPU) booted = true;   // or 3 s on: the logo screen and autorun have no prompt
@@ -362,6 +371,7 @@ struct Machine : Board {
         // Nothing is typed before the first prompt, as a person would wait for it.
         if (!booted || typist.empty() || !kbq.empty() || cpu.cyc < type_next) return;
         Item &it = typist.front();
+        if (it.card >= 0 && !it.wait) { card_at = cpu.cyc | 1; card_to = it.card; typist.pop_front(); return; }
         if (it.wait_ms) {   // a fixed pause
             if (!waiting) { waiting = true; wait_start = cpu.cyc; }
             if (cpu.cyc - wait_start < (uint64_t)it.wait_ms * (Avr::F_CPU / 1000)) return;
@@ -370,7 +380,10 @@ struct Machine : Board {
             return;
         }
         if (it.wait) {
-            if (!waiting) { waiting = true; wait_start = cpu.cyc; wait_polls = cpu.polls; }
+            if (!waiting) {
+                waiting = true; wait_start = cpu.cyc; wait_polls = cpu.polls;
+                if (it.card >= 0) { card_at = cpu.cyc + (uint64_t)it.card_ms * (Avr::F_CPU / 1000); card_to = it.card; }
+            }
             uint64_t waited = cpu.cyc - wait_start;
             // Ready for the next line: back at the prompt (or an INPUT), or a running
             // program is reading the keyboard, as programs and the Esc check do.

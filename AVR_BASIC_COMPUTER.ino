@@ -78,6 +78,7 @@ long eepos = 0;
 long eepos_end = 0x7FFFL;  // upper bound for reads; set before each ELOAD
 SPIEEPROM disk1(0);        // Type 0 = 16-bit address (25LC640)
 boolean use_ecard = false; // set at runtime: true = external SPI EEPROM, false = internal
+#define CARD_LOST (GPIOR0 & 1)   // the card is selected but doesn't answer (see refresh_ecard)
 // Slot layout: last 4 bytes of usable area = [magic][slot_count][0x00][0x00]
 // External usable area: 0..(8192-5), header at (8192-4)..(8192-1)
 // Internal usable area: 0..(SETTINGS_ADDR-5), header at (SETTINGS_ADDR-4)..(SETTINGS_ADDR-1)
@@ -1513,6 +1514,7 @@ static const unsigned char memorymsg[]        PROGMEM = " bytes free";
 static const unsigned char linesloadedmsg[]   PROGMEM = " LINES LOADED";
 #ifdef ENABLE_EEPROM
 static const unsigned char ee_bytesMsg[]  PROGMEM = " EEPROM BYTES";
+static const unsigned char ee_nocardMsg[] PROGMEM = "NO MEMORY CARD";
 static const unsigned char ee_slotsMsg[]  PROGMEM = " SLOTS (";
 static const unsigned char ee_eachMsg[]   PROGMEM = " BYTES EACH)";
 static const unsigned char ee_emptyMsg[]  PROGMEM = "EMPTY";
@@ -1542,6 +1544,10 @@ static short int expr_relop(void);
 static short int expression(void);
 static unsigned char breakcheck(void);
 static bool wait_ms(uint16_t ms);
+#ifdef ENABLE_EEPROM
+static bool refresh_ecard(void);
+static bool ee_failed(void);
+#endif
 #ifdef ENABLE_TONES
 static void snd_on(unsigned int freq, unsigned int ms);
 static void snd_check(void);
@@ -1586,6 +1592,7 @@ enum {
   ERR_FEATURE,
   ERR_ISDATA,
   ERR_MISMATCH,
+  ERR_NOCARD,
 };
 static const char err_msgs[] PROGMEM =
   "SYNTAX ERROR\0"
@@ -1621,7 +1628,8 @@ static const char err_msgs[] PROGMEM =
   "SD CARD NOT READY\0"
   "NOT AVAILABLE\0"
   "SLOT HOLDS DATA\0"
-  "DATA DOES NOT MATCH\0";
+  "DATA DOES NOT MATCH\0"
+  "NO MEMORY CARD\0";
 static unsigned char *err_pos;   // where in the text the error was found
 
 // Record an error. The first one wins, as later ones are usually a consequence.
@@ -2689,7 +2697,7 @@ execline:
 
 #ifdef ENABLE_EEPROM
 elist:
-  refresh_ecard();
+  if (!refresh_ecard()) FAIL(ERR_NOCARD);
   {
     uint8_t sc = ee_slot_count();
     int ss = ee_slot_size(sc);
@@ -2732,7 +2740,7 @@ elist:
 eformat:
   // EFORMAT       — erase all slots, partition structure unchanged
   // EFORMAT N     — erase slot N only
-  refresh_ecard();
+  if (!refresh_ecard()) FAIL(ERR_NOCARD);
   {
     uint8_t sc = ee_slot_count();
     int ss = ee_slot_size(sc);
@@ -2756,13 +2764,14 @@ eformat:
       }
     }
     outchar(NL);
+    if (ee_failed()) FAIL(ERR_NOCARD);
   }
   goto execnextline;
 
 epartition:
   // EPARTITION    — reset to 1 slot (whole chip)
   // EPARTITION N  — repartition into N equal slots (erases all data)
-  refresh_ecard();
+  if (!refresh_ecard()) FAIL(ERR_NOCARD);
   {
     uint8_t new_sc = 1;
     ignore_blanks();
@@ -2782,6 +2791,7 @@ epartition:
     ee_write(data_area + 1, new_sc);
     ee_write(data_area + 2, 0);
     ee_write(data_area + 3, 0);
+    if (ee_failed()) FAIL(ERR_NOCARD);
     outchar(NL);
     printnum(new_sc); printmsgNoNL(ee_slotsMsg);
     printnum(data_area / new_sc); printmsgNoNL(ee_eachMsg);
@@ -2791,7 +2801,7 @@ epartition:
 
 esave:
   {
-    refresh_ecard();
+    if (!refresh_ecard()) FAIL(ERR_NOCARD);
     uint8_t sc = ee_slot_count();
     int ss = ee_slot_size(sc);
     int slot = 0;
@@ -2812,11 +2822,12 @@ esave:
       printline();
     outStream = kStreamSerial;
     ee_write(eepos, 0);  // explicit null terminator
+    if (ee_failed()) FAIL(ERR_NOCARD);   // the card was pulled out while saving
     goto warmstart;
   }
 
 eload:
-  refresh_ecard();
+  if (!refresh_ecard()) FAIL(ERR_NOCARD);
   {
     uint8_t sc = ee_slot_count();
     int ss = ee_slot_size(sc);
@@ -2843,7 +2854,7 @@ edata:
   // EREAD slot, items    — load them back; the list must match what was saved
   // Items: A (a number), A$ (a string), A() (an array). The slot holds
   // EE_DATA_MARK, the length (2 bytes, low first), then the items in order.
-  refresh_ecard();
+  if (!refresh_ecard()) FAIL(ERR_NOCARD);
   {
     uint8_t sc = ee_slot_count();
     int ss = ee_slot_size(sc);
@@ -2893,6 +2904,7 @@ edata:
       txtpos++;
     }
     txtpos = after;
+    if (ee_failed()) FAIL(ERR_NOCARD);
   }
   goto run_next_statement;
 #endif /* ENABLE_EEPROM */
@@ -3288,7 +3300,10 @@ mem:
   printmsg(memorymsg);
 #ifdef ENABLE_EEPROM
   {
-    refresh_ecard();
+    if (!refresh_ecard()) {
+      printmsg(ee_nocardMsg);
+      goto run_next_statement;
+    }
     printnum(use_ecard ? 8192 : (E2END + 1));
     printmsgNoNL(ee_bytesMsg);
     line_terminator();

@@ -291,7 +291,7 @@ static short int expr4(void)
 #ifdef ENABLE_EEPROM
     if(f == FUNC_ESIZE) {    // bytes in each EEPROM slot
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-      refresh_ecard();
+      if(!refresh_ecard()) { fail(ERR_NOCARD); return 0; }
       return (short int)ee_slot_size(ee_slot_count());
     }
 #endif
@@ -363,7 +363,7 @@ static short int expr4(void)
 #ifdef ENABLE_EEPROM
     case FUNC_ESLOT:         // what slot a holds: 0 empty, 1 program, 2 data; -1 no such slot
       {
-        refresh_ecard();
+        if(!refresh_ecard()) { fail(ERR_NOCARD); return 0; }
         uint8_t sc = ee_slot_count();
         if(a < 0 || a >= (short int)sc) return -1;
         uint8_t first = ee_read((long)a * ee_slot_size(sc));
@@ -372,7 +372,7 @@ static short int expr4(void)
       }
     case FUNC_ELEN:          // bytes of data EWRITE saved in slot a, 0 if it holds none
       {
-        refresh_ecard();
+        if(!refresh_ecard()) { fail(ERR_NOCARD); return 0; }
         uint8_t sc = ee_slot_count();
         if(a < 0 || a >= (short int)sc) { fail(ERR_SLOT); return 0; }
         long base = (long)a * ee_slot_size(sc);

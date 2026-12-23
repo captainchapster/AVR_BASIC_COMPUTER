@@ -695,6 +695,8 @@ Stop any currently playing tone.
 
 The EEPROM can be split into equal numbered slots, each holding one program or a program's data. Slot numbers start at 0, and commands use slot 0 if you leave the number out. With a memory card inserted (pin 9 high) all commands use the card, otherwise the chip's internal EEPROM.
 
+If pin 9 says to use the card but no card answers, for example when it has been pulled out with the jumper still on, `MEM` says `NO MEMORY CARD`, and the commands that use the card stop with `NO MEMORY CARD`, as do WORDPRO and SHEET when they save. The card is checked every time, so it can be taken out and put back at any time. If it is pulled out during a save, the save stops with the same error, and the program in memory is kept.
+
 #### `EPARTITION [n]`
 Split the EEPROM into `n` equal slots (default 1). **Erases everything on it.**
 
@@ -775,6 +777,7 @@ If a program was running, the message includes the line, as in `DIVISION BY ZERO
 | `NO SUCH SLOT`, `SLOT IS EMPTY`, `TOO BIG FOR SLOT` | EEPROM slot problems |
 | `SLOT HOLDS DATA` | `ELOAD`, `ECHAIN` or `ELIST n` on a slot saved with `EWRITE` |
 | `DATA DOES NOT MATCH` | `EREAD` on a slot holding a program, or data of another size |
+| `NO MEMORY CARD` | Pin 9 selects the memory card, but no card answers (or it was pulled out while saving) |
 | `SD CARD NOT READY`, `FILE NOT FOUND`, `BAD FILE NAME`, `CANNOT WRITE FILE` | SD card problems |
 | `NOT AVAILABLE` | The feature was turned off when the firmware was built |
 | `BREAK` | ESC stopped the program |

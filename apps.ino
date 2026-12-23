@@ -107,7 +107,7 @@ static bool app_yes(const char *msg)
 // Returns -1 if Esc or a slot that doesn't exist was pressed.
 static int app_slot(void)
 {
-  refresh_ecard();
+  if(!refresh_ecard()) { app_ask(PSTR("NO MEMORY CARD")); return -1; }
   uint8_t sc = ee_slot_count();
   if(sc == 1) return 0;
   uint8_t r = APP_ROWS - 1;
@@ -165,6 +165,14 @@ static long app_save_begin(const char *magic, uint16_t n)
                             pgm_read_byte(magic), pgm_read_byte(magic + 1), pgm_read_byte(magic + 2) };
   ee_write_block(base, head, 6);
   return base + 6;
+}
+
+// After saving: false, with a message, if the card was pulled out on the way.
+static bool app_save_ok(void)
+{
+  if(!ee_failed()) return true;
+  app_ask(PSTR("NO MEMORY CARD. NOT SAVED"));
+  return false;
 }
 
 // Find this app's data in a slot the user picks. Returns its address, or -1.
@@ -402,7 +410,7 @@ static bool wp_menu(wp_t *w)
     long a = app_save_begin(wp_magic, w->len);
     if(a >= 0) {
       ee_write_block(a, w->buf, w->len);
-      w->dirty = false;
+      if(app_save_ok()) w->dirty = false;
     }
   }
   if(k == 'L') {
@@ -907,7 +915,7 @@ static void sh_save(sh_t *s)
     ee_write_block(a + 3, p + SH_HEAD, p[3]);
     a += 3 + p[3];
   }
-  s->dirty = false;
+  if(app_save_ok()) s->dirty = false;
 }
 
 static void sh_load(sh_t *s)

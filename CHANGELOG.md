@@ -2,6 +2,7 @@
 
 ## Since v1.9
 
+- **A missing memory card is noticed.** With pin 9 (MEM_SELECT) high and the card pulled out, `MEM` showed made-up slot figures and `ESAVE` waited for ever for the card to finish writing. Now the card has to answer before it is used: `MEM` says `NO MEMORY CARD`, and `ESAVE`, `ELOAD`, `ECHAIN`, `ELIST`, `EFORMAT`, `EPARTITION`, `EWRITE`, `EREAD`, `ESLOT`, `ESIZE`, `ELEN` and the WORDPRO and SHEET saves stop with that error. A card pulled out during a save stops it with the same error at the next write (within 20 ms) and the program in memory is kept. It takes no RAM. The emulator can model it: `--jumper` holds pin 9 high with no card in, and scripts can pull the card out with `@card out` (or `@card out N`, N ms into the line before) and put it back with `@card in`. `emulator/check.py` has four memory card tests.
 - **Short sounds always play, and for as long as asked.** `TONE` was timed by the video library in TV frames, counted at 60 a second and rounded down, so anything under 17 ms (the clock's tick, bounce and hit clicks) stopped at the next frame, anywhere from 0 to 20 ms later, and often wasn't heard, and long tones played a fifth too long. Now BASIC stops each tone at its time, to about a millisecond: a 4 ms tick measures 3 to 6 ms on the emulated chip (it was 0.4 to 18 ms) and a 200 ms tone 200 ms (it was 242). It takes no RAM: the end time is kept in the chip's spare GPIOR registers.
 - The emulator can list every tone it plays, with its length and frequency: `EMU_TONES=1`.
 

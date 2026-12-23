@@ -69,6 +69,30 @@ def compare(case):
     return name, 'same' if hn == en else 'different', hn, en
 
 
+# The memory card, which only the emulator has: name, options, script, must show, must not show.
+# --jumper is MEM_SELECT held high with the card out, as when it is pulled from the board.
+_long = ''.join(f'{i * 10} PRINT "LINE {i} OF A PROGRAM THAT TAKES A WHILE TO SAVE"\n' for i in range(1, 41))
+CARD_CASES = [
+    ('card save load', ['--card'], '10 PRINT "HI"\nESAVE\nNEW\nELOAD\nLIST\nMEM\n',
+     ['LIST\n10 PRINT "HI"', '8192 EEPROM BYTES', '1/1 SLOTS USED'], ['NO MEMORY CARD']),
+    ('card missing', ['--jumper'], '10 PRINT "HI"\nMEM\nESAVE\nELOAD\nELIST\nPRINT ESLOT(0)\nEWRITE 0,A\nLIST\n',
+     ['MEM\n6789 BYTES FREE\nNO MEMORY CARD', 'ESAVE\nNO MEMORY CARD', 'ELOAD\nNO MEMORY CARD', 'ELIST\nNO MEMORY CARD',
+      'ESLOT(0)\nNO MEMORY CARD', 'EWRITE 0,A\nNO MEMORY CARD', 'LIST\n10 PRINT "HI"'], ['EEPROM BYTES', '<TIMEOUT>']),
+    ('card pulled while saving', ['--card', '--jumper'], _long + 'ESAVE\n@card out 300\nPRINT 123\n',
+     ['ESAVE\nNO MEMORY CARD', 'PRINT 123\n123'], ['<TIMEOUT>']),
+    ('card put back', ['--card', '--jumper'], '10 PRINT "HI"\n@card out\nESAVE\n@card in\nESAVE\nNEW\nELOAD\nLIST\n',
+     ['ESAVE\nNO MEMORY CARD', 'LIST\n10 PRINT "HI"'], ['<TIMEOUT>']),
+]
+
+
+def card_check(case):
+    name, opts, script, must, no = case
+    e = subprocess.run([EMU, '--headless'] + opts, input=script.encode(), capture_output=True,
+                       timeout=180).stdout.decode('latin1').replace('\r', '')
+    bad = [m for m in must if m not in e] + [n for n in no if n in e]
+    return name, bad, e
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != '-v']
     verbose = '-v' in sys.argv
@@ -76,8 +100,15 @@ def main():
         sys.exit('Build the emulator first: python emulator/build.py')
     run.build()
     todo = [c for c in cases.T if not args or args[0] in c[0]]
+    card = [c for c in CARD_CASES if not args or args[0] in c[0]]
     with ThreadPoolExecutor(min(6, os.cpu_count() or 2)) as p:
         res = list(p.map(compare, todo))
+        card_res = list(p.map(card_check, card))
+    card_bad = [r for r in card_res if r[1]]
+    for name, bad, e in card_bad:
+        print(f'FAILED {name}: missing or unwanted {bad}')
+        if verbose:
+            print(e)
     same = sum(r[1] == 'same' for r in res)
     expected = [r for r in res if r[1] == 'different' and r[0] in WHY]
     bad = [r for r in res if r[1] == 'different' and r[0] not in WHY]
@@ -95,7 +126,9 @@ def main():
     if verbose:
         for name, _, h, e in expected:
             print(f'expected: {name} ({WHY[name]})')
-    sys.exit(1 if bad else 0)
+    if card:
+        print(f'memory card: {len(card) - len(card_bad)} of {len(card)} passed')
+    sys.exit(1 if bad or card_bad else 0)
 
 
 if __name__ == '__main__':
