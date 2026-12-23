@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The sketch is split into files by subject (`boot.ino`, `editor.ino`, `expr.ino`, `graphics.ino`, `io.ino`, `storage.ino`, `tokens.ino`), so it is easier to find your way round; the main file keeps the interpreter loop. The firmware is unchanged: every function is the same size as before.
+- The PC tests join the files the way the Arduino tools do, so they no longer need a hand-kept list of function prototypes.
+
 ## v1.6 — 2026-12-23
 
 - **A word processor and a spreadsheet are built into the firmware:** type `WORDPRO` or `SHEET`. They are written in C (in the new `apps.ino`), so the whole free memory holds the document, and the program in memory is kept.

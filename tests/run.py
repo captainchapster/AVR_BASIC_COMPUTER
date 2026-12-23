@@ -17,8 +17,14 @@ def build():
     if not gxx:
         sys.exit('g++ not found')
     host = os.path.join(HERE, 'host')
+    # The sketch's .ino files joined into one, with prototypes, as the Arduino tools do it
+    sys.path.insert(0, host)
+    import join
+    sketch = os.path.join(BUILD, 'sketch.cpp')
+    with open(sketch, 'w', encoding='utf-8') as f:
+        f.write('#include "Arduino.h"\n' + join.join())
     r = subprocess.run([gxx, '-O1', '-fpermissive', '-w', '-static', '-I', host, '-o', EXE,
-                        os.path.join(host, 'sketch.cpp'), os.path.join(host, 'main.cpp')], env=env)
+                        sketch, os.path.join(host, 'main.cpp')], env=env)
     if r.returncode:
         sys.exit('build failed')
 

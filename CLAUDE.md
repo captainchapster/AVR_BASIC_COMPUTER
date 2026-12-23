@@ -41,8 +41,23 @@ See the `kRamStaticUsage` comment in the sketch for recalibration instructions.
 
 ## Architecture
 
-The interpreter is in **`AVR_BASIC_COMPUTER.ino`**. The built-in apps (`WORDPRO`, `SHEET`) are in **`apps.ino`**, which the Arduino tools join onto the end of the main file, so it can use the interpreter's static functions and variables. The test rig includes it after the main file (`tests/host/sketch.cpp`). Two rules for code there:
-- The Arduino tools put a prototype of every function at the top of the joined file, so a struct used in a function's parameters must be declared near the top of the main `.ino` (`struct wp_t;`...). The PC rig doesn't show this error; `python emulator/build.py` does.
+The sketch is split into `.ino` files. The Arduino tools join them into one file, the main one first and then the others in alphabetical order, so every file can use the interpreter's static functions and variables. The PC rig joins them the same way (`tests/host/join.py`).
+
+| File | What it holds |
+|---|---|
+| `AVR_BASIC_COMPUTER.ino` | settings (`#define`s), keyword tables, error messages, globals, core helpers, and `loop()`: the interpreter itself |
+| `apps.ino` | the built-in `WORDPRO` and `SHEET` |
+| `boot.ino` | `setup()`, the boot screen and banner, SETTINGS load/save/apply |
+| `editor.ino` | the cursor and the line editor `getln()` |
+| `expr.ino` | number and string expressions (`expression()`...`expr4()`, `str_expr()`, `str_term()`) |
+| `graphics.ino` | clipped pixel, line and circle drawing |
+| `io.ino` | PS/2 keyboard, key queue, `inchar()`/`outchar()` |
+| `storage.ino` | EEPROM slots, filenames, SD card |
+| `tokens.ino` | `crunch()`, `untoken()`, `tok_name()` |
+
+Rules for the files:
+- A prototype of every function goes in front of the first function in the main file, so functions can be called from any file. A struct used in a function's parameters must be declared before that point (`struct wp_t;`...).
+- A global variable, `#define` or table used in more than one file goes in the main file: the other files come after it, so what they define is visible only below it in the same file and in files later in the alphabet.
 - Keep text in flash (`PSTR`) and add no global variables: RAM belongs to `program[]`. The apps use the free BASIC memory (`program_end` to `arrays_top`) for their documents.
 
 ### Memory Layout (flat byte array `program[]`)

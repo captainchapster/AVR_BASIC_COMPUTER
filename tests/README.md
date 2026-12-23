@@ -1,6 +1,6 @@
 # Interpreter tests
 
-These tests run the real `AVR_BASIC_COMPUTER.ino` on a PC. The files in `host/` stand in for the hardware: screen, keyboard, EEPROM and SD card.
+These tests run the real sketch on a PC. `host/join.py` joins its `.ino` files into one with prototypes, as the Arduino tools do; the other files in `host/` stand in for the hardware: screen, keyboard, EEPROM and SD card.
 
 You need Python 3 and `g++` (on Windows, MSYS2 mingw64; it is found automatically in `C:\msys64`).
 
