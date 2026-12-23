@@ -674,7 +674,7 @@ Open the interactive sprite bitmap editor for sprite `id`. Use WASD to move, Spa
 ### Sound  *(requires `ENABLE_TONES`)*
 
 #### `TONE freq, duration`
-Play a tone at `freq` Hz for `duration` ms. Returns immediately (non-blocking).
+Play a tone at `freq` Hz for `duration` ms. Returns immediately (non-blocking): the program carries on, and the tone stops on time, to within a millisecond or two, even if it is only a few milliseconds long.
 
 #### `TONEW freq, duration`
 Same as `TONE` but blocks until the tone finishes. A frequency of 0 is a rest.

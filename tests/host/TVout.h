@@ -31,4 +31,4 @@ struct TVout{ int cx=0,cy=0; const unsigned char*f=font6x8; char g[224][209]; //
  void draw_line(uint8_t a,uint8_t b,uint8_t c,uint8_t d,char){ if(a>208||b>224||c>208||d>224)return; if(b==224||d==224)oob("line"); }
  void draw_rect(uint8_t x,uint8_t y,uint8_t w,uint8_t h,char c,char fc=-1){draw_line(x,y,x+w,y,c);draw_line(x,y+h,x+w,y+h,c);}
  void draw_circle(uint8_t x,uint8_t y,uint8_t r,char,char fc=-1){ if((uint8_t)(y+r)>=224||(uint8_t)(y-r)>=224)oob("circle"); }
- void tone(unsigned,unsigned long=0){} void noTone(){} };
+ void tone(unsigned,unsigned long=0){TCCR2B=1;} void noTone(){TCCR2B=0;} };

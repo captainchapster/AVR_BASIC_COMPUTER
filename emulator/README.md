@@ -71,6 +71,7 @@ These environment variables help with debugging the firmware:
 |---|---|
 | `EMU_STATS=1` | Emulated time and speed |
 | `EMU_SOUND=1` | How long the speaker played, and at what frequency |
+| `EMU_TONES=1` | Each tone: when it started, how long it lasted, and its frequency |
 | `EMU_MUTE=1` | Nothing: the window runs with the sound off |
 | `EMU_SNAPS=1` | The screen after each script line |
 | `EMU_TRACE=1` | Every keyboard byte sent |

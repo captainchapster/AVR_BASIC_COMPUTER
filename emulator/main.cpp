@@ -109,6 +109,7 @@ static int headless(const char *elf, double timeout_s, bool card, const std::str
         } else done_at = 0;
     }
     bool timed_out = M.cpu.cyc >= limit;
+    if (M.tone_log) M.tone_end();
     printf("%s", M.screen_text().c_str());
     if (!shot.empty()) save_bmp(shot);
     if (timed_out) printf("<TIMEOUT>\n");

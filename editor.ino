@@ -92,6 +92,7 @@ static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len
       unsigned long blink_ms = millis();
       cursor_toggle();
       while(!keyboard.available()) {
+        snd_check();
         if(blink_interval > 0 && millis() - blink_ms >= blink_interval) {
           blink_ms = millis();
           cur_on = !cur_on;

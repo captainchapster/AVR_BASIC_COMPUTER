@@ -196,7 +196,7 @@ static void boot_beep()
 {
 #ifdef ENABLE_TONES
   if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP)
-    TV.tone(880, 120);  // one short chirp, like the BBC Micro
+    snd_on(880, 120);   // one short chirp, like the BBC Micro
 #endif
 }
 

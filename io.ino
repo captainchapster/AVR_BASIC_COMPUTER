@@ -129,6 +129,7 @@ static int kq_pop(void)
 }
 static unsigned char breakcheck(void)
 {
+  snd_check();
   kq_drain();
   if (esc_pending) { esc_pending = false; return 1; }
   return 0;
@@ -141,6 +142,38 @@ static bool wait_ms(uint16_t ms)
     if (breakcheck()) return true;
   return false;
 }
+/***********************************************************/
+#ifdef ENABLE_TONES
+// TVout times a tone in TV frames, counted at 60 a second and rounded down: a
+// TONE under 17 ms got 0 frames and stopped at the next frame, anywhere from
+// 0 to 20 ms later, so short clicks and ticks came out clipped or not at all,
+// and long tones played a fifth too long on PAL's 50 frames a second.
+// Here the end time is kept and snd_check() stops the tone at it, between
+// statements and while waiting for keys. TVout's frame count, now for 50 a
+// second and rounded up, stays as a backstop that never ends a tone early.
+// The end time is kept in GPIOR1/GPIOR2, the chip's spare registers, so it takes no RAM.
+static void snd_on(unsigned int freq, unsigned int ms)
+{
+  cli();
+  remainingToneVsyncs = -1;    // "until stopped", so a frame can't stop the tone as it starts
+  sei();
+  TV.tone(freq, 0);
+  // the time is read once the tone plays: TV.tone works out the timer settings
+  // with long divisions, which take milliseconds while the screen is being drawn
+  uint16_t end = (uint16_t)millis() + ms;
+  cli();
+  remainingToneVsyncs = (ms + 19) / 20;   // stops at the frame after that many more
+  GPIOR1 = end & 0xFF;
+  GPIOR2 = end >> 8;
+  sei();
+}
+// Stop the tone if its time is up (TCCR2B is 0 when no tone plays).
+static void snd_check(void)
+{
+  if(TCCR2B && (int16_t)((uint16_t)millis() - (GPIOR1 | (GPIOR2 << 8))) >= 0)
+    TV.noTone();
+}
+#endif
 /***********************************************************/
 static int inchar()
 {
@@ -174,7 +207,7 @@ static int inchar()
 
   case kStreamSerial:
   default:
-    while(!kq_count && !esc_pending && !keyboard.available()) {}
+    while(!kq_count && !esc_pending && !keyboard.available()) snd_check();
     if(esc_pending) { esc_pending = false; return KEY_ESC; }
     if(kq_count) return kq_pop();
     return kb_read();
@@ -215,7 +248,7 @@ static void outchar(unsigned char c)
 #endif
   if (c == BELL) {   // no glyph for this one
 #ifdef ENABLE_TONES
-    TV.tone(880, 60);
+    snd_on(880, 60);
 #endif
     return;
   }

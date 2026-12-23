@@ -5,7 +5,7 @@
 #include "SD.h"
 #include <iostream>
 extern TVout TV;
-volatile uint8_t DDRB,PORTB,PINB=255,DDRD,PORTD,PIND=255;
+volatile uint8_t DDRB,PORTB,PINB=255,DDRD,PORTD,PIND=255,TCCR2B,GPIOR1,GPIOR2; volatile long remainingToneVsyncs;
 EEP EEPROM; SDC SD; std::map<std::string,std::string> sdf; bool sdok=false;
 static unsigned long T=0,D=0; static long out=0;
 std::deque<std::string> steps; std::string cur; static long miss=0;

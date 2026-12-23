@@ -72,7 +72,7 @@ static int app_key(void)
 {
   int k;
   do {
-    while(!app_key_waiting()) {}
+    while(!app_key_waiting()) snd_check();
     if(esc_pending) { esc_pending = false; return KEY_ESC; }
     k = kq_count ? kq_pop() : kb_read();
   } while(k <= 0);
@@ -362,7 +362,7 @@ static void wp_insert(wp_t *w, unsigned char c)
 {
   if(w->len >= w->cap) {
 #ifdef ENABLE_TONES
-    TV.tone(220, 80);
+    snd_on(220, 80);
 #endif
     return;
   }

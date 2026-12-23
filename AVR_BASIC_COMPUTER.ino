@@ -1542,6 +1542,12 @@ static short int expr_relop(void);
 static short int expression(void);
 static unsigned char breakcheck(void);
 static bool wait_ms(uint16_t ms);
+#ifdef ENABLE_TONES
+static void snd_on(unsigned int freq, unsigned int ms);
+static void snd_check(void);
+#else
+#define snd_check()
+#endif
 // ---- Errors ----------------------------------------------------------------
 // expression_error holds the code of the first error in the current statement,
 // 0 if there is none. err_msgs must be in the same order as the enum.
@@ -3489,10 +3495,10 @@ tonegen:
     if(expression_error)
       goto qwhat;
 
-    if( freq == 0 || duration == 0 )
+    if( freq <= 0 || duration <= 0 )
       TV.noTone();            // TONEW 0,ms is a rest
     else
-      TV.tone( freq, duration );
+      snd_on( freq, duration );
     if( alsoWait ) {
       if( wait_ms( duration )) goto do_break;
       TV.noTone();

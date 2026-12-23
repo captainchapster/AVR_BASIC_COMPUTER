@@ -27,7 +27,7 @@
 #define cli()
 #define sei()
 typedef bool boolean; typedef uint8_t byte;
-extern volatile uint8_t DDRB,PORTB,PINB,DDRD,PORTD,PIND;
+extern volatile uint8_t DDRB,PORTB,PINB,DDRD,PORTD,PIND,TCCR2B,GPIOR1,GPIOR2;
 unsigned long millis(); void delay(unsigned long); inline void delayMicroseconds(int){}
 void pinMode(int,int); int digitalRead(int); void digitalWrite(int,int); void analogWrite(int,int); int analogRead(int);
 long random(long); void randomSeed(unsigned long);

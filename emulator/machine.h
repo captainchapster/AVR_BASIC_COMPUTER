@@ -252,6 +252,21 @@ struct Machine : Board {
     uint64_t sample_no = 0, next_sample = 0;
     uint32_t acc_hi = 0, acc_n = 0;
     float dc = 0;
+    // EMU_TONES: each tone as it ends: from when timer 2 starts toggling the
+    // speaker pin to when it stops, and the frequency from the pin's edges
+    bool tone_log = getenv("EMU_TONES") != nullptr;
+    bool spk_last = false, tone_on = false;
+    uint64_t tone_start = 0, tone_edges = 0;
+    bool tone_running() {
+        return (cpu.d[Avr::DDRD] & 0x80) && (cpu.d[Avr::TCCR2B] & 7) && ((cpu.d[Avr::TCCR2A] >> 6) & 3);
+    }
+    void tone_end() {
+        if (!tone_on) return;
+        tone_on = false;
+        double ms = (cpu.cyc - tone_start) * 1000.0 / Avr::F_CPU;
+        printf("<TONE at %.3f s: %.1f ms, %.0f Hz>\n", tone_start / (double)Avr::F_CPU, ms,
+               tone_edges / 2.0 / (ms / 1000.0));
+    }
     bool speaker() {
         if (!(cpu.d[Avr::DDRD] & 0x80)) return false;
         return ((cpu.d[Avr::TCCR2A] >> 6) & 3) ? cpu.oc2a : (cpu.d[Avr::PORTD] & 0x80);
@@ -263,6 +278,13 @@ struct Machine : Board {
             if (a.rx.size() < 2) a.rx.push_back(kbq.front()); else a.rx_overrun = true;
             kbq.pop_front();
             kb_next = a.cyc + Avr::F_CPU / 1000;
+        }
+        if (tone_log) {
+            bool r = tone_running();
+            if (r && !tone_on) { tone_on = true; tone_start = a.cyc; tone_edges = 0; }
+            if (!r && tone_on) tone_end();
+            bool s = speaker();
+            if (s != spk_last) { spk_last = s; tone_edges++; }
         }
         if (audio_on) {
             acc_n += n;
