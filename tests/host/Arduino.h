@@ -16,6 +16,8 @@
 #define pgm_read_ptr(p) (*(p))
 #define strncmp_P strncmp
 #define strlen_P strlen
+#define memcpy_P memcpy
+#define memcmp_P memcmp
 #define HIGH 1
 #define LOW 0
 #define INPUT 0

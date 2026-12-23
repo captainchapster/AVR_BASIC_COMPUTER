@@ -223,6 +223,43 @@ Open the built-in demo library menu to load and run example programs stored in F
 
 The sound demos need `ENABLE_TONES`.
 
+#### `WORDPRO` and `SHEET`
+Two apps built into the firmware, like the word processor and spreadsheet in a Commodore Plus/4's ROM. They are written in C, so they run fast and take no room from your programs. While one runs, its document uses all the free BASIC memory, and the program you had loaded is still there when you quit. Lower case typed into them shows as capitals, as everywhere on this machine.
+
+**WORDPRO** is a word processor. With nothing loaded, a document can be about 5,600 characters long.
+
+| Key | Action |
+|---|---|
+| Letters, Space | type; words wrap onto the next line by themselves |
+| Enter | start a new paragraph |
+| Backspace | delete the character before the cursor; at the start of a line, join it to the line above |
+| Arrows | move the cursor |
+| Page Up / Page Down | move a screen at a time |
+| Tab | move to the next column of 4 |
+| Esc | the menu: **S** save, **L** load, **N** new, **W** count the words, **Q** quit |
+
+**SHEET** is a spreadsheet with columns A to Z and rows 1 to 99. A cell holds a number such as `12` or `450.50`, a label such as `RENT`, or a formula starting with `=`. Numbers keep two decimal places, so money adds up exactly, from −21,474,836.47 to 21,474,836.47.
+
+| Formula | Gives |
+|---|---|
+| `=B1+B2*2` | arithmetic with `+ - * /` and brackets, on cells and numbers |
+| `=SUM(B1:B5)` | the total of a range (`AVG`, `MIN` and `MAX` work the same way) |
+| `=B4/3` | 1/3 is 0.33: results are rounded to the nearest hundredth |
+
+A formula that divides by zero, gets too big, or uses a cell that shows `ERROR` shows `ERROR`, and so do formulas that use each other in a circle. A number too wide for its column shows `#######`.
+
+| Key | Action |
+|---|---|
+| Arrows, Tab, Page Up / Page Down | move between cells; the sheet scrolls |
+| Typing | starts a new entry for the cell; Backspace corrects it |
+| Enter | store the entry and move down (or, on a cell, change what it holds) |
+| Arrows or Tab while typing | store the entry and move that way |
+| Esc while typing | leave the cell as it was |
+| Backspace on a cell | empty it |
+| Esc | the menu: **S** save, **L** load, **N** new, **Q** quit |
+
+Both apps save in the EEPROM, or on the memory card when it is plugged in. If the EEPROM is split into slots (`EPARTITION`), they ask which one. They save in the same way as `EWRITE`, so `ELIST` shows a saved document as `DATA`, and they ask before replacing a saved program or other data. They ask before quitting, starting a new document or loading over one that hasn't been saved. The bigger the program in memory (and its arrays), the smaller the document can be. If less than 256 bytes are free, they stop with `OUT OF MEMORY`: save your program and type `NEW`.
+
 ---
 
 ### Program Flow

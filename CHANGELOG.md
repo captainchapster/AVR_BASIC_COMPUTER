@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.6 — 2026-12-23
+
+- **A word processor and a spreadsheet are built into the firmware:** type `WORDPRO` or `SHEET`. They are written in C (in the new `apps.ino`), so the whole free memory holds the document, and the program in memory is kept.
+  - WORDPRO: about 5,600 characters with nothing else loaded (the BASIC version held 1,400), word wrap, paragraphs, Page Up/Down, word count.
+  - SHEET: cells A1 to Z99, numbers with two decimal places (money adds up exactly), labels, and formulas with `+ - * /`, brackets, `SUM`, `AVG`, `MIN` and `MAX`. It recalculates after every entry and shows `ERROR` for division by zero and formulas that use each other.
+  - Both save in an EEPROM slot or on the memory card, in the `EWRITE` format, and ask before replacing a program or other data, or losing unsaved work.
+  - They cost about 13 KB of flash and no RAM. The BASIC WORDPRO and SHEET stay in `programs/` as examples.
+
 ## v1.5 — 2026-12-23
 
 - **Programs take about a fifth less memory.** Keywords are now stored as one-byte tokens, as on a C64 or BBC Micro. The BASIC WORDPRO takes 850 bytes less and SHEET 1029. `LIST`, `EDIT`, `SAVE` and `ESAVE` spell the keywords out again, so listings look the same and saved programs stay plain text: programs saved before this version load as they are. A filename typed without quotes, such as `LOAD ORBIT.BAS`, still works even though it contains a keyword (OR).

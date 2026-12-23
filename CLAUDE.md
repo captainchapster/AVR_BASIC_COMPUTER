@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.5) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
+AVR_BASIC_COMPUTER is a TinyBasic Plus-derived interpreter (currently v1.6) running on an ATmega 1284p microcontroller. It provides an interactive BASIC REPL with composite video output (TVout) and PS2 keyboard input.
 
 ## Build & Deploy
 
@@ -41,7 +41,9 @@ See the `kRamStaticUsage` comment in the sketch for recalibration instructions.
 
 ## Architecture
 
-The entire interpreter is a single file: **`AVR_BASIC_COMPUTER.ino`**.
+The interpreter is in **`AVR_BASIC_COMPUTER.ino`**. The built-in apps (`WORDPRO`, `SHEET`) are in **`apps.ino`**, which the Arduino tools join onto the end of the main file, so it can use the interpreter's static functions and variables. The test rig includes it after the main file (`tests/host/sketch.cpp`). Two rules for code there:
+- The Arduino tools put a prototype of every function at the top of the joined file, so a struct used in a function's parameters must be declared near the top of the main `.ino` (`struct wp_t;`...). The PC rig doesn't show this error; `python emulator/build.py` does.
+- Keep text in flash (`PSTR`) and add no global variables: RAM belongs to `program[]`. The apps use the free BASIC memory (`program_end` to `arrays_top`) for their documents.
 
 ### Memory Layout (flat byte array `program[]`)
 ```

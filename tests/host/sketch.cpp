@@ -17,5 +17,8 @@ static int kq_pop(void);
 static void ee_write_block(long addr, const unsigned char *src, uint16_t n);
 static unsigned char *data_item(uint16_t *len);
 static void tv_print_pgm_upper(const char *p);
+static bool app_wordpro(void);
+static bool app_sheet(void);
 
 #include "../../AVR_BASIC_COMPUTER.ino"
+#include "../../apps.ino"   // the Arduino tools join the other .ino files on after the main one

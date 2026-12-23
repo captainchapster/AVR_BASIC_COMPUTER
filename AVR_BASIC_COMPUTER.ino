@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v1.5"
+#define kVersion "v1.6"
 
 /*
 * Additional Libraries
@@ -25,6 +25,12 @@
 
 PS2uartKeyboard keyboard;
 TVout TV;
+
+// The Arduino tools put a prototype of every function here, before the rest of
+// the code, so the types the built-in apps (apps.ino) pass around are named first.
+struct wp_t;
+struct sh_t;
+struct sh_expr;
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -736,6 +742,8 @@ static const unsigned char keywords[] PROGMEM = {
   'D','U','M','P'+0x80,
   'H','E','L','P'+0x80,
   'E','D','I','T'+0x80,
+  'W','O','R','D','P','R','O'+0x80,
+  'S','H','E','E','T'+0x80,
   0
 };
 
@@ -779,6 +787,7 @@ enum {
   KW_DUMP,
   KW_HELP,
   KW_EDIT,
+  KW_WORDPRO, KW_SHEET,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -2992,6 +3001,15 @@ interperateAtTxtpos:
       goto prompt;
     }
 
+  case KW_WORDPRO:
+  case KW_SHEET:
+    // The built-in apps (apps.ino). They use the free memory for their document.
+    if(!at_eol()) goto qwhat;
+    if(!(table_index == KW_WORDPRO ? app_wordpro() : app_sheet())) goto qsorry;
+    TV.clear_screen();
+    g_cur_x = 0; g_cur_y = 0;
+    goto warmstart;
+
   case KW_DEFAULT:
     goto assignment;
   default:
@@ -4287,6 +4305,8 @@ help_menu:
       "MEM          free memory\n"
       "FILES        SD card listing\n"
       "DEMOS        built-in demos\n"
+      "WORDPRO      word processor\n"
+      "SHEET        spreadsheet\n"
       "SETTINGS     user settings\n"
       "HELP         this guide";
     static const char hp2[] PROGMEM =
@@ -4812,7 +4832,7 @@ static void print_welcome_setup()
   uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;
   uint8_t name_len = strlen_P((const char *)wl_name);
 
-  // "**** AVR BASIC COMPUTER V1.5 ****", with fewer stars if the line is narrow
+  // "**** AVR BASIC COMPUTER V1.6 ****", with fewer stars if the line is narrow
   uint8_t stars = cols > name_len + 3 ? (cols - name_len - 2) / 2 : 0;
   if (stars > 4) stars = 4;
   g_cur_x = 0; g_cur_y = 0;

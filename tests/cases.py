@@ -209,3 +209,37 @@ t('token file name', '@sd ORBIT.BAS 10 PRINT "ORB"\nLOAD ORBIT.BAS'+R, '\nORB\n'
 t('token while wend', '10 I=0: WHILE I<3: I=I+1: WEND: PRINT I\n20 WHILE 0\n30 PRINT "NO"\n40 WEND: PRINT "OK"'+R, ['\n3\n', '\nOK\n'], '\nNO\n')
 t('token read data', '10 DATA 4,"X Y"\n20 READ A,B$: PRINT A;B$'+R, '\n4X Y\n')
 t('token input', '10 INPUT A: PRINT "GOT";A'+R+'\nABS(-4)', '\nGOT4\n')
+
+# --- WORDPRO and SHEET, the apps built into the firmware
+W = 'WORDPRO\n'
+t('wordpro wrap', W+'@key The quick brown fox jumps over the lazy dog and runs.', '<SCREEN>\n WORDPRO\nTHE QUICK BROWN FOX JUMPS OVER THE\nLAZY DOG AND RUNS.\n\n', env=SCREEN)
+t('wordpro join', W+'@key AB\n@enter\n@key CD\n@left 2\n@bs 1', '\nABCD\n', '\nCD\n', env=SCREEN)
+t('wordpro unwrap', W+'@key '+'A'*29+' BBBBB\n@left 30\n@bs 2', '\n'+'A'*27+' BBBBB\n', '\nBBBBB\n', env=SCREEN)
+t('wordpro up down', W+'@key ONE\n@enter\n@key TWO\n@enter\n@key THREE\n@up\n@up\n@key X\n@down\n@down\n@key Y', '\nONEX\nTWO\nTHRYEE\n', env=SCREEN)
+t('wordpro tab', W+'@key A\n@tab\n@key B', '\nA   B\n', env=SCREEN)
+t('wordpro page down', W+''.join('@key L%d\n@enter\n' % i for i in range(40))+'@pgup\n@pgup\n@key TOP', '\nTOPL0\n', env=SCREEN)
+t('wordpro scroll', W+''.join('@key L%d\n@enter\n' % i for i in range(40))+'@key END', ['\nL39\nEND\n', ' WORDPRO\nL15\n'], ['\nL14\n'], env=SCREEN)
+t('wordpro words', W+'@key one two  three\n@esc\n@key w', '3 WORDS, 14 CHARACTERS', env=SCREEN)
+t('wordpro save load', W+'@key SAVED TEXT\n@esc\n@key s\n@esc\n@key n\n@esc\n@key l', ['\nSAVED TEXT\n', 'FREE\n'], env=SCREEN)
+t('wordpro slot', W+'@key SAVED TEXT\n@esc\n@key s\n@esc\n@key q\nELIST', '\n0: 16 BYTES DATA\n')
+t('wordpro asks', W+'@key X\n@esc\n@key q\n@key n\n@key Y', '\nXY\n', env=SCREEN)
+t('wordpro not a document', 'B=5: EWRITE 0,B\n'+W+'@esc\n@key l', 'NO DOCUMENT THERE', env=SCREEN)
+t('wordpro replace program', '10 PRINT 1\nESAVE\n'+W+'@key X\n@esc\n@key s', 'SLOT HOLDS A PROGRAM. REPLACE? Y/N', env=SCREEN)
+t('wordpro keeps program', '10 PRINT "KEPT"\n'+W+'@key HELLO\n@esc\n@key q\n@key y'+R, '\nKEPT\n')
+t('wordpro no memory', '10 DIM A(2750)\nRUN\n'+W, '\nOUT OF MEMORY\n')
+S = 'SHEET\n'
+t('sheet sums', S+'@key Rent\n@tab\n@key 450.50\n@down\n@key =b1*2\n@down\n@key =sum(b1:b2)\n@down\n@key =avg(b1:b3)\n@down',
+  '\n 1 RENT    450.50\n 2            901\n 3        1351.50\n 4            901\n', env=SCREEN)
+t('sheet rounding', S+'@key 1.5\n@down\n@key =a1*a1\n@down\n@key =avg(a1:a2)\n@down\n@key =10/3\n@down\n@key =-(2+1)*-2\n@down',
+  '\n 1    1.50\n 2    2.25\n 3    1.88\n 4    3.33\n 5       6\n', env=SCREEN)
+t('sheet min max', S+'@key 4\n@down\n@key -2\n@down\n@key 9\n@down\n@key =min(a1:a3)\n@down\n@key =max(a3:a1)\n@down', '\n 4      -2\n 5       9\n', env=SCREEN)
+t('sheet errors', S+'@key =1/0\n@down\n@key =a1+1\n@down\n@key 12345678\n@down\n@key =99999*99999\n@down\n@key 99999999\n@down\n@key =a1+\n@enter', ['\n 1   ERROR\n 2   ERROR\n 3 #######\n 4   ERROR\n 5   ERROR\n', 'NOT A FORMULA. PRESS A KEY'], env=SCREEN)
+t('sheet circular', S+'@key =b1+1\n@tab\n@key =a1+1\n@tab\n@key 5\n@down', '\n 1   ERROR  ERROR      5\n', env=SCREEN)
+t('sheet recalc', S+'@key 5\n@down\n@key =a1*3\n@down\n@up\n@up\n@key 7\n@down', '\n 1       7\n 2      21\n', env=SCREEN)
+t('sheet edit', S+'@key 5\n@down\n@up\n@enter\n@key 0\n@enter', '\n 1      50\n', env=SCREEN)
+t('sheet clear', S+'@key 5\n@down\n@key =a1\n@down\n@up\n@up\n@bs 1', ['\n 1\n 2       0\n', '<SCREEN>\nA1\n'], env=SCREEN)
+t('sheet scroll', S+'@right 5\n@key X\n@enter', ['\n      C      D      E      F\n', '\n 1 '+' '*21+'X\n'], env=SCREEN)
+t('sheet label', S+'@key 12 apples\n@down', '\n 1 12 APPL\n', env=SCREEN)
+t('sheet save load', S+'@key 5\n@down\n@key =a1*2\n@down\n@esc\n@key s\n@esc\n@key n\n@esc\n@key l', '\n 1       5\n 2      10\n', env=SCREEN)
+t('sheet not a sheet', S+'@esc\n@key l', 'NO SHEET THERE', env=SCREEN)
+t('sheet keeps program', '10 PRINT "KEPT"\n'+S+'@key 1\n@down\n@esc\n@key q\n@key y'+R, '\nKEPT\n')
