@@ -539,7 +539,7 @@ static const char sh_funcs[] PROGMEM = "SUMAVGMINMAX";
 
 static long sh_get(const unsigned char *rec)
 {
-  long v;
+  int32_t v;   // the 4 bytes stored; a long is 8 bytes on 64-bit Linux
   memcpy(&v, rec + 4, 4);
   return v;
 }

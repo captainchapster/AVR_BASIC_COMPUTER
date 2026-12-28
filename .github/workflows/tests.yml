@@ -1,0 +1,20 @@
+# Runs the interpreter's tests on every push and pull request: the sketch is
+# built for the PC against the simulated hardware in tests/host and run
+# through tests/cases.py (see tests/README.md). The emulator check needs the
+# Arduino tools and Windows, so it stays a local step.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run the tests, then random programs for 20 seconds
+        run: python tests/run.py --fuzz 20

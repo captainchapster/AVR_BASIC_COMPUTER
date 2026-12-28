@@ -37,6 +37,9 @@ void pinMode(int,int); int digitalRead(int); void digitalWrite(int,int); void an
 long random(long); void randomSeed(unsigned long);
 inline char *host_ultoa(unsigned long v,char *b,int){sprintf(b,"%lu",v);return b;}
 #define ultoa host_ultoa
+// itoa is in avr-libc and MinGW but not in glibc (the Linux test run)
+inline char *host_itoa(int v,char *b,int){sprintf(b,"%d",v);return b;}
+#define itoa host_itoa
 void oob(const char*);
 void emit(char);
 #define constrain(a,l,h) ((a)<(l)?(l):((a)>(h)?(h):(a)))

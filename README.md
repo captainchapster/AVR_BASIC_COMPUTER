@@ -1,5 +1,7 @@
 # AVR BASIC Computer
 
+[![Tests](https://github.com/captainchapster/AVR_BASIC_COMPUTER/actions/workflows/tests.yml/badge.svg)](https://github.com/captainchapster/AVR_BASIC_COMPUTER/actions/workflows/tests.yml)
+
 A single-chip BASIC computer built on the ATmega 1284p, running a custom TinyBasic Plus interpreter with composite video output and PS/2 keyboard input.
 
 Based on Dan's [AVR BASIC COMPUTER v0.3](https://hackaday.io/project/2428-single-chip-avr-basic-computer-v03), extended and optimised by Alexander Higgins with the help of Claude Code.
