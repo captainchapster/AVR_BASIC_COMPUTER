@@ -293,6 +293,10 @@ static short int expr4(void)
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
       return disp_rows();
     }
+    if(f == FUNC_PIXW || f == FUNC_PIXH) {   // in pixels: 208 x 224 on the TV, 256 x 192 on the card
+      if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+      return f == FUNC_PIXW ? disp_w() : disp_h();
+    }
     if(f >= FUNC_HOUR && f <= FUNC_YEAR) {   // the clock chip: -1 without one
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
       return clock_value(f - FUNC_HOUR);

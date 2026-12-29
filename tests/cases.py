@@ -289,6 +289,7 @@ t('colour ranges', 'INK 16\nPAPER -1', 'INK 16\nVALUE OUT OF RANGE\nREADY.\nPAPE
 t('colour in a program', '10 PAPER 1\n20 PRINT "NO"\nLIST'+R, ['10 PAPER 1\n20 PRINT "NO"\n', 'NO COLOUR CARD IN 10\n'])
 t('colour words', '10 INK 1:PAPER 2:BORDER 3:A=INKEY\nLIST', '10 INK 1:PAPER 2:BORDER 3:A=INKEY\n')
 t('colour screen size', 'PRINT SCRW;" ";SCRH', '\n34 28\n')
+t('screen size in pixels', 'PRINT PIXW();" ";PIXH;" ";PIXW()/SCRW()', '\n208 224 6\n')
 # The clock chip (Rev 2's DS1307). With none, as on the Rev 1 board, TIME$ and DATE$ are ""
 # and HOUR() and the rest -1, so a program can tell; TIME and DATE say so. RTC= gives the
 # PC rig (and emulator/check.py the emulator) a clock that starts at that time.

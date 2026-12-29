@@ -160,16 +160,26 @@ COLOUR_CASES = [
 ]
 
 
+# Every demo in DEMOS runs on the colour card for a while without an error, as on the TV
+for _i, _name in enumerate(cases.DEMO_NAMES):
+    _keys = ''.join(f'@key {"s" * min(5, _i - j)}\n@wait 300\n' for j in range(0, _i, 5))
+    COLOUR_CASES.append(('colour demo ' + _name.lower(), 'DEMOS\n' + _keys + '@enter\n' + cases._answers.get(_name, '@wait 3000\n') + '@esc\nLIST 10,10\n',
+                         ['\n' + '\n'.join(cases.DEMO_FIRST[_i][k:k + 32].rstrip() for k in range(0, len(cases.DEMO_FIRST[_i]), 32))],   # in 32 columns
+                         [], None, [], cases._not_break + ['<OOB']))
+
+
 def colour_check(case):
     # A fifth field stops the run after that many emulated seconds, inside a full-screen
     # tool, which waits for keys: the run would otherwise go on until BASIC's prompt.
     name, script, must, pixels = case[:4]
     stop = case[4] if len(case) > 4 else None
     extra = case[5] if len(case) > 5 else []   # a sixth field: more emulator options
+    never = case[6] if len(case) > 6 else []   # a seventh: text that must not appear
     shot = os.path.join(run.BUILD if hasattr(run, 'BUILD') else os.path.dirname(EMU), f'colour-{abs(hash(name))}.bmp')
     e = subprocess.run([EMU, '--headless', '--colour-shot', shot] + (['--timeout', str(stop)] if stop else []) + extra,
                        input=script.encode(), capture_output=True, timeout=180).stdout.decode('latin1').replace('\r', '')
     bad = [m for m in must if m not in e] + [n for n in ('<COLOUR CARD LOST', '<TIMEOUT>') if n in e and not (stop and n == '<TIMEOUT>')]
+    bad += [n.strip() for n in never if n in e]
     if pixels:
         with open(shot, 'rb') as f:
             b = f.read()
