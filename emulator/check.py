@@ -47,13 +47,15 @@ def norm(s):
 
 def compare(case):
     name, script, must, no, env = case
-    if '@sd' in script or env or (not cases.FILEIO and cases.needs_sd(case)):
+    env = env or {}
+    if '@sd' in script or set(env) - {'RTC'} or (not cases.FILEIO and cases.needs_sd(case)):
         return name, 'skip', [], []
+    opts = ['--rtc', env['RTC']] if 'RTC' in env else []   # the clock chip, from the same time
     h = subprocess.run([run.EXE], input=script.encode(), capture_output=True, timeout=30,
-                       env=dict(os.environ, SCREEN='1')).stdout.decode('latin1').replace('\r', '')
+                       env=dict(os.environ, SCREEN='1', **env)).stdout.decode('latin1').replace('\r', '')
     h = h.split('<SCREEN>\n', 1)[-1].split('\n<T=', 1)[0]
     try:
-        e = subprocess.run([EMU, '--headless'], input=script.encode(), capture_output=True,
+        e = subprocess.run([EMU, '--headless'] + opts, input=script.encode(), capture_output=True,
                            timeout=180).stdout.decode('latin1')
     except subprocess.TimeoutExpired:
         e = '<emulator did not finish>'

@@ -49,6 +49,7 @@ The sketch is split into `.ino` files. The Arduino tools join them into one file
 | `apps.ino` | the built-in `WORDPRO` and `SHEET` |
 | `boot.ino` | `setup()`, the boot screen and banner, SETTINGS load/save/apply |
 | `colour.ino` | the colour video card on the system bus: `SCREEN`, `INK`, `PAPER`, `BORDER`, the `scr_*` drawing, and the console on `SCREEN 1` (`con_*`; `g_cur_x`/`g_cur_y` then hold the card's column and row, not TV pixels) |
+| `clock.ino` | the Rev 2 board's DS1307 clock chip on I2C: `TIME`, `DATE`, `TIME$`, `DATE$`, `HOUR()`...`YEAR()`, with its own polled I2C driver (no RAM) |
 | `editor.ino` | the cursor and the line editor `getln()` |
 | `expr.ino` | number and string expressions (`expression()`...`expr4()`, `str_expr()`, `str_term()`) |
 | `graphics.ino` | clipped pixel, line and circle drawing |

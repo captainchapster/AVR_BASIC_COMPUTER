@@ -858,11 +858,12 @@ static const char prog_advent[] PROGMEM =
 #ifdef ENABLE_TONES
 static const char demo_clock_name[] PROGMEM = "CLOCK";
 static const char prog_clock[] PROGMEM =
-"10 REM CLOCK: SET THE TIME, THEN IT TICKS. THE BOARD HAS NO\n"
-"20 REM CLOCK CHIP, SO IT COUNTS MILLIS() FROM WHEN YOU START IT\n"
+"10 REM CLOCK: THE TIME FROM THE CLOCK CHIP (REV 2). WITHOUT ONE\n"
+"20 REM IT ASKS FOR THE TIME AND COUNTS MILLIS() FROM THEN\n"
 "30 CLS: PRINT \"ANALOGUE CLOCK\": PRINT\n"
-"40 INPUT \"HOUR (0-23)\"; H: INPUT \"MINUTE (0-59)\"; M: S=0\n"
-"50 IF H<0 OR H>23 OR M<0 OR M>59 THEN 40\n"
+"40 K=HOUR()>=0: IF K THEN H=HOUR(): M=MINUTE(): S=SECOND(): GOTO 60\n"
+"45 INPUT \"HOUR (0-23)\"; H: INPUT \"MINUTE (0-59)\"; M: S=0\n"
+"50 IF H<0 OR H>23 OR M<0 OR M>59 THEN 45\n"
 "60 CLS: R=100\n"
 "70 REM THE FACE: 72 PIXELS ACROSS FOR EVERY 100 DOWN LOOKS ROUND\n"
 "80 FOR I=0 TO 360 STEP 6: X=104+SIN(I)*72/100: Y=108-COS(I)\n"
@@ -882,11 +883,13 @@ static const char prog_clock[] PROGMEM =
 "220 PRINT H;\":\";: IF M<10 THEN PRINT \"0\";\n"
 "230 PRINT M;\":\";: IF S<10 THEN PRINT \"0\";\n"
 "240 PRINT S;\n"
-"250 TONE 1800,4\n"
+"250 TONE 1800,4: IF K THEN 300\n"
 "260 IF MILLIS()-T<1000 THEN 260\n"
 "270 T=T+1000: S=S+1: IF S<60 THEN 160\n"
 "280 S=0: M=M+1: IF M<60 THEN 160\n"
-"290 M=0: H=(H+1)%24: GOTO 160\n";
+"290 M=0: H=(H+1)%24: GOTO 160\n"
+"300 IF SECOND()=S THEN 300\n"
+"310 H=HOUR(): M=MINUTE(): S=SECOND(): GOTO 160\n";
 
 static const char demo_hangman_name[] PROGMEM = "HANGMAN";
 static const char prog_hangman[] PROGMEM =
@@ -1344,6 +1347,8 @@ static const unsigned char keywords[] PROGMEM = {
   'I','N','K'+0x80,
   'P','A','P','E','R'+0x80,
   'B','O','R','D','E','R'+0x80,
+  'T','I','M','E'+0x80,
+  'D','A','T','E'+0x80,
   0
 };
 
@@ -1387,6 +1392,7 @@ enum {
   KW_EDIT,
   KW_WORDPRO, KW_SHEET,
   KW_SCREEN, KW_INK, KW_PAPER, KW_BORDER,
+  KW_TIME, KW_DATE,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -1446,6 +1452,12 @@ static const unsigned char func_tab[] PROGMEM = {
   'A','S','C'+0x80,
   'V','A','L'+0x80,
   'P','O','I','N','T'+0x80,
+  'H','O','U','R'+0x80,
+  'M','I','N','U','T','E'+0x80,
+  'S','E','C','O','N','D'+0x80,
+  'D','A','Y'+0x80,
+  'M','O','N','T','H'+0x80,
+  'Y','E','A','R'+0x80,
 #ifdef ENABLE_EEPROM
   'E','S','L','O','T'+0x80,
   'E','S','I','Z','E'+0x80,
@@ -1471,13 +1483,19 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_ASC     15
 #define FUNC_VAL     16
 #define FUNC_POINT   17
+#define FUNC_HOUR    18   // HOUR() to YEAR() are in this order: clock_value() counts on it
+#define FUNC_MINUTE  19
+#define FUNC_SECOND  20
+#define FUNC_DAY     21
+#define FUNC_MONTH   22
+#define FUNC_YEAR    23
 #ifdef ENABLE_EEPROM
-#define FUNC_ESLOT   18
-#define FUNC_ESIZE   19
-#define FUNC_ELEN    20
-#define FUNC_UNKNOWN 21
+#define FUNC_ESLOT   24
+#define FUNC_ESIZE   25
+#define FUNC_ELEN    26
+#define FUNC_UNKNOWN 27
 #else
-#define FUNC_UNKNOWN 18
+#define FUNC_UNKNOWN 24
 #endif
 
 // Functions that return a string
@@ -1487,6 +1505,8 @@ static const unsigned char strfunc_tab[] PROGMEM = {
   'M','I','D','$'+0x80,
   'C','H','R','$'+0x80,
   'S','T','R','$'+0x80,
+  'T','I','M','E','$'+0x80,
+  'D','A','T','E','$'+0x80,
   0
 };
 #define STRFUNC_LEFT    0
@@ -1494,7 +1514,9 @@ static const unsigned char strfunc_tab[] PROGMEM = {
 #define STRFUNC_MID     2
 #define STRFUNC_CHR     3
 #define STRFUNC_STR     4
-#define STRFUNC_UNKNOWN 5
+#define STRFUNC_TIME    5
+#define STRFUNC_DATE    6
+#define STRFUNC_UNKNOWN 7
 
 static const unsigned char to_tab[] PROGMEM = {
   'T','O'+0x80,
@@ -1657,6 +1679,10 @@ static void col_word(int v);
 static void scr_pixel(int x, int y, char c);
 static void scr_line(long x0, long y0, long x1, long y1, char c);
 static void scr_circle(int x, int y, int r, char c);
+static bool rtc_read(uint8_t *t);
+static bool clock_stmt(bool date);
+static void clock_str(unsigned char *dest, bool date);
+static short int clock_value(uint8_t which);
 static void con_card_char(uint8_t c);
 static void con_screen(bool card);
 static void con_start(void);
@@ -1723,6 +1749,7 @@ enum {
   ERR_MISMATCH,
   ERR_NOCARD,
   ERR_NOCOLOUR,
+  ERR_NOCLOCK,
 };
 static const char err_msgs[] PROGMEM =
   "SYNTAX ERROR\0"
@@ -1760,7 +1787,8 @@ static const char err_msgs[] PROGMEM =
   "SLOT HOLDS DATA\0"
   "DATA DOES NOT MATCH\0"
   "NO MEMORY CARD\0"
-  "NO COLOUR CARD\0";
+  "NO COLOUR CARD\0"
+  "NO CLOCK\0";
 static unsigned char *err_pos;   // where in the text the error was found
 
 // Record an error. The first one wins, as later ones are usually a consequence.
@@ -2574,6 +2602,11 @@ interperateAtTxtpos:
   case KW_PAPER:
   case KW_BORDER:
     goto colour_stmt;
+  case KW_TIME:
+  case KW_DATE:
+    // TIME h,m[,s] / DATE d,m,y: set the clock chip (clock.ino)
+    if(!clock_stmt(table_index == KW_DATE)) goto qwhat;   // its own error, if it gave one, comes first
+    goto run_next_statement;
   case KW_CLS:
     goto cls;
   case KW_LOCATE:
@@ -4174,7 +4207,7 @@ help_menu:
       "READ v[,v,...]  consume DATA\n"
       "RESTORE  reset DATA pointer";
     static const char hp4[] PROGMEM =
-      "== DISPLAY & SOUND ========\n"
+      "== DISPLAY, SOUND, CLOCK ==\n"
       "CLS           clear screen\n"
       "LOCATE row,col  set cursor\n"
       "PIXEL x,y [,v]  POINT(x,y)\n"
@@ -4185,9 +4218,16 @@ help_menu:
       "v: 1=white  0=black  2=xor\n"
       "Pixel coords are 0-based.\n"
       "\n"
+      "SCREEN 0/1  TV / colour card\n"
+      "INK c PAPER c BORDER c 0-15\n"
+      "\n"
       "TONE f,ms    start tone\n"
       "TONEW f,ms   play & wait\n"
-      "NOTONE       stop tone";
+      "NOTONE       stop tone\n"
+      "\n"
+      "TIME h,m[,s]  DATE d,m,y\n"
+      "TIME$ DATE$ HOUR() MINUTE()\n"
+      "SECOND() DAY() MONTH() YEAR()";
     static const char hp5[] PROGMEM =
       "== SPRITES & EEPROM =======\n"
       "SDEF n,hex8  define sprite\n"

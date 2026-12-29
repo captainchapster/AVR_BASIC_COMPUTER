@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The clock chip** (the Rev 2 board's DS1307): `TIME h,m[,s]` and `DATE d,m,y` set it, `TIME$` gives `12:34:56` and `DATE$` `TUE 29 DEC 2026`, and `HOUR()`, `MINUTE()`, `SECOND()`, `DAY()`, `MONTH()` and `YEAR()` give the parts. Without the chip (the Rev 1 board) `TIME$` and `DATE$` are empty and the numbers -1, and `TIME` and `DATE` say `NO CLOCK`. The chip's I2C unit is driven directly, with no buffers, so it takes no RAM (Arduino's Wire library would take about 130 bytes), and 2 KB of flash with the HELP lines and the demo. The HELP display page lists the clock and colour commands.
+- **The CLOCK demo** reads the time from the chip instead of asking for it, when there is one.
+- **The emulator has the clock chip**, on the chip's I2C unit, which it now models. In the window it starts at the PC's time, F7 takes it out, and a time it is set to is kept in `emulator/saves/clock.bin`, as its coin cell would. Headless runs have it only with `--rtc now` or `--rtc 2026-12-29T10:00:00`. The PC rig has one too, with `RTC=` set, and `tests/cases.py` and `emulator/check.py` have nine clock tests.
+
 ## v1.11 — 2026-12-29
 
 - **Colour, from the colour video card** (hardware/rev2/cards/colour_video): `SCREEN 1` moves the console to the card's screen, 32 × 24 characters: typing and the line editor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, with `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE` and `PLOT`. `INK`, `PAPER` and `BORDER` set its colours (0-15). `SCREEN 0` goes back to the TV. Without the card they stop with `NO COLOUR CARD`, and if the card stops answering the console comes back to the TV. `SETTINGS` has a new `COLOUR` item, to start on the colour screen when the card is there. The full-screen tools and sprites stay on the TV. It takes no RAM (the state is in GPIOR0) and 1.5 KB of flash. A new program, `programs/RAINBOW.BAS`, shows it off.

@@ -1,11 +1,13 @@
 // The BASIC computer around the chip: firmware loading, the PS/2 keyboard,
 // the 25LC640 memory card on the STORAGE socket, the speaker, the screen,
-// the colour video card on the system bus, and a typist that types text in
-// for paste and for scripted runs.
+// the colour video card on the system bus, the Rev 2 board's DS1307 clock, and a
+// typist that types text in for paste and for scripted runs.
 #pragma once
 #include "avr.h"
 #include "colourcard.h"
+#include "ds1307.h"
 #include <cstdio>
+#include <ctime>
 #include <string>
 #include <vector>
 #include <map>
@@ -268,8 +270,29 @@ struct Machine : Board {
             driven = 0x03;                                                      // PD0: PS/2 data, PD1: MEM_SELECT
             return (data_low ? 0 : 1) | (card_in || jumper ? 2 : 0);
         }
+        if (port == 2 && rtc_in) {   // PC2: the clock's SQW/OUT, open drain
+            rtc.now = rtc_now();
+            driven = rtc.sqw() ? 0 : 0x04;
+            return 0;
+        }
         driven = 0;
         return 0;
+    }
+
+    // ---- the DS1307 on I2C (PC0 SCL, PC1 SDA)
+    Ds1307 rtc;
+    bool rtc_in = false;
+    double rtc_now() const { return cpu.cyc / (double)Avr::F_CPU; }
+    bool twi_addr(Avr &, uint8_t sla) override { if (!rtc_in) return false; rtc.now = rtc_now(); return rtc.addr(sla); }
+    bool twi_write(Avr &, uint8_t b) override { if (!rtc_in) return false; rtc.now = rtc_now(); return rtc.write(b); }
+    uint8_t twi_read(Avr &, bool) override { if (!rtc_in) return 0xFF; rtc.now = rtc_now(); return rtc.read(); }
+    void twi_stop(Avr &) override { if (rtc_in) { rtc.now = rtc_now(); rtc.stop(); } }
+    // Set it to the PC's local time
+    void rtc_from_pc() {
+        time_t t = ::time(nullptr);
+        struct tm lt = *localtime(&t);
+        rtc.now = rtc_now();
+        rtc.set(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec);
     }
     void pins_changed(Avr &a, int port) override {
         if (port == 1) colour.ss_low = colour_in && bus_cs1_low();

@@ -65,6 +65,11 @@ static bool str_term(unsigned char *dest) {
     scantable(strfunc_tab);
     unsigned char f = table_index;
     if(f == STRFUNC_UNKNOWN) { fail(ERR_FUNCTION); return false; }
+    if(f == STRFUNC_TIME || f == STRFUNC_DATE) {   // TIME$ and DATE$, with or without ()
+        if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+        clock_str(dest, f == STRFUNC_DATE);
+        return true;
+    }
     if(!expect('(')) return false;
 
     if(f == STRFUNC_CHR || f == STRFUNC_STR) {
@@ -287,6 +292,10 @@ static short int expr4(void)
     if(f == FUNC_SCRH) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
       return (GPIOR0 & COL_SCREEN) ? 24 : (short int)(TV.vres() / FONT_H);
+    }
+    if(f >= FUNC_HOUR && f <= FUNC_YEAR) {   // the clock chip: -1 without one
+      if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+      return clock_value(f - FUNC_HOUR);
     }
 #ifdef ENABLE_EEPROM
     if(f == FUNC_ESIZE) {    // bytes in each EEPROM slot

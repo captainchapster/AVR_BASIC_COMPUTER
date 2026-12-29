@@ -289,3 +289,25 @@ t('colour ranges', 'SCREEN 2\nINK 16\nPAPER -1', 'VALUE OUT OF RANGE\nREADY.\nIN
 t('colour in a program', '10 SCREEN 1\n20 PRINT "NO"\nLIST'+R, ['10 SCREEN 1\n20 PRINT "NO"\n', 'NO COLOUR CARD IN 10\n'])
 t('colour words', '10 INK 1:PAPER 2:BORDER 3:A=INKEY\nLIST', '10 INK 1:PAPER 2:BORDER 3:A=INKEY\n')
 t('colour screen size', 'PRINT SCRW;" ";SCRH', '\n34 28\n')
+# The clock chip (Rev 2's DS1307). With none, as on the Rev 1 board, TIME$ and DATE$ are ""
+# and HOUR() and the rest -1, so a program can tell; TIME and DATE say so. RTC= gives the
+# PC rig (and emulator/check.py the emulator) a clock that starts at that time.
+CLK = {'RTC': '2026-12-29T10:00:00'}
+t('clock none', 'PRINT "[";TIME$;"][";DATE$;"]"\nPRINT HOUR();" ";YEAR()\nTIME 1,2\nDATE 1,1,2027',
+  ['\n[][]\n', '\n-1 -1\n', 'TIME 1,2\nNO CLOCK\n', 'DATE 1,1,2027\nNO CLOCK\n'])
+t('clock read', 'PRINT DATE$\nPRINT YEAR();" ";MONTH();" ";DAY();" ";HOUR()\nPRINT LEN(TIME$);" ";MID$(TIME$,3,1)',
+  ['\nTUE 29 DEC 2026\n', '\n2026 12 29 10\n', '\n8 :\n'], ERRORS, env=CLK)
+t('clock set', 'TIME 12,0,0\nDATE 28,2,2028\nPRINT DATE$;" ";HOUR()\nDATE 29,2,2028\nPRINT DATE$\nTIME 7,5\nPRINT LEFT$(TIME$,5)',
+  ['\nMON 28 FEB 2028 12\n', '\nTUE 29 FEB 2028\n', '\n07:05\n'], ERRORS, env=CLK)
+t('clock ranges', 'TIME 24,0\nTIME 0,60\nTIME -1,0\nTIME 1,2,60\nDATE 0,1,2027\nDATE 1,13,2027\nDATE 1,1,1999\nDATE 1,1,2100\nDATE 29,2,2027\nDATE 31,4,2027',
+  ['TIME 24,0\nVALUE OUT OF RANGE', 'TIME 0,60\nVALUE OUT OF RANGE', 'TIME -1,0\nVALUE OUT OF RANGE', 'TIME 1,2,60\nVALUE OUT OF RANGE',
+   'DATE 0,1,2027\nVALUE OUT OF RANGE', 'DATE 1,13,2027\nVALUE OUT OF RANGE', 'DATE 1,1,1999\nVALUE OUT OF RANGE',
+   'DATE 1,1,2100\nVALUE OUT OF RANGE', 'DATE 29,2,2027\nVALUE OUT OF RANGE', 'DATE 31,4,2027\nVALUE OUT OF RANGE'], 'NO CLOCK', env=CLK)
+t('clock syntax', 'TIME 1\nTIME 1,2,3,4\nDATE 1,2\nPRINT LEN(TIME$())', ['\n8\n', 'TIME 1\nSYNTAX ERROR', 'TIME 1,2,3,4\nSYNTAX ERROR', 'DATE 1,2\nSYNTAX ERROR'], env=CLK)
+t('clock words', '10 TIME 1,2:DATE 3,4,2027:A$=TIME$+DATE$:H=HOUR()+MINUTE()+SECOND()+DAY()+MONTH()+YEAR()\nLIST',
+  '\n10 TIME 1,2:DATE 3,4,2027:A$=TIME$+DATE$:H=HOUR()+MINUTE()+SECOND()+DAY()+MONTH()+YEAR()\n')
+t('clock in a program', '10 DATE 3,4,2027\n20 PRINT DATE$;" ";LEFT$(TIME$,2)'+R, '\nSAT 03 APR 2027 10\n', ERRORS, env=CLK)
+# CLOCK reads the chip, with no questions, and ticks along
+_i = DEMO_NAMES.index('CLOCK')
+t('demo clock chip', 'DEMOS\n' + ''.join(f'@key {"s" * min(5, _i - j)}\n@wait 300\n' for j in range(0, _i, 5)) + '@enter\n@wait 3000\n@esc\nLIST 10,10\n',
+  '\n' + DEMO_FIRST[_i] + '\n', _not_break + ['<RC', '<TIMEOUT>', '<OOB', 'HOUR (0-23)'], env=CLK)

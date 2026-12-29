@@ -227,7 +227,7 @@ Open the built-in demo library menu to load and run example programs stored in F
 | SIMON | Watch the lights, then repeat the tune with 1–4; it gets longer and faster. It keeps your best score |
 | JUKEBOX | Nine tunes with a piano roll: In the Hall of the Mountain King, The Entertainer, Greensleeves, Für Elise, the Turkish March, the Can-can, Morning Mood, Bach's Toccata in D minor and The Blue Danube |
 | MUSIC MACHINE | Makes up an endless tune that always sounds right, and draws it |
-| CLOCK | An analogue clock that ticks. The board has no clock chip, so you type in the time to start it |
+| CLOCK | An analogue clock that ticks. It reads the time from the Rev 2 board's clock chip; without one, you type in the time to start it |
 | HANGMAN | Guess the word one letter at a time, from 50 words |
 | HI-LO | Guess a number from 1 to 100; a bar shows where it can still be |
 | WORD RAIN | A typing game: type each falling word before it lands. It gets faster |
@@ -704,6 +704,27 @@ The colour of the card's border, 0-15.
 ```
 
 See [programs/RAINBOW.BAS](programs/RAINBOW.BAS) for more.
+
+### Clock  *(needs the Rev 2 board's clock chip)*
+
+The [Rev 2 board](hardware/rev2) has a DS1307 clock chip with its own crystal and a coin cell, so it keeps the time and date while the computer is off. Without the chip, as on the Rev 1 board, `TIME$` and `DATE$` are empty and `HOUR()` to `YEAR()` are -1, so a program can tell and ask for the time instead. `TIME` and `DATE` stop with `NO CLOCK`. In the emulator, F7 puts the chip in or takes it out.
+
+#### `TIME h, m [, s]` / `DATE d, m, y`
+Set the clock: the hour 0-23, the minute and the seconds (0 if left out), or the day, the month 1-12 and the year 2000-2099. A date that doesn't exist, such as 29 February 2027, is `VALUE OUT OF RANGE`.
+
+#### `TIME$` / `DATE$`
+The time as `12:34:56` and the date as `TUE 29 DEC 2026`: the day of the week comes from the date.
+
+#### `HOUR()`, `MINUTE()`, `SECOND()`, `DAY()`, `MONTH()`, `YEAR()`
+Each part of the time and date as a number. `YEAR()` is the whole year, such as 2026.
+
+```basic
+10 TIME 9,30: DATE 29,12,2026
+20 PRINT DATE$; " "; TIME$
+30 IF HOUR() < 12 THEN PRINT "GOOD MORNING"
+```
+
+The CLOCK demo reads the chip when there is one.
 
 ### Sound  *(heard with `ENABLE_TONES`)*
 

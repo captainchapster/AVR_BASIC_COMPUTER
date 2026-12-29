@@ -48,6 +48,15 @@ struct Avr {
     uint32_t spi_overruns = 0;      // slave mode: bytes that came in before the last one was read
     uint16_t last_io_read = 0;      // the last I/O register read (the machine around the chip clears it)
 
+    // TWI (I2C) master, polled: each step (a START, or a byte and its ACK) ends TWI_STEP_BITS
+    // SCL periods after it is started, then TWINT and the status in TWSR are set. Its
+    // interrupt isn't modelled. The devices on the bus are the board's (Board::twi_*).
+    static constexpr int TWI_STEP_BITS = 9;
+    bool twi_started = false, twi_pend = false;
+    int twi_mode = 0;               // 0 nothing, 1 sending, 2 receiving, 3 next byte is an address
+    uint8_t twi_st = 0xF8, twi_rx = 0xFF;
+    uint64_t twi_done = 0;
+
     // Timer 1 compare registers as the counter uses them: in the PWM modes the CPU writes a
     // buffer, copied in at BOTTOM, as on the chip. OC1A's output level (TVout's and the card's sync).
     uint16_t ocr1a_act = 0, ocr1b_act = 0;
@@ -73,6 +82,7 @@ struct Avr {
         TIMSK0 = 0x6E, TIMSK1, TIMSK2, ADCL = 0x78, ADCH, ADCSRA, ADMUX = 0x7C,
         TCCR1A = 0x80, TCCR1B, TCNT1L = 0x84, TCNT1H, ICR1L, ICR1H, OCR1AL, OCR1AH, OCR1BL, OCR1BH,
         TCCR2A = 0xB0, TCCR2B, TCNT2, OCR2A, OCR2B,
+        TWBR = 0xB8, TWSR, TWAR, TWDR, TWCR,
         UCSR0A = 0xC0, UCSR0B, UCSR0C, UBRR0L = 0xC4, UBRR0H, UDR0,
     };
 
@@ -86,6 +96,7 @@ struct Avr {
         ocr1a_act = ocr1b_act = 0; oc1a = true;
         tx_full = false; tx_bits = 0; txd = true; baud_cnt = 0; spi_slave_out = 0xFF;
         rx.clear(); rx_overrun = txc = false;
+        d[TWSR] = 0xF8; d[TWDR] = 0xFF; twi_started = twi_pend = false; twi_mode = 0;
     }
 
     // ---- flags ----
@@ -116,6 +127,14 @@ struct Avr {
     void io_wr(uint16_t a, uint8_t v);
     uint8_t pin_read(int port);
     void port_changed(int port);
+    void twi_control(uint8_t v);
+    void twi_poll() {
+        if (!twi_pend || cyc < twi_done) return;
+        twi_pend = false;
+        d[TWCR] |= 0x80;
+        d[TWSR] = (d[TWSR] & 3) | twi_st;
+        if (twi_mode == 2 && (twi_st == 0x50 || twi_st == 0x58)) d[TWDR] = twi_rx;
+    }
 
     // ---- arithmetic with flags ----
     uint8_t add(uint8_t a, uint8_t b, int c) {
@@ -163,8 +182,46 @@ struct Board {
     virtual void pins_changed(Avr &a, int port) = 0;
     virtual uint8_t spi(Avr &a, uint8_t out) = 0;
     virtual void tick(Avr &a, int n) = 0;
+    // I2C: the address byte after a START (true if a device answers), a byte written
+    // (true for ACK), a byte read (ack: the master will ACK it), and the STOP
+    virtual bool twi_addr(Avr &, uint8_t) { return false; }
+    virtual bool twi_write(Avr &, uint8_t) { return false; }
+    virtual uint8_t twi_read(Avr &, bool) { return 0xFF; }
+    virtual void twi_stop(Avr &) {}
     virtual ~Board() {}
 };
+
+inline void Avr::twi_control(uint8_t v) {
+    bool go = v & 0x80;   // writing 1 to TWINT clears it and starts the next step
+    d[TWCR] = (v & 0x7F) | (go ? 0 : (d[TWCR] & 0x80));
+    if (!(v & 0x04)) { twi_started = twi_pend = false; twi_mode = 0; return; }   // TWEN off
+    if (!go) return;
+    uint32_t bit = 16 + 2 * d[TWBR] * (1u << (2 * (d[TWSR] & 3)));
+    if (v & 0x10) {   // STOP, then a START if TWSTA is set too
+        if (board && twi_started) board->twi_stop(*this);
+        twi_started = false; twi_mode = 0;
+        d[TWCR] &= ~0x10;
+        if (!(v & 0x20)) return;
+    }
+    uint8_t st;
+    if (v & 0x20) { st = twi_started ? 0x10 : 0x08; twi_started = true; twi_mode = 3; }
+    else if (twi_mode == 3) {
+        uint8_t sla = d[TWDR];
+        bool ack = board && board->twi_addr(*this, sla);
+        if (sla & 1) { st = ack ? 0x40 : 0x48; twi_mode = ack ? 2 : 0; }
+        else { st = ack ? 0x18 : 0x20; twi_mode = ack ? 1 : 0; }
+    }
+    else if (twi_mode == 1) st = board && board->twi_write(*this, d[TWDR]) ? 0x28 : 0x30;
+    else if (twi_mode == 2) {
+        bool ack = v & 0x40;
+        twi_rx = board ? board->twi_read(*this, ack) : 0xFF;
+        st = ack ? 0x50 : 0x58;
+    }
+    else return;   // nothing to do: TWINT stays clear, as on a bus with no START
+    twi_st = st;
+    twi_done = cyc + (uint64_t)TWI_STEP_BITS * bit;
+    twi_pend = true;
+}
 
 inline uint8_t Avr::pin_read(int port) {
     uint8_t ddr = d[DDRA + 3 * port], prt = d[PORTA + 3 * port];
@@ -188,6 +245,7 @@ inline uint8_t Avr::io_rd(uint16_t a) {
     case ICR1L: temp16 = d[ICR1H]; return d[ICR1L];
     case TCNT1H: case ICR1H: return temp16;
     case SPDR: d[SPSR] &= 0x7F; return spdr_in;
+    case TWCR: case TWSR: case TWDR: twi_poll(); return d[a];
     case UCSR0A: return (rx.empty() ? 0 : 0x80) | (txc ? 0x40 : 0) | ((mspim() && tx_full) ? 0 : 0x20) | (rx_overrun ? 0x08 : 0) | (d[a] & 0x03);
     case UDR0: {
         if (rx.empty()) return 0;
@@ -205,6 +263,8 @@ inline void Avr::io_wr(uint16_t a, uint8_t v) {
     case DDRA: case PORTA: case DDRB: case PORTB: case DDRC: case PORTC: case DDRD: case PORTD:
         d[a] = v; port_changed((a - PINA) / 3); return;
     case TIFR0: case TIFR1: case TIFR2: d[a] &= ~v; return;
+    case TWCR: twi_poll(); twi_control(v); return;
+    case TWSR: d[a] = (d[a] & 0xF8) | (v & 3); return;   // only the prescaler can be written
     case EECR: {
         uint16_t ea = (d[EEARL] | d[EEARH] << 8) % EEPROM_SIZE;
         bool armed = d[EECR] & 0x04;
