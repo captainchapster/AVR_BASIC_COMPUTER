@@ -684,9 +684,9 @@ The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 b
 | 8 dark grey | 9 light blue | 10 light green | 11 light cyan | 12 light red | 13 light magenta | 14 yellow | 15 white |
 
 #### `SCREEN n`
-`SCREEN 1` moves the whole console to the colour screen: what you type and the line editor with its cursor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, with `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE` and `PLOT`. The TV then says where the console has gone. `SCREEN 0` brings it back to the TV. Each starts with a clear screen. On `SCREEN 1` the screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour.
+`SCREEN 1` moves the whole console to the colour screen: what you type and the line editor with its cursor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, with `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE`, `PLOT`, `SPRITE` and `POINT`. The TV then says where the console has gone. `SCREEN 0` brings it back to the TV. Each starts with a clear screen. On `SCREEN 1` the screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour.
 
-`WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS`, `SPRITE` and the sprite editor stay on the TV, and `POINT` reads the TV only: the card can't be read back. Turn on `COLOUR` in `SETTINGS` to start on the colour screen, white on blue, whenever the card is there at power-on or `BYE`.
+Sprites are drawn in the ink colour. `POINT` asks the card and waits for its answer, usually under 20 ms. `WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS` and the sprite editor stay on the TV. Turn on `COLOUR` in `SETTINGS` to start on the colour screen, white on blue, whenever the card is there at power-on or `BYE`.
 
 ![The console on the colour screen](hardware/rev2/cards/colour_video/firmware/images/card_console.png)
 

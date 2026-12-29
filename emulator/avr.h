@@ -45,6 +45,7 @@ struct Avr {
 
     uint8_t spdr_in = 0xFF;
     uint8_t spi_slave_out = 0xFF;   // slave mode: the byte the chip will send back
+    uint64_t spi_master_done = 0;   // master mode: a byte is shifting; SPIF comes at this cycle
     uint64_t spi_slave_busy = 0;    // slave mode: a byte is shifting until this cycle; writing SPDR then collides (WCOL)
     uint32_t spi_wcol = 0;          // slave mode: how many times that happened
     uint32_t spi_overruns = 0;      // slave mode: bytes that came in before the last one was read
@@ -96,7 +97,7 @@ struct Avr {
         pc = 0; int_inhibit = false;
         t1cnt = 0; pre0 = pre1 = pre2 = 0; oc2a = false;
         ocr1a_act = ocr1b_act = 0; oc1a = true;
-        tx_full = false; tx_bits = 0; txd = true; baud_cnt = 0; spi_slave_out = 0xFF;
+        tx_full = false; tx_bits = 0; txd = true; baud_cnt = 0; spi_slave_out = 0xFF; spi_master_done = spi_slave_busy = 0;
         rx.clear(); rx_overrun = txc = false;
         d[TWSR] = 0xF8; d[TWDR] = 0xFF; twi_started = twi_pend = false; twi_mode = 0;
     }
@@ -290,7 +291,10 @@ inline void Avr::io_wr(uint16_t a, uint8_t v) {
             return;
         }
         spdr_in = board ? board->spi(*this, v) : 0xFF;
-        d[SPSR] |= 0x80;
+        {   // 8 SPI clocks: SCK is the CPU clock / 4, 16, 64 or 128, twice as fast with SPI2X
+            static const int div[4] = {4, 16, 64, 128};
+            spi_master_done = cyc + 8 * div[d[SPCR] & 3] / ((d[SPSR] & 1) ? 2 : 1);
+        }
         return;
     case ADCSRA:
         d[a] = (v & ~0x10) | ((v & 0x10) ? 0 : (d[a] & 0x10));   // writing 1 clears ADIF
@@ -457,6 +461,7 @@ inline void Avr::tick(int n) {
             if (i < 16) txd_trace[i] = txd;
         }
     }
+    if (spi_master_done && cyc >= spi_master_done) { spi_master_done = 0; d[SPSR] |= 0x80; }
     if (board) board->tick(*this, n);
 }
 

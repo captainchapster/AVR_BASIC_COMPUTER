@@ -1234,8 +1234,7 @@ static uint8_t history_len = 0;
 static unsigned char *input_buf;          // where INPUT may collect text (after any direct-mode line)
 static bool load_overflow = false;        // a line did not fit while loading
 
-static uint8_t g_cur_x = 0, g_cur_y = 0;
-static void shadow_advance(uint8_t c);
+static uint8_t g_cur_x = 0, g_cur_y = 0;   // the console's cursor: column and row (display.ino)
 static bool g_keyboard_found = false;   // set by setup() when the keyboard answers
 
 // ---- Persistent user settings ----
@@ -1674,19 +1673,30 @@ static const unsigned char kbdNotFound[]      PROGMEM = "NOT FOUND";
 
 static void boot_splash(void);
 static bool col_fitted(void);
-static void col_byte(uint8_t b);
+static uint8_t col_byte(uint8_t b);
 static void col_word(int v);
+static bool col_read(int x, int y);
+static bool disp_card(void);
+static uint8_t disp_cols(void);
+static uint8_t disp_rows(void);
+static int disp_w(void);
+static int disp_h(void);
+static void disp_at(uint8_t col, uint8_t row);
+static void disp_scroll(void);
+static void disp_clear(void);
+static void disp_flip(uint8_t shape);
+static void con_putc(uint8_t c);
 static void scr_pixel(int x, int y, char c);
 static void scr_line(long x0, long y0, long x1, long y1, char c);
 static void scr_circle(int x, int y, int r, char c);
+static void scr_sprite(const unsigned char *d, int x, int y, char c);
+static bool scr_point(int x, int y);
 static bool rtc_read(uint8_t *t);
 static bool clock_stmt(bool date);
 static void clock_str(unsigned char *dest, bool date);
 static short int clock_value(uint8_t which);
-static void con_card_char(uint8_t c);
 static void con_screen(bool card);
 static void con_start(void);
-static uint8_t con_cols(void);
 static void tv_clear(void);
 static void tv_home(void);
 
@@ -2686,7 +2696,7 @@ interperateAtTxtpos:
       }
       if(!sdata) FAIL(ERR_SPRITE);
 
-      gfx_sprite(sdata, x, y, (char)c);
+      scr_sprite(sdata, x, y, (char)c);
       goto run_next_statement;
     }
 
@@ -3682,9 +3692,7 @@ tonegen:
   }
 
 cls:
-  if(GPIOR0 & COL_SCREEN) col_byte(0x0C);   // the card's form feed
-  else TV.clear_screen();
-  g_cur_x = 0; g_cur_y = 0;
+  disp_clear();
   goto run_next_statement;
 
 colour_stmt:
@@ -3719,17 +3727,8 @@ locate:
     col = expression();
     if(expression_error) goto qwhat;
     if(!at_eol()) goto qwhat;
-    if(GPIOR0 & COL_SCREEN) {   // the card's 32 x 24 cells
-      g_cur_x = constrain(col, 0, 31); g_cur_y = constrain(row, 0, 23);
-      col_byte(0x17); col_byte(g_cur_x); col_byte(g_cur_y);
-      goto run_next_statement;
-    }
-    // Keep the cursor on screen: TVout doesn't check, and would write past the framebuffer
-    row = constrain(row, 0, TV.vres() / FONT_H - 1);
-    col = constrain(col, 0, TV.hres() / FONT_W - 1);
-    TV.set_cursor(col * FONT_W, row * FONT_H);
-    g_cur_x = (uint8_t)(col * FONT_W);
-    g_cur_y = (uint8_t)(row * FONT_H);
+    // Keep the cursor on the screen: TVout doesn't check, and would write past the framebuffer
+    disp_at(constrain(col, 0, disp_cols() - 1), constrain(row, 0, disp_rows() - 1));
     goto run_next_statement;
   }
 
@@ -3930,8 +3929,7 @@ do_plot:
     unsigned char *expr_pos;
     unsigned char *stmt_end;
 
-    int sw = (GPIOR0 & COL_SCREEN) ? 256 : TV.hres();   // the colour card's screen, or the TV's
-    int sh = (GPIOR0 & COL_SCREEN) ? 192 : TV.vres();
+    int sw = disp_w(), sh = disp_h();
 
     // Default ranges: centred origin, 1 unit/pixel, equal proportions on both axes.
     short int xmin   = -(short int)(sw / 2);

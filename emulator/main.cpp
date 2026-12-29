@@ -172,6 +172,8 @@ static int headless(const char *elf, double timeout_s, bool card, bool jumper, c
     if (!colour_shot.empty()) save_colour_bmp(colour_shot);
     if (timed_out) printf("<TIMEOUT>\n");
     if (M.col_lost) printf("<COLOUR CARD LOST %u BYTES>\n", M.col_lost);   // sent before it read the one before
+    if (M.col_lost && getenv("EMU_DEBUG"))
+        for (auto [t, pc] : M.col_lost_log) fprintf(stderr, "card lost a byte at its timer 1 count %d, pc %05X\n", t, pc);
     if (getenv("EMU_DEBUG")) fprintf(stderr, "typist %d kbq %d rx %d track_sp %04X track_pc %05X pc %05X sp %04X\n", (int)M.typist.size(), (int)M.kbq.size(), (int)M.cpu.rx.size(), M.cpu.track_sp, M.cpu.track_pc * 2, M.cpu.pc * 2, M.cpu.sp());
     if (M.audio_on)
         printf("<SOUND %.2f s loud, %.0f Hz>\n", snd_loud / (double)Machine::RATE,

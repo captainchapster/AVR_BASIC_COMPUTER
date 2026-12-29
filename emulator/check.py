@@ -112,6 +112,14 @@ COLOUR_CASES = [
      ['29\n30\nREADY.\n10 PRINT "A LINE OF TEXT TO MAKE\n IT WRAP OVER THE END OF THE ROW\n HERE"\nLIST\n10 PRINT "A LINE OF TEXT TO MAKE\n IT WRAP OVER THE END OF THE ROW\n HERE"\nREADY.'], []),
     ('colour from power-on', 'SETTINGS\nssssss \x1b\n@wait 300\nBYE\nPRINT "HI"\n',   # SETTINGS COLOUR ON, then a warm start
      ['<COLOUR SCREEN>\n ** AVR BASIC COMPUTER', 'READY.\nPRINT "HI"\nHI\nREADY.'], [((128, 180), 1), ((128, -1), 1), ((0, 0), 1)]),
+    # POINT asks the card (READ) and waits for its answer; SPRITE is drawn by the card. The
+    # lines are short: on the card each key can wait 12 ms for the picture, and the typist
+    # types far faster than a person, so a long line would overflow the keyboard's buffer.
+    ('colour point and sprite', 'SCREEN 1\nPAPER 0:INK 15:CLS\nPIXEL 240,180\nSDEF 1,255,129,129,129,129,129,129,255\n'
+     'SPRITE 1,200,150\nA=POINT(240,180):B=POINT(241,180)\nC=POINT(207,157):D=POINT(201,151)\n'
+     'PRINT A;"/";B;"/";C;"/";D;"/";POINT(300,10)\nSPRITE 1,200,150,2\nPRINT POINT(207,157)\n',   # 22 rows: no scrolling
+     ['\n1/0/1/0/0\nREADY.', 'PRINT POINT(207,157)\n0\nREADY.'],
+     [((240, 180), 15), ((241, 180), 0), ((200, 150), 0), ((207, 157), 0)]),
     ('colour back to the tv', 'SCREEN 1\nSCREEN 0\nPRINT "ON THE TV"\nINK 99\n',
      ['ON THE TV\nREADY.', 'INK 99\nVALUE OUT OF RANGE'], []),
 ]

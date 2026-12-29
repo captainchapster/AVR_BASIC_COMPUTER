@@ -287,11 +287,11 @@ static short int expr4(void)
     }
     if(f == FUNC_SCRW) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-      return (GPIOR0 & COL_SCREEN) ? 32 : (short int)(TV.hres() / FONT_W);
+      return disp_cols();
     }
     if(f == FUNC_SCRH) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-      return (GPIOR0 & COL_SCREEN) ? 24 : (short int)(TV.vres() / FONT_H);
+      return disp_rows();
     }
     if(f >= FUNC_HOUR && f <= FUNC_YEAR) {   // the clock chip: -1 without one
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
@@ -311,8 +311,8 @@ static short int expr4(void)
       if(!expect(',')) goto expr4_error;
       short int y = expression();
       if(!expect(')')) goto expr4_error;
-      if(expression_error || x < 0 || y < 0 || x >= TV.hres() || y >= TV.vres()) return 0;
-      return TV.get_pixel(x, y) ? 1 : 0;
+      if(expression_error) return 0;
+      return scr_point(x, y);
     }
 
     // String argument, handled before the generic numeric-arg path

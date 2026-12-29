@@ -236,7 +236,7 @@ void setup() {
     TCCR0B = 0;
     TCCR0A = _BV(WGM01);
     OCR0A = LINE_CYCLES / 8 - 1;
-    OCR0B = (LINE_CYCLES - 136) / 8;    // 143: see TIMER0_COMPB_vect in video.S
+    OCR0B = (LINE_CYCLES - 168) / 8;    // 139: see TIMER0_COMPB_vect in video.S
     TCNT0 = 0;
     TIFR0 = 0xFF;
     TIMSK0 = _BV(OCIE0B);

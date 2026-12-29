@@ -131,7 +131,7 @@ static void boot_splash() {
 // Print spaces so a line of len characters sits in the middle of the screen.
 static void banner_indent(uint8_t len)
 {
-  uint8_t cols = con_cols();
+  uint8_t cols = disp_cols();
   for (uint8_t n = len < cols ? (cols - len) / 2 : 0; n; n--) outchar(' ');
 }
 
@@ -158,7 +158,7 @@ static void print_welcome_setup()
   static const unsigned char wl_copy[]   PROGMEM = "(C) 2026 ALEX HIGGINS";
   static const unsigned char wl_credit[] PROGMEM = "BASED ON TINYBASIC PLUS";
 
-  uint8_t cols = con_cols();
+  uint8_t cols = disp_cols();
   uint8_t name_len = strlen_P((const char *)wl_name);
 
   // "**** AVR BASIC COMPUTER V1.11 ****", with fewer stars if the line is narrow

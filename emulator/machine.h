@@ -481,6 +481,9 @@ struct Machine : Board {
         }
         for (uint8_t c : it.codes) kbq.push_back(c);
         typist.pop_front();
-        type_next = cpu.cyc + Avr::F_CPU / 500;   // 2 ms between keys
+        // 2 ms between keys. With the colour card in, 25 ms, as a fast typist: on its screen a
+        // key may wait 12 ms for the card's picture, while the TV's takes most of the CPU, so
+        // keys typed far faster than a person can would fill the keyboard's buffer.
+        type_next = cpu.cyc + Avr::F_CPU / (colour_in ? 40 : 500);
     }
 };

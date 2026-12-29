@@ -299,15 +299,41 @@ SPI_STC_vect:
     pop  r24
     reti
 
+; Take a byte waiting in SPDR into the ring, as the SPI interrupt does (reading SPSR, then
+; SPDR, clears SPIF, so it doesn't come). Uses r24, r25, r30 and r31.
+.macro TAKE_BYTE
+    in   r24, IO(SPSR)
+    sbrs r24, SPIF
+    rjmp 2f
+    lds  r24, spi_head
+    mov  r30, r24
+    clr  r31
+    subi r30, lo8(-(spi_ring))
+    sbci r31, hi8(-(spi_ring))
+    in   r25, IO(SPDR)
+    st   Z, r25
+    inc  r24
+    sts  spi_head, r24
+    lds  r25, spi_tail
+    sub  r24, r25
+    cpi  r24, SPI_FULL
+    brlo 2f
+    clr  r24
+    sts  vid_ready, r24        ; nearly full: no ready until there is room
+2:
+.endm
+
 ; Timer 0 runs in step with timer 1 (160 counts of 8 cycles a line); its compare B comes
-; 136 cycles before each line ends and drops BUS_GPIO1, so that a byte the main computer
+; 168 cycles before each line ends and drops BUS_GPIO1, so that a byte the main computer
 ; starts then is in, and read, before the next line's interrupts. On a border line it then
 ; waits for the border's right edge, the same cycle as the picture's, and blanks: no colour
 ; may reach the TV during the sync and the black level either side of it. The SPI interrupt
 ; may be running when it comes, with the main computer sending as fast as it can, and
-; holds it off by up to about 50 cycles: the wait takes up to 63.
+; hold it off by up to about 50 cycles, and taking a byte in costs 17 more: the wait allows
+; for entries up to 79 cycles late.
 ; BLANK_BASE: the lowest timer value (low byte) the read below can see.
-#define BLANK_BASE 134
+#define BLANK_BASE 102
+#define SLIDE 95                // the NOPs: an entry on time skips 16 of them
 #ifndef BLANK_TRIM
 #define BLANK_TRIM 0
 #endif
@@ -323,42 +349,29 @@ TIMER0_COMPB_vect:
     rjmp 9f
 1:  push r30                   ; 2
     push r31                   ; 2
+    push r25                   ; 2
+    ; A byte already in SPDR is taken in first: interrupts are off until the blank, and
+    ; the main computer may have one more on the way, sent before BUS_GPIO1 dropped, that
+    ; would replace it there.
+    TAKE_BYTE
     lds  r24, TCNT1L           ; 2  the later we got here, the fewer NOPs
     subi r24, BLANK_BASE       ; 1
-    andi r24, 63               ; 1  (0-63: the slide is longer than that)
-    ldi  r30, pm_lo8(bslide)   ; 1
+    andi r24, 127              ; 1
+    cpi  r24, SLIDE            ; 1  later than the slide allows: blank at once
+    brlo 4f                    ; 1 / 2
+    ldi  r24, SLIDE            ; 1
+4:  ldi  r30, pm_lo8(bslide)   ; 1
     ldi  r31, pm_hi8(bslide)   ; 1
     add  r30, r24              ; 1
     ldi  r24, 0                ; 1
     adc  r31, r24              ; 1
     ijmp                       ; 2
 bslide:
-    NOPS 66 + BLANK_TRIM       ; entries up to 66 cycles late still blank on time
+    NOPS SLIDE + BLANK_TRIM
     sbi  IO(PORTD), 6          ; blank, on the picture's last cycle
-    ; A byte that came in while this waited (with interrupts off) is taken in now: the main
-    ; computer may have one more on the way, sent as BUS_GPIO1 dropped, and that one would
-    ; replace it in SPDR if it waited for the SPI interrupt after this one.
-    in   r24, IO(SPSR)
-    sbrs r24, SPIF
-    rjmp 2f
-    push r25
-    lds  r24, spi_head
-    mov  r30, r24
-    clr  r31
-    subi r30, lo8(-(spi_ring))
-    sbci r31, hi8(-(spi_ring))
-    in   r25, IO(SPDR)         ; (reading SPSR, then SPDR, clears SPIF: no SPI interrupt)
-    st   Z, r25
-    inc  r24
-    sts  spi_head, r24
-    lds  r25, spi_tail
-    sub  r24, r25
-    cpi  r24, SPI_FULL
-    brlo 3f
-    clr  r24
-    sts  vid_ready, r24        ; nearly full: no ready until there is room
-3:  pop  r25
-2:  pop  r31
+    TAKE_BYTE                  ; and that one, if it came while this waited
+    pop  r25
+    pop  r31
     pop  r30
 9:  pop  r24
     out  IO(SREG), r24

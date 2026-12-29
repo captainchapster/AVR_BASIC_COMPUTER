@@ -74,7 +74,7 @@ I2C, BUS_CS2, BUS_GPIO2 and the audio line are left free for a sound card.
 
 The CPU is busy every cycle of the 192 picture lines, so the main computer can only send while the card draws the border or the vertical blank: the 120 lines outside the picture, about 7.7 ms of each 20 ms frame.
 
-- **BUS_GPIO1 high means ready.** The main computer checks it, and while it is high it sends one byte over SPI with BUS_CS1 low. Then it checks again before the next byte. The card drops BUS_GPIO1 136 cycles (7 µs) before each line ends, so a byte started in time always arrives before the card's next line needs the CPU. It also drops it during the picture lines, and when its 256-byte buffer holds 240 bytes. So the 16 bytes left over are room for a byte already on its way.
+- **BUS_GPIO1 high means ready.** The main computer checks it, and while it is high it sends one byte over SPI with BUS_CS1 low. Then it checks again before the next byte. The card drops BUS_GPIO1 168 cycles (8.4 µs) before each line ends, so a byte started in time always arrives before the card's next line needs the CPU. It also drops it during the picture lines, and when its 256-byte buffer holds 240 bytes. So the 16 bytes left over are room for a byte already on its way.
 - **BUS_IRQ** goes low for the first two lines of every frame (the vertical sync), so the main computer can time animation to the frame.
 - The card drives MISO only while BUS_CS1 is low (its SPI does that by itself), so the bus's other SPI devices are left alone. It has something to say only after a READ: see below.
 
