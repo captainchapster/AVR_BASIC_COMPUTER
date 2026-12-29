@@ -244,6 +244,17 @@
 			(uuid "98d79ec7-3a48-440c-8f73-918b38c9097c")
 		)
 		(embedded_fonts no)
+		(model "${KIPRJMOD}/../../3d/M3_Screw_Card.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
 	)
 	(footprint "Capacitor_THT:C_Disc_D3.0mm_W1.6mm_P2.50mm"
 		(layer "F.Cu")
@@ -1855,6 +1866,17 @@
 			(uuid "19aaac37-bebe-418b-9331-984bca7bd309")
 		)
 		(embedded_fonts no)
+		(model "${KIPRJMOD}/../../3d/M3_Screw_Card.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
 	)
 	(footprint "Resistor_THT:R_Axial_DIN0204_L3.6mm_D1.6mm_P2.54mm_Vertical"
 		(layer "F.Cu")
@@ -3673,6 +3695,17 @@
 			(uuid "f32bf1d0-350d-4a4f-b79e-5f47ce8b5b04")
 		)
 		(embedded_fonts no)
+		(model "${KIPRJMOD}/../../3d/M3_Screw_Card.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
 	)
 	(footprint "Resistor_THT:R_Axial_DIN0204_L3.6mm_D1.6mm_P2.54mm_Vertical"
 		(layer "F.Cu")
@@ -6362,6 +6395,17 @@
 			(uuid "ed5a05ff-ca58-4ace-aac7-b6a9fa9ef891")
 		)
 		(embedded_fonts no)
+		(model "${KIPRJMOD}/../../3d/M3_Screw_Card.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
 	)
 	(footprint "Resistor_THT:R_Axial_DIN0204_L3.6mm_D1.6mm_P2.54mm_Vertical"
 		(layer "F.Cu")

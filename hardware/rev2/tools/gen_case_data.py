@@ -10,10 +10,11 @@ OUT = os.path.join(HERE, '..', 'case', 'board.scad')
 MODELS = r'C:\Program Files\KiCad\9.0\share\kicad\3dmodels'
 mm = pcbnew.ToMM
 
-# Heights (mm above the board) of parts with no 3D model in KiCad's library, from typical datasheets
-HEIGHT = {'J2': 13.0,     # RCA jack, right angle
-          'J3': 13.0,     # Mini-DIN-6, CUI MD-60S
-          'RV1': 12.5,    # Alps RK09K, horizontal (without its shaft)
+# Heights (mm above the board) of parts whose models are STEP files (../3d, from gen_3d.py), which
+# this doesn't read: the same heights as those models
+HEIGHT = {'J2': 11.0,     # RCA jack XD-RCA-103R, right angle
+          'J3': 13.0,     # Mini-DIN-6 (PS/2), right angle
+          'RV1': 12.0,    # Alps RK09K, horizontal (without its shaft)
           }
 # KiCad's models of the electrolytic capacitors are shorter than the parts sold: 6.3 x 11 mm and 5 x 11 mm
 for ref in ('C8', 'C9', 'C14', 'C15', 'C18'):
