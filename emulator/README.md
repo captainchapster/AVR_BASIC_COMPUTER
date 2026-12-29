@@ -23,6 +23,7 @@ To type a program in when the computer has started, give its file name: `avremu.
 | **F11** | Reset, like the reset button |
 | **F9** | Insert or remove the 25LC640 memory card in the STORAGE socket. With the jumper off, pin 9 goes high and low with it, as if the card itself selected it |
 | **F8** | The MEM_SELECT jumper on or off. On, pin 9 stays high with the card out, as on the board: the card commands then say `NO MEMORY CARD`. Off, a pulled-out card means the internal EEPROM is used |
+| **F6** | Put the colour video card in or take it out. In, its TV shows beside the main one; out, `SCREEN 1`, `INK`, `PAPER` and `BORDER` say `NO COLOUR CARD`. Putting it back in restarts it, as power to a card would |
 | **Ctrl+V** | Type the clipboard in, waiting for BASIC to be ready before each line |
 
 The title bar shows the speed. 100% means the emulated chip runs exactly as fast as the real one.
@@ -33,6 +34,7 @@ The title bar shows the speed. 100% means the emulated chip runs exactly as fast
 - **Keyboard:** PS/2 scan codes, sent one byte per millisecond, including the start-up handshake.
 - **Sound:** the speaker pin, through your PC's sound card.
 - **Storage:** the internal 4 KB EEPROM and the 8 KB memory card, including their write times. Both are kept in `emulator/saves/` between runs.
+- **The colour video card** (`hardware/rev2/cards/colour_video`), on the system bus: a second ATmega1284P at 20 MHz running the card's own firmware (`emulator/build/card.elf`, which `build.py` builds), five of its cycles to four of the main chip's. Its SPI, BUS_GPIO1 and BUS_IRQ are wired to the main chip, and each byte reaches it when its eighth bit would. Its picture is what its pins put out, cycle by cycle, through the colour latch, the ink/paper switch and the resistor DAC. It is in from the start if `card.elf` is there; F6 takes it out. In headless runs it is out unless `--colour` (or `--colour-shot file.bmp`, which saves its picture) is given. Headless runs print its screen as text after the TV's, under `<COLOUR SCREEN>`. A byte the card has no time to read before the next one comes is reported as `<COLOUR CARD LOST n BYTES>`. With both chips, the emulator needs about twice the PC it did.
 - **Not emulated:** the SD card. `SAVE`, `LOAD` and `FILES` report `SD CARD NOT READY`.
 
 ## Checking the firmware on the emulated chip
@@ -88,7 +90,8 @@ avr-nm -S emulator/build/firmware.elf
 
 | File | Contents |
 |---|---|
-| `avr.h` | The ATmega1284p: the instruction set, ports, timers 0–2, USART0, SPI, EEPROM, ADC and interrupts |
+| `avr.h` | The ATmega1284p: the instruction set, ports, timers 0–2 (with timer 1's buffered compare registers), USART0 (also as an SPI master, cycle by cycle), SPI (master and slave), EEPROM, ADC and interrupts |
+| `cardemu.cpp` | The colour video card (`hardware/rev2/cards/colour_video`): a second chip, wired to the card's latch and switch, drawn to pictures with timing checks. `python hardware/rev2/cards/colour_video/firmware/run.py` builds and runs it |
 | `machine.h` | The board: loading the firmware, the PS/2 keyboard, the memory card, the speaker, reading the screen, and typing text in |
 | `main.cpp` | The Windows program: the window, sound output, the speed limit, and headless mode |
 | `build.py` | Builds the firmware and the emulator |

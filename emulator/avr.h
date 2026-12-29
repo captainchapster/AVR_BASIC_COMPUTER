@@ -2,9 +2,10 @@
 //
 // Every instruction is counted in clock cycles, so timers, interrupts and
 // TVout's screen drawing take exactly as long as on the real chip.
-// Emulated: the AVR instruction set, ports A-D, timers 0-2, USART0 (receive
-// only, as the PS/2 keyboard uses it), SPI, the internal EEPROM, the ADC and
-// the interrupts the firmware uses. Board parts (the keyboard, the 25LC640
+// Emulated: the AVR instruction set, ports A-D, timers 0-2, USART0 (receive,
+// as the PS/2 keyboard uses it, and transmit in master SPI mode, as the colour
+// video card shifts its pixels), SPI (master, and slave for the card), the
+// internal EEPROM, the ADC and the interrupts the firmware uses. Board parts (the keyboard, the 25LC640
 // memory card, the speaker) are in board.h.
 #pragma once
 #include <cstdint>
@@ -43,6 +44,23 @@ struct Avr {
     void (*serial_out)(uint8_t) = nullptr;
 
     uint8_t spdr_in = 0xFF;
+    uint8_t spi_slave_out = 0xFF;   // slave mode: the byte the chip will send back
+    uint32_t spi_overruns = 0;      // slave mode: bytes that came in before the last one was read
+    uint16_t last_io_read = 0;      // the last I/O register read (the machine around the chip clears it)
+
+    // Timer 1 compare registers as the counter uses them: in the PWM modes the CPU writes a
+    // buffer, copied in at BOTTOM, as on the chip. OC1A's output level (TVout's and the card's sync).
+    uint16_t ocr1a_act = 0, ocr1b_act = 0;
+    bool oc1a = true;
+
+    // USART0 in master SPI mode (UMSEL0 = 11): a transmit buffer and a shift register,
+    // clocked by the baud generator, MSB first. txd_trace holds TXD0 for each cycle of the last tick.
+    uint8_t tx_buf = 0, tx_shift = 0, tx_bits = 0;
+    bool tx_full = false, txd = true, xck_half = false;
+    uint16_t baud_cnt = 0;
+    uint64_t tx_start = 0;          // the cycle the last byte began to shift out
+    uint8_t txd_trace[16];
+    bool mspim() { return (d[UCSR0C] & 0xC0) == 0xC0 && (d[UCSR0B] & 0x08); }
 
     // Board hooks
     struct Board *board = nullptr;
@@ -65,6 +83,8 @@ struct Avr {
         d[SPL] = 0xFF; d[SPH] = 0x40;   // RAMEND
         pc = 0; int_inhibit = false;
         t1cnt = 0; pre0 = pre1 = pre2 = 0; oc2a = false;
+        ocr1a_act = ocr1b_act = 0; oc1a = true;
+        tx_full = false; tx_bits = 0; txd = true; baud_cnt = 0; spi_slave_out = 0xFF;
         rx.clear(); rx_overrun = txc = false;
     }
 
@@ -133,6 +153,7 @@ struct Avr {
 
     void tick(int n);
     void step();
+    void spi_slave_byte(uint8_t in);
     void run_until(uint64_t target) { while (cyc < target) step(); }
 };
 
@@ -156,6 +177,7 @@ inline uint8_t Avr::pin_read(int port) {
 inline void Avr::port_changed(int port) { if (board) board->pins_changed(*this, port); }
 
 inline uint8_t Avr::io_rd(uint16_t a) {
+    last_io_read = a;
     switch (a) {
     case PINA: return pin_read(0);
     case PINB: return pin_read(1);
@@ -166,7 +188,7 @@ inline uint8_t Avr::io_rd(uint16_t a) {
     case ICR1L: temp16 = d[ICR1H]; return d[ICR1L];
     case TCNT1H: case ICR1H: return temp16;
     case SPDR: d[SPSR] &= 0x7F; return spdr_in;
-    case UCSR0A: return (rx.empty() ? 0 : 0x80) | (txc ? 0x40 : 0) | 0x20 | (rx_overrun ? 0x08 : 0) | (d[a] & 0x03);
+    case UCSR0A: return (rx.empty() ? 0 : 0x80) | (txc ? 0x40 : 0) | ((mspim() && tx_full) ? 0 : 0x20) | (rx_overrun ? 0x08 : 0) | (d[a] & 0x03);
     case UDR0: {
         if (rx.empty()) return 0;
         uint8_t v = rx.front(); rx.pop_front(); rx_overrun = false;
@@ -201,6 +223,7 @@ inline void Avr::io_wr(uint16_t a, uint8_t v) {
         return;
     }
     case SPDR:
+        if (!(d[SPCR] & 0x10)) { spi_slave_out = v; return; }   // slave: sent when the master clocks
         spdr_in = board ? board->spi(*this, v) : 0xFF;
         d[SPSR] |= 0x80;
         return;
@@ -214,8 +237,23 @@ inline void Avr::io_wr(uint16_t a, uint8_t v) {
             d[a] = (d[a] & ~0x40) | 0x10;
         }
         return;
+    case TCCR0B: case TCCR1B: {   // a new clock: what is left of the prescaler is under one tick
+        static const uint16_t dv01[8] = {0, 1, 8, 64, 256, 1024, 0, 0};
+        uint32_t &pre = a == TCCR0B ? pre0 : pre1;
+        if (uint16_t dv = dv01[v & 7]) pre %= dv; else pre = 0;
+        d[a] = v;
+        return;
+    }
     case TCNT1L: t1cnt = temp16 << 8 | v; return;
-    case ICR1L: case OCR1AL: case OCR1BL: d[a] = v; d[a + 1] = temp16; return;
+    case ICR1L: d[a] = v; d[a + 1] = temp16; return;
+    case OCR1AL: case OCR1BL: {
+        d[a] = v; d[a + 1] = temp16;
+        int wgm = (d[TCCR1A] & 3) | ((d[TCCR1B] >> 1) & 0x0C);
+        bool buffered = wgm == 5 || wgm == 6 || wgm == 7 || wgm == 14 || wgm == 15;   // fast PWM (phase correct isn't used)
+        if (!buffered) (a == OCR1AL ? ocr1a_act : ocr1b_act) = v | temp16 << 8;
+        return;
+    }
+    case UBRR0L: d[a] = v; baud_cnt = (d[UBRR0H] << 8 | v) & 0xFFF; return;   // restarts the baud generator
     case TCNT1H: case ICR1H: case OCR1AH: case OCR1BH: temp16 = v; return;
     case UCSR0A:
         if (v & 0x40) txc = false;
@@ -230,6 +268,7 @@ inline void Avr::io_wr(uint16_t a, uint8_t v) {
         d[a] = v;
         return;
     case UDR0:
+        if (mspim()) { if (!tx_full) { tx_buf = v; tx_full = true; } return; }
         if (d[UCSR0B] & 0x08) { if (serial_out) serial_out(v); txc = true; }
         return;
     default: d[a] = v;
@@ -244,7 +283,7 @@ inline int Avr::pending_vector() {
     if ((d[SPCR] & 0x80) && (d[SPSR] & 0x80)) return 19;
     uint8_t b = d[UCSR0B];
     if ((b & 0x80) && !rx.empty()) return 20;
-    if (b & 0x20) return 21;          // UDRE: the transmit buffer is always empty here
+    if ((b & 0x20) && !(mspim() && tx_full)) return 21;   // UDRE: outside SPI mode the buffer is always empty
     if ((b & 0x40) && txc) return 22;
     if ((d[ADCSRA] & 0x18) == 0x18) return 24;
     if (d[EECR] & 0x08) return 25;    // EEPROM ready
@@ -292,7 +331,7 @@ inline void Avr::tick(int n) {
         while (pre1 >= dv) {
             pre1 -= dv;
             int wgm = (d[TCCR1A] & 3) | ((d[TCCR1B] >> 1) & 0x0C);
-            uint16_t icr = d[ICR1L] | d[ICR1H] << 8, ocra = d[OCR1AL] | d[OCR1AH] << 8;
+            uint16_t icr = d[ICR1L] | d[ICR1H] << 8, ocra = ocr1a_act;
             uint16_t top;
             switch (wgm) {
             case 4: case 15: case 9: case 11: top = ocra; break;
@@ -302,12 +341,22 @@ inline void Avr::tick(int n) {
             case 3: case 7: top = 0x3FF; break;
             default: top = 0xFFFF;
             }
+            int com = d[TCCR1A] >> 6;
+            bool fast = wgm == 5 || wgm == 6 || wgm == 7 || wgm == 14 || wgm == 15;
             if (t1cnt == top) {
                 t1cnt = 0;
                 if ((wgm != 4 && wgm != 12) || top == 0xFFFF) d[TIFR1] |= 1;
+                if (fast) {   // BOTTOM: the compare buffers are copied in, OC1A starts its pulse
+                    ocr1a_act = d[OCR1AL] | d[OCR1AH] << 8; ocr1b_act = d[OCR1BL] | d[OCR1BH] << 8;
+                    ocra = (wgm == 15) ? top : ocr1a_act;
+                    if (com == 2) oc1a = true; else if (com == 3) oc1a = false;
+                }
             } else t1cnt++;
-            if (t1cnt == ocra) d[TIFR1] |= 2;
-            if (t1cnt == (d[OCR1BL] | d[OCR1BH] << 8)) d[TIFR1] |= 4;
+            if (t1cnt == ocra) {
+                d[TIFR1] |= 2;
+                if (fast) { if (com == 2) oc1a = false; else if (com == 3) oc1a = true; }
+            }
+            if (t1cnt == ocr1b_act) d[TIFR1] |= 4;
         }
     }
     // Timer 2 (tones)
@@ -327,7 +376,30 @@ inline void Avr::tick(int n) {
             if (t == d[OCR2B]) d[TIFR2] |= 4;
         }
     }
+    // USART0 in master SPI mode: a bit lasts 2 (UBRR + 1) cycles
+    if (mspim()) {
+        uint16_t ubrr = (d[UBRR0H] << 8 | d[UBRR0L]) & 0xFFF;
+        for (int i = 0; i < n; i++) {
+            if (baud_cnt == 0) {
+                baud_cnt = ubrr;
+                xck_half = !xck_half;
+                if (!xck_half) {   // a bit boundary
+                    if (tx_bits) { tx_bits--; tx_shift <<= 1; if (!tx_bits && !tx_full) txc = true; }
+                    if (!tx_bits && tx_full) { tx_shift = tx_buf; tx_bits = 8; tx_full = false; tx_start = cyc - n + i; }
+                    txd = tx_bits ? tx_shift >> 7 : 1;
+                }
+            } else baud_cnt--;
+            if (i < 16) txd_trace[i] = txd;
+        }
+    }
     if (board) board->tick(*this, n);
+}
+
+// SPI slave: a master has clocked in a byte (call it when its 8th bit is in)
+inline void Avr::spi_slave_byte(uint8_t in) {
+    if (d[SPSR] & 0x80) spi_overruns++;
+    spdr_in = in;
+    d[SPSR] |= 0x80;
 }
 
 inline void Avr::step() {

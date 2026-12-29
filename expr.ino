@@ -282,11 +282,11 @@ static short int expr4(void)
     }
     if(f == FUNC_SCRW) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-      return (short int)(TV.hres() / FONT_W);
+      return (GPIOR0 & COL_SCREEN) ? 32 : (short int)(TV.hres() / FONT_W);
     }
     if(f == FUNC_SCRH) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-      return (short int)(TV.vres() / FONT_H);
+      return (GPIOR0 & COL_SCREEN) ? 24 : (short int)(TV.vres() / FONT_H);
     }
 #ifdef ENABLE_EEPROM
     if(f == FUNC_ESIZE) {    // bytes in each EEPROM slot

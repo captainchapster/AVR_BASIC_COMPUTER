@@ -6,6 +6,10 @@
 // Show or hide the cursor. It inverts the pixels it covers, so calling this a
 // second time restores whatever character is underneath.
 static void cursor_toggle(void) {
+    if (GPIOR0 & COL_SCREEN) {   // the card flips the cell: the same shapes, 0 under, 1 block, 2 bar
+        col_byte(0x1C); col_byte(g_cur_x); col_byte(g_cur_y); col_byte(g_settings.cursor);
+        return;
+    }
     uint8_t x0 = g_cur_x, x1 = g_cur_x + FONT_W - 1;
     uint8_t y0 = g_cur_y, y1 = g_cur_y + FONT_H - 1;
     if (g_settings.cursor == 0) y0 = y1;        // UNDER
@@ -17,23 +21,29 @@ static void cursor_toggle(void) {
 
 // ---- Line editor -----------------------------------------------------------
 // The line being typed starts at column ln_col of the row at pixel ln_y, and may
-// cover several rows. ln_y moves up whenever the screen scrolls.
+// cover several rows. ln_y moves up whenever the screen scrolls. On SCREEN 1 a
+// character cell is one unit: ln_y is the card's row.
 static uint8_t ln_col;
 static int     ln_y;
 
 // Put the text cursor on character i of the line, scrolling if it is off screen.
 static void ln_goto(uint8_t i) {
-    uint8_t cols = (uint8_t)(TV.hres() - 1) / FONT_W;   // where TVout wraps
+    bool card = GPIOR0 & COL_SCREEN;
+    uint8_t fw = card ? 1 : FONT_W, fh = card ? 1 : FONT_H;
+    int height = card ? 24 : TV.vres();
+    uint8_t cols = con_cols();   // where TVout wraps
     uint16_t cell = (uint16_t)ln_col + i;
-    int y = ln_y + (int)(cell / cols) * FONT_H;
-    while (y + FONT_H > TV.vres()) {
-        TV.shift(FONT_H, UP);
-        ln_y -= FONT_H;
-        y -= FONT_H;
+    int y = ln_y + (int)(cell / cols) * fh;
+    while (y + fh > height) {
+        if (card) col_byte(0x19);
+        else TV.shift(FONT_H, UP);
+        ln_y -= fh;
+        y -= fh;
     }
-    g_cur_x = (cell % cols) * FONT_W;
+    g_cur_x = (cell % cols) * fw;
     g_cur_y = y;
-    TV.set_cursor(g_cur_x, g_cur_y);
+    if (card) { col_byte(0x17); col_byte(g_cur_x); col_byte(g_cur_y); }
+    else TV.set_cursor(g_cur_x, g_cur_y);
 }
 
 // Redraw characters from..len-1, then blank the ones up to old_len.
@@ -42,7 +52,8 @@ static void ln_draw(const unsigned char *buf, uint8_t from, uint8_t len, uint8_t
         char c = i < len ? buf[i] : ' ';
         if (c >= 'a' && c <= 'z') c -= 32;
         ln_goto(i);
-        TV.print(c);
+        if (GPIOR0 & COL_SCREEN) col_byte(c);
+        else TV.print(c);
     }
 }
 
@@ -78,7 +89,7 @@ static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len
   const uint16_t blink_interval = blink_rate_table[g_settings.blink];
   uint8_t pos = len;
 
-  ln_col = g_cur_x / FONT_W;
+  ln_col = (GPIOR0 & COL_SCREEN) ? g_cur_x : g_cur_x / FONT_W;
   ln_y = g_cur_y;
   ln_draw(buf, 0, len, 0);
 

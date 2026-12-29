@@ -253,6 +253,10 @@ static void outchar(unsigned char c)
     return;
   }
   if (c >= 'a' && c <= 'z') c -= 32;
+  if (GPIOR0 & COL_SCREEN) {   // SCREEN 1: the colour card draws it at its own cursor
+    con_card_char(c);
+    return;
+  }
 
   // On the last row, do the scrolling here. TVout only scrolls correctly if the
   // screen height is a multiple of the font height; with font4x6 it would first

@@ -1,8 +1,10 @@
 // The BASIC computer around the chip: firmware loading, the PS/2 keyboard,
 // the 25LC640 memory card on the STORAGE socket, the speaker, the screen,
-// and a typist that types text in for paste and for scripted runs.
+// the colour video card on the system bus, and a typist that types text in
+// for paste and for scripted runs.
 #pragma once
 #include "avr.h"
+#include "colourcard.h"
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -64,6 +66,42 @@ struct Machine : Board {
             if (s.first.rfind("_ZL14get_ascii_codev", 0) == 0 && s.second.first < 0x800000) cpu.poll_pc = s.second.first / 2;
         reset();
         return "";
+    }
+
+    // ------------------------------------------------------------ colour video card
+    // A second chip at 20 MHz, run in step with this one (5 of its cycles to 4 of ours),
+    // on the system bus: SPI with BUS_CS1 on PB1, BUS_GPIO1 (its PD7) on our PD6, BUS_IRQ
+    // (its PD2, open drain, R12 pulls it up) on our PB2. The card has its own reset, so
+    // F11 doesn't restart it; taking it out and putting it back in does.
+    ColourCard colour;
+    bool colour_in = false;
+    uint64_t col_base_main = 0, col_base_card = 0;
+    std::deque<std::pair<uint64_t, uint8_t>> col_spi;   // bytes on their way: (card cycle, byte)
+    bool col_unread = false;      // a byte is in the card's SPDR, not read yet
+    uint32_t col_lost = 0;        // bytes that came before the card read the one before
+    std::vector<std::pair<int, uint32_t>> col_lost_log;   // (card's timer 1 count, pc) of the first
+    bool bus_cs1_low() { return (cpu.d[Avr::DDRB] & 0x02) && !(cpu.d[Avr::PORTB] & 0x02); }
+    void set_colour(bool in) {
+        if (in == colour_in || (in && !colour.loaded)) return;
+        colour_in = in;
+        if (in) { colour.reset(); col_base_main = cpu.cyc; col_base_card = colour.cpu.cyc; col_spi.clear(); }
+    }
+    void colour_run() {
+        uint64_t target = col_base_card + (cpu.cyc - col_base_main) * 5 / 4;
+        while (colour.cpu.cyc < target) {
+            if (!col_spi.empty() && colour.cpu.cyc >= col_spi.front().first) {
+                if (col_unread) {   // the last byte is still in SPDR: this one replaces it
+                    col_lost++;
+                    if (col_lost_log.size() < 8) col_lost_log.push_back({colour.cpu.t1cnt, colour.cpu.pc * 2});
+                }
+                colour.cpu.spi_slave_byte(col_spi.front().second);
+                col_spi.pop_front();
+                col_unread = true;
+            }
+            colour.cpu.last_io_read = 0;
+            colour.cpu.step();
+            if (col_unread && colour.cpu.last_io_read == Avr::SPDR) col_unread = false;
+        }
     }
 
     void reset() {
@@ -219,7 +257,14 @@ struct Machine : Board {
             bool clk_low, data_low;
             ps2_update();
             ps2_lines(clk_low, data_low);
-            if (port == 1) { driven = 0x01; return clk_low ? 0 : 1; }          // PB0: PS/2 clock
+            if (port == 1) {   // PB0: PS/2 clock; PB2: BUS_IRQ, pulled up unless the card pulls it down
+                driven = 0x05;
+                return (clk_low ? 0 : 1) | (colour_in && colour.irq_low() ? 0 : 4);
+            }
+            if (colour_in) {   // PD6: BUS_GPIO1, the card's ready
+                driven = 0x43;
+                return (data_low ? 0 : 1) | (card_in || jumper ? 2 : 0) | (colour.ready() ? 0x40 : 0);
+            }
             driven = 0x03;                                                      // PD0: PS/2 data, PD1: MEM_SELECT
             return (data_low ? 0 : 1) | (card_in || jumper ? 2 : 0);
         }
@@ -227,6 +272,7 @@ struct Machine : Board {
         return 0;
     }
     void pins_changed(Avr &a, int port) override {
+        if (port == 1) colour.ss_low = colour_in && bus_cs1_low();
         if (port == 1) {
             bool low = (a.d[Avr::DDRB] & 0x10) && !(a.d[Avr::PORTB] & 0x10);   // PB4: STORAGE chip select
             if (low != cs_low) {
@@ -241,6 +287,14 @@ struct Machine : Board {
         if (port == 1 || port == 3) ps2_update();
     }
     uint8_t spi(Avr &a, uint8_t out) override {
+        if (colour_in && (a.d[Avr::SPCR] & 0x40) && bus_cs1_low()) {
+            // The card has the byte when its 8th bit is in: 8 SPI clocks from now
+            static const int div[4] = {4, 16, 64, 128};
+            int clk = div[a.d[Avr::SPCR] & 3] / ((a.d[Avr::SPSR] & 1) ? 2 : 1);
+            colour_run();
+            col_spi.push_back({colour.cpu.cyc + (uint64_t)8 * clk * 5 / 4, out});
+            return 0xFF;   // the card never answers
+        }
         if (!(a.d[Avr::SPCR] & 0x40) || !cs_low || !card_in) return 0xFF;
         return card_xfer(out);
     }
@@ -274,6 +328,7 @@ struct Machine : Board {
     }
 
     void tick(Avr &a, int n) override {
+        if (colour_in) colour_run();
         if (!kbq.empty() && a.cyc >= kb_next && (a.d[Avr::UCSR0B] & 0x10)) {
             if (trace) fprintf(stderr, "%.3f kb %02X%s\n", a.cyc / 16e6, kbq.front(), a.rx.size() < 2 ? "" : " LOST");
             if (a.rx.size() < 2) a.rx.push_back(kbq.front()); else a.rx_overrun = true;

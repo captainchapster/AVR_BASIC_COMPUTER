@@ -29,6 +29,9 @@
 typedef bool boolean; typedef uint8_t byte;
 extern volatile uint8_t DDRB,PORTB,PINB,DDRD,PORTD,PIND,TCCR2B,GPIOR0,GPIOR1,GPIOR2;
 #define PB6 6
+#define PB1 1
+#define PB2 2
+#define PD6 6
 #ifndef _BV
 #define _BV(b) (1<<(b))
 #endif

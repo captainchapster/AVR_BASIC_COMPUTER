@@ -79,6 +79,9 @@ long eepos_end = 0x7FFFL;  // upper bound for reads; set before each ELOAD
 SPIEEPROM disk1(0);        // Type 0 = 16-bit address (25LC640)
 boolean use_ecard = false; // set at runtime: true = external SPI EEPROM, false = internal
 #define CARD_LOST (GPIOR0 & 1)   // the card is selected but doesn't answer (see refresh_ecard)
+// The colour video card (colour.ino) keeps its state in GPIOR0 too
+#define COL_FITTED 0x02          // found on the system bus
+#define COL_SCREEN 0x04          // SCREEN 1: the console and the drawing are on it
 // Slot layout: last 4 bytes of usable area = [magic][slot_count][0x00][0x00]
 // External usable area: 0..(8192-5), header at (8192-4)..(8192-1)
 // Internal usable area: 0..(SETTINGS_ADDR-5), header at (SETTINGS_ADDR-4)..(SETTINGS_ADDR-1)
@@ -1240,13 +1243,14 @@ struct settings_t {
     uint8_t font;    // 0..3: font4x6, font6x8, font8x8, 8x8ext
     uint8_t blink;   // 0..3: 250ms, 500ms, 1000ms, off
     uint8_t cursor;  // 0..2: underscore, block, bar
-    uint8_t flags;   // bit0=autorun on boot, bit1=beep on boot, bit2=logo screen on boot
+    uint8_t flags;   // bit0=autorun on boot, bit1=beep on boot, bit2=logo screen on boot, bit3=colour screen
     uint8_t h_start; // TVout force_outstart value (µs); default 12
     uint8_t v_start; // TVout force_linestart value (scanline); default 44
 };
 #define SETTINGS_FLAG_AUTORUN   0x01
 #define SETTINGS_FLAG_BOOT_BEEP 0x02
 #define SETTINGS_FLAG_LOGO      0x04
+#define SETTINGS_FLAG_COLOUR    0x08   // start on the colour card's screen when it is fitted
 
 #define SETTINGS_MAGIC 0xBD              // bumped from 0xBC — cursor field added
 #define SETTINGS_SIZE  7                 // 1 byte magic + 6 bytes data
@@ -1336,6 +1340,10 @@ static const unsigned char keywords[] PROGMEM = {
   'E','D','I','T'+0x80,
   'W','O','R','D','P','R','O'+0x80,
   'S','H','E','E','T'+0x80,
+  'S','C','R','E','E','N'+0x80,
+  'I','N','K'+0x80,
+  'P','A','P','E','R'+0x80,
+  'B','O','R','D','E','R'+0x80,
   0
 };
 
@@ -1378,6 +1386,7 @@ enum {
   KW_HELP,
   KW_EDIT,
   KW_WORDPRO, KW_SHEET,
+  KW_SCREEN, KW_INK, KW_PAPER, KW_BORDER,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -1642,6 +1651,18 @@ static const unsigned char kbdFound[]         PROGMEM = "FOUND";
 static const unsigned char kbdNotFound[]      PROGMEM = "NOT FOUND";
 
 static void boot_splash(void);
+static bool col_fitted(void);
+static void col_byte(uint8_t b);
+static void col_word(int v);
+static void scr_pixel(int x, int y, char c);
+static void scr_line(long x0, long y0, long x1, long y1, char c);
+static void scr_circle(int x, int y, int r, char c);
+static void con_card_char(uint8_t c);
+static void con_screen(bool card);
+static void con_start(void);
+static uint8_t con_cols(void);
+static void tv_clear(void);
+static void tv_home(void);
 
 static int inchar(void);
 static int kb_read(void);
@@ -1701,6 +1722,7 @@ enum {
   ERR_ISDATA,
   ERR_MISMATCH,
   ERR_NOCARD,
+  ERR_NOCOLOUR,
 };
 static const char err_msgs[] PROGMEM =
   "SYNTAX ERROR\0"
@@ -1737,7 +1759,8 @@ static const char err_msgs[] PROGMEM =
   "NOT AVAILABLE\0"
   "SLOT HOLDS DATA\0"
   "DATA DOES NOT MATCH\0"
-  "NO MEMORY CARD\0";
+  "NO MEMORY CARD\0"
+  "NO COLOUR CARD\0";
 static unsigned char *err_pos;   // where in the text the error was found
 
 // Record an error. The first one wins, as later ones are usually a consequence.
@@ -2532,7 +2555,10 @@ interperateAtTxtpos:
     goto execline;
   case KW_BYE:
     // Warm restart, like SYS 64738 on a C64: clear the screen, show the banner
+    con_screen(false);
     TV.clear_screen();
+    g_cur_x = 0; g_cur_y = 0;
+    con_start();
     print_welcome_setup();
     return;
 
@@ -2543,6 +2569,11 @@ interperateAtTxtpos:
     isDigital = true;
     goto dwrite;
 
+  case KW_SCREEN:
+  case KW_INK:
+  case KW_PAPER:
+  case KW_BORDER:
+    goto colour_stmt;
   case KW_CLS:
     goto cls;
   case KW_LOCATE:
@@ -2724,8 +2755,7 @@ interperateAtTxtpos:
         else if(k == CR || k == NL || k == KEY_ESC) { editing = false; }
       }
       TV.select_font(DISPLAY_FONT);
-      TV.clear_screen();
-      g_cur_x = 0; g_cur_y = 0;
+      tv_home();
       goto warmstart;
     }
 
@@ -2767,8 +2797,7 @@ interperateAtTxtpos:
     // The built-in apps (apps.ino). They use the free memory for their document.
     if(!at_eol()) goto qwhat;
     if(!(table_index == KW_WORDPRO ? app_wordpro() : app_sheet())) goto qsorry;
-    TV.clear_screen();
-    g_cur_x = 0; g_cur_y = 0;
+    tv_home();
     goto warmstart;
 
   case KW_DEFAULT:
@@ -3620,8 +3649,26 @@ tonegen:
   }
 
 cls:
-  TV.clear_screen();
+  if(GPIOR0 & COL_SCREEN) col_byte(0x0C);   // the card's form feed
+  else TV.clear_screen();
   g_cur_x = 0; g_cur_y = 0;
+  goto run_next_statement;
+
+colour_stmt:
+  {
+    // SCREEN 0|1: where the console (typing, PRINT, LIST, errors, CLS, LOCATE) and PIXEL,
+    // LINE, BOX, CIRCLE and PLOT go: the TV or the colour card. INK, PAPER and BORDER set the card's colours, 0-15.
+    uint8_t kw = table_index;
+    expression_error = 0;
+    short int v = expression();
+    if(expression_error || !at_eol()) goto qwhat;
+    if(v < 0 || v > (kw == KW_SCREEN ? 1 : 15)) FAIL(ERR_VALUE);
+    if(kw == KW_SCREEN && v == 0) { con_screen(false); goto run_next_statement; }
+    if(!col_fitted()) FAIL(ERR_NOCOLOUR);
+    if(kw == KW_SCREEN) con_screen(true);
+    else { col_byte(kw == KW_INK ? 0x10 : kw == KW_PAPER ? 0x11 : 0x12); col_byte(v); }
+    if(!(GPIOR0 & COL_FITTED)) FAIL(ERR_NOCOLOUR);   // it stopped answering
+  }
   goto run_next_statement;
 
 locate:
@@ -3639,6 +3686,11 @@ locate:
     col = expression();
     if(expression_error) goto qwhat;
     if(!at_eol()) goto qwhat;
+    if(GPIOR0 & COL_SCREEN) {   // the card's 32 x 24 cells
+      g_cur_x = constrain(col, 0, 31); g_cur_y = constrain(row, 0, 23);
+      col_byte(0x17); col_byte(g_cur_x); col_byte(g_cur_y);
+      goto run_next_statement;
+    }
     // Keep the cursor on screen: TVout doesn't check, and would write past the framebuffer
     row = constrain(row, 0, TV.vres() / FONT_H - 1);
     col = constrain(col, 0, TV.hres() / FONT_W - 1);
@@ -3660,7 +3712,7 @@ do_pixel:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-    gfx_pixel(x, y, (char)c);
+    scr_pixel(x, y, (char)c);
   }
   goto run_next_statement;
 
@@ -3680,7 +3732,7 @@ do_line:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-    gfx_line(x0, y0, x1, y1, (char)c);
+    scr_line(x0, y0, x1, y1, (char)c);
   }
   goto run_next_statement;
 
@@ -3701,10 +3753,10 @@ do_box:
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
     long x1 = (long)x + w, y1 = (long)y + h;
-    gfx_line(x,  y,  x1, y,  (char)c);
-    gfx_line(x,  y,  x,  y1, (char)c);
-    gfx_line(x1, y,  x1, y1, (char)c);
-    gfx_line(x,  y1, x1, y1, (char)c);
+    scr_line(x,  y,  x1, y,  (char)c);
+    scr_line(x,  y,  x,  y1, (char)c);
+    scr_line(x1, y,  x1, y1, (char)c);
+    scr_line(x,  y1, x1, y1, (char)c);
   }
   goto run_next_statement;
 
@@ -3722,7 +3774,7 @@ do_circle:
     c = 1;
     if(*txtpos == ',') { txtpos++; c = expression(); if(expression_error) goto qwhat; }
     if(!at_eol()) goto qwhat;
-    gfx_circle(x, y, r, (char)c);
+    scr_circle(x, y, r, (char)c);
   }
   goto run_next_statement;
 
@@ -3845,8 +3897,8 @@ do_plot:
     unsigned char *expr_pos;
     unsigned char *stmt_end;
 
-    uint8_t sw = TV.hres();
-    uint8_t sh = TV.vres();
+    int sw = (GPIOR0 & COL_SCREEN) ? 256 : TV.hres();   // the colour card's screen, or the TV's
+    int sh = (GPIOR0 & COL_SCREEN) ? 192 : TV.vres();
 
     // Default ranges: centred origin, 1 unit/pixel, equal proportions on both axes.
     short int xmin   = -(short int)(sw / 2);
@@ -3916,7 +3968,7 @@ do_plot:
       long py = ((long)ymax_v - val) * (sh - 1) / y_range;
 
       if(py >= 0 && py < (int)sh) {
-        TV.set_pixel((uint8_t)px, (uint8_t)py, 1);
+        scr_pixel(px, (int)py, 1);
       }
     }
 
@@ -4157,8 +4209,7 @@ help_menu:
     };
     const uint8_t N_PAGES = 6;
 
-    TV.clear_screen();
-    g_cur_x = 0; g_cur_y = 0;
+    tv_clear();
     uint8_t pg = 0;
 
     while (true) {
@@ -4183,8 +4234,7 @@ help_menu:
       else if (k == 'w' || k == 'W' || k == 'b' || k == 'B' || k == KEY_UP)
         pg = (pg == 0) ? N_PAGES - 1 : pg - 1;
       else if (k == KEY_ESC) {
-        TV.clear_screen();
-        g_cur_x = 0; g_cur_y = 0;
+        tv_home();
         goto warmstart;
       }
     }
@@ -4207,11 +4257,10 @@ settings_menu:
     static const char sm_cur2[] PROGMEM = "BAR   ";
     static const char * const sm_cursors[] PROGMEM = { sm_cur0, sm_cur1, sm_cur2 };
 
-    TV.clear_screen();
-    g_cur_x = 0; g_cur_y = 0;
+    tv_clear();
 
     settings_t tmp = g_settings;
-    uint8_t sel = 0;  // 0=Font 1=Blink 2=Cursor 3=Autorun 4=Beep 5=Logo 6=H-start 7=V-start
+    uint8_t sel = 0;  // 0=Font 1=Blink 2=Cursor 3=Autorun 4=Beep 5=Logo 6=Colour 7=H-start 8=V-start
 
     while (true) {
       const char *nm;
@@ -4249,25 +4298,29 @@ settings_menu:
       TV.print((tmp.flags & SETTINGS_FLAG_LOGO)      ? "ON " : "OFF");
 
       TV.set_cursor(0, 8 * FONT_H);
-      TV.print(sel == 6 ? "> H-START: " : "  H-START: ");
-      TV.print((int)tmp.h_start); TV.print("  ");
+      TV.print(sel == 6 ? "> COLOUR:  " : "  COLOUR:  ");   // start on the colour card's screen
+      TV.print((tmp.flags & SETTINGS_FLAG_COLOUR)    ? "ON " : "OFF");
 
       TV.set_cursor(0, 9 * FONT_H);
-      TV.print(sel == 7 ? "> V-START: " : "  V-START: ");
-      TV.print((int)tmp.v_start); TV.print("  ");
+      TV.print(sel == 7 ? "> H-START: " : "  H-START: ");
+      TV.print((int)tmp.h_start); TV.print("  ");
 
       TV.set_cursor(0, 10 * FONT_H);
-      TV.print("------------------------------");
+      TV.print(sel == 8 ? "> V-START: " : "  V-START: ");
+      TV.print((int)tmp.v_start); TV.print("  ");
+
       TV.set_cursor(0, 11 * FONT_H);
-      TV.print("W/S:MOVE  SPC:CHANGE");
+      TV.print("------------------------------");
       TV.set_cursor(0, 12 * FONT_H);
+      TV.print("W/S:MOVE  SPC:CHANGE");
+      TV.set_cursor(0, 13 * FONT_H);
       TV.print("A/D:NUDGE  ESC:SAVE&EXIT");
 
       while (!keyboard.available());
       int k = kb_read();
 
       if      (k == 'w' || k == 'W' || k == KEY_UP) { if (sel > 0) sel--; }
-      else if (k == 's' || k == 'S' || k == NL)      { if (sel < 7) sel++; }
+      else if (k == 's' || k == 'S' || k == NL)      { if (sel < 8) sel++; }
       else if (k == ' ') {
         if      (sel == 0) tmp.font   = (tmp.font   + 1) & 3;
         else if (sel == 1) tmp.blink  = (tmp.blink  + 1) & 3;
@@ -4275,21 +4328,21 @@ settings_menu:
         else if (sel == 3) tmp.flags ^= SETTINGS_FLAG_AUTORUN;
         else if (sel == 4) tmp.flags ^= SETTINGS_FLAG_BOOT_BEEP;
         else if (sel == 5) tmp.flags ^= SETTINGS_FLAG_LOGO;
+        else if (sel == 6) tmp.flags ^= SETTINGS_FLAG_COLOUR;
       }
       else if (k == 'a' || k == 'A') {
-        if      (sel == 6 && tmp.h_start > 8)  tmp.h_start--;
-        else if (sel == 7 && tmp.v_start > 10) tmp.v_start--;
+        if      (sel == 7 && tmp.h_start > 8)  tmp.h_start--;
+        else if (sel == 8 && tmp.v_start > 10) tmp.v_start--;
       }
       else if (k == 'd' || k == 'D') {
-        if      (sel == 6 && tmp.h_start < 20) tmp.h_start++;
-        else if (sel == 7 && tmp.v_start < 80) tmp.v_start++;
+        if      (sel == 7 && tmp.h_start < 20) tmp.h_start++;
+        else if (sel == 8 && tmp.v_start < 80) tmp.v_start++;
       }
       else if (k == CR || k == KEY_ESC) {
         g_settings = tmp;
         settings_save();
         settings_apply();
-        TV.clear_screen();
-        g_cur_x = 0; g_cur_y = 0;
+        tv_home();
         goto warmstart;
       }
     }
@@ -4297,9 +4350,8 @@ settings_menu:
 
 demos_menu:
   {
-    TV.clear_screen();
+    tv_clear();
     TV.select_font(DISPLAY_FONT);
-    g_cur_x = 0; g_cur_y = 0;
 
     uint8_t demos_sel = 0;
     while(true) {
@@ -4331,8 +4383,7 @@ demos_menu:
         goto warmstart;
       }
       else if(k == KEY_ESC) {
-        TV.clear_screen();
-        g_cur_x = 0; g_cur_y = 0;
+        tv_home();
         goto warmstart;
       }
     }
