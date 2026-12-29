@@ -203,7 +203,7 @@ Restart the computer without switching it off, like `SYS 64738` on a Commodore 6
 Open the built-in multi-page help guide and command reference.
 
 #### `SETTINGS`
-Open the interactive configuration menu to adjust font selection, cursor blink rate and style, auto-run, the start-up beep, the logo screen, starting on the colour screen (`COLOUR`, with the colour video card), and display alignment (H-start/V-start). With `LOGO` on, the computer shows a picture of the chip at power-on and waits for a key (up to 10 seconds) before the banner; it is off by default. Settings are persisted to internal EEPROM.
+Open the interactive configuration menu to adjust font selection, cursor blink rate and style, auto-run, the start-up beep, the logo screen, and display alignment (H-start/V-start). With `LOGO` on, the computer shows a picture of the chip at power-on and waits for a key (up to 10 seconds) before the banner; it is off by default. Settings are persisted to internal EEPROM.
 
 #### `DEMOS`
 Open the built-in demo library menu to load and run example programs stored in Flash. W/S or the arrows move, Enter runs, and Esc stops a demo.
@@ -676,17 +676,17 @@ Open the interactive sprite bitmap editor for sprite `id`. Use WASD to move, Spa
 
 ### Colour  *(needs the colour video card)*
 
-The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 board's system bus and drives an RGB SCART TV of its own: 256 × 192 pixels, 16 colours (CGA's), and an ink and a paper colour for each 8 × 8 cell, as on a ZX Spectrum. The TV screen carries on as before beside it. Without the card these commands stop with `NO COLOUR CARD`. In the emulator, F6 puts the card in or takes it out.
+The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 board's system bus and drives an RGB SCART TV of its own: 256 × 192 pixels, 16 colours (CGA's), and an ink and a paper colour for each 8 × 8 cell, as on a ZX Spectrum. Without the card `INK`, `PAPER` and `BORDER` stop with `NO COLOUR CARD`. In the emulator, F6 puts the card in or takes it out.
 
 | Colour | | | | | | | |
 |---|---|---|---|---|---|---|---|
 | 0 black | 1 blue | 2 green | 3 cyan | 4 red | 5 magenta | 6 dark yellow | 7 light grey |
 | 8 dark grey | 9 light blue | 10 light green | 11 light cyan | 12 light red | 13 light magenta | 14 yellow | 15 white |
 
-#### `SCREEN n`
-`SCREEN 1` moves the whole console to the colour screen: what you type and the line editor with its cursor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, with `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE`, `PLOT`, `SPRITE` and `POINT`. The TV then says where the console has gone. `SCREEN 0` brings it back to the TV. Each starts with a clear screen. On `SCREEN 1` the screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour.
+#### The display
+With the card fitted, its screen is the computer's display from power-on, white on blue: everything is on it, and the TV output is never started. What you type and the line editor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE`, `PLOT`, `SPRITE` and `POINT`, and `WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS`, the sprite editor and the logo screen. The screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour. A program can tell which screen it is on from `SCRW()`. Sprites are drawn in the ink colour. `POINT` asks the card and waits for its answer, usually under 20 ms.
 
-Sprites are drawn in the ink colour. `POINT` asks the card and waits for its answer, usually under 20 ms. `WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS` and the sprite editor come up on the colour screen too, sized to its 32 × 24 (the `DEMOS` list scrolls), and so does the logo screen at power-on. Turn on `COLOUR` in `SETTINGS` to start on the colour screen, white on blue, whenever the card is there at power-on or `BYE`.
+To use the TV with the card fitted, hold a key down while switching on: the card's screen says `THE TV IS THE DISPLAY`, and the computer starts on the TV as it would without the card. If the card stops answering (it is pulled out, or loses power), the TV takes over: it says `COLOUR CARD LOST`, and the line being typed comes across with it. A program that was running carries on, on the TV.
 
 ![The console on the colour screen](hardware/rev2/cards/colour_video/firmware/images/card_console.png)
 
@@ -697,10 +697,10 @@ The colours (0-15) that the card's text and drawing use from now on. Drawing a p
 The colour of the card's border, 0-15.
 
 ```basic
-10 SCREEN 1:BORDER 1:PAPER 1:INK 14:CLS
+10 BORDER 1:PAPER 1:INK 14:CLS
 20 PRINT "HELLO IN COLOUR"
 30 FOR I=0 TO 15:INK I:CIRCLE 128,110,10+I*5:NEXT I
-40 SCREEN 0
+40 INK 15
 ```
 
 See [programs/RAINBOW.BAS](programs/RAINBOW.BAS) for more.

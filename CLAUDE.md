@@ -49,7 +49,7 @@ The sketch is split into `.ino` files. The Arduino tools join them into one file
 | `apps.ino` | the built-in `WORDPRO` and `SHEET` |
 | `boot.ino` | `setup()`, the boot screen and banner, SETTINGS load/save/apply |
 | `clock.ino` | the Rev 2 board's DS1307 clock chip on I2C: `TIME`, `DATE`, `TIME$`, `DATE$`, `HOUR()`...`YEAR()`, with its own polled I2C driver (no RAM) |
-| `colour.ino` | the colour video card on the system bus: finding it, `col_byte()`, `col_read()` (POINT), and moving the console with `SCREEN 0`/`SCREEN 1` |
+| `colour.ino` | the colour video card on the system bus: finding it, `col_byte()`, `col_read()` (POINT), and choosing the display at power-on: `disp_start()` makes the card the display if it answers (`COL_SCREEN` in GPIOR0) and TVout is never started; `tv_start()` starts TVout, with a key held at power-on or when the card is lost |
 | `display.ino` | one set of calls for the screen in use, the TV or the card: `disp_cols()`/`disp_rows()`, `disp_at()`, `disp_clear()`, `disp_scroll()`, `disp_flip()` (the cursor), `con_putc()` (the console), the `scr_*` drawing, and the full-screen tools' grid (`disp_tcols()`, `disp_put()`, `disp_block()`, `disp_text()`, `disp_page()`...). `g_cur_x`/`g_cur_y` are the console's column and row on both |
 | `editor.ino` | the cursor and the line editor `getln()` |
 | `expr.ino` | number and string expressions (`expression()`...`expr4()`, `str_expr()`, `str_term()`) |

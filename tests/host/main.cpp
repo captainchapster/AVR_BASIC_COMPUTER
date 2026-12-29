@@ -6,7 +6,7 @@
 #include <iostream>
 #include "../../emulator/ds1307.h"
 extern TVout TV;
-volatile uint8_t DDRB,PORTB,PINB=255,DDRD,PORTD,PIND=255,TCCR2B,GPIOR0,GPIOR1,GPIOR2; volatile long remainingToneVsyncs;
+volatile uint8_t DDRB,PORTB,PINB=255,DDRD,PORTD,PIND=255,TCCR2B,GPIOR0,GPIOR1,GPIOR2; volatile uint8_t UCSR0A,UCSR0B,UDR0; volatile long remainingToneVsyncs;
 EEP EEPROM; SDC SD; std::map<std::string,std::string> sdf; bool sdok=false;
 static unsigned long T=0,D=0; static long out=0;
 // The clock chip: only with RTC=YYYY-MM-DDTHH:MM:SS, its time when the rig starts. It ticks with millis().

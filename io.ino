@@ -12,6 +12,16 @@ static void line_terminator(void)
 
 /***********************************************************/
 
+// With the colour card as the display TVout isn't running, so there is no line interrupt
+// to take the keyboard's bytes: they are taken as they come. The USART holds two; if the
+// keyboard library's buffer is full the rest is dropped, or this would come back at once.
+ISR(USART0_RX_vect)
+{
+  USART_recieve();
+  USART_recieve();
+  if (UCSR0A & _BV(RXC0)) (void)UDR0;
+}
+
 // Translate raw PS/2 library keycodes to values the interpreter expects.
 // Unrecognised control characters (e.g. Tab, PgUp/PgDn) are
 // returned as 0 so callers can silently discard them.
@@ -226,14 +236,4 @@ static void outchar(unsigned char c)
   }
   if (c >= 'a' && c <= 'z') c -= 32;
   con_putc(c);
-}
-
-// Print a PROGMEM string to TVout, converting lowercase to uppercase.
-// Used for menus and help pages that call TV.print/TV.printPGM directly.
-static void tv_print_pgm_upper(const char *p) {
-    char c;
-    while ((c = pgm_read_byte(p++))) {
-        if (c >= 'a' && c <= 'z') c -= 32;
-        TV.print(c);
-    }
 }

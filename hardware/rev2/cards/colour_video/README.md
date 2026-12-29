@@ -116,7 +116,7 @@ This picture is what the emulator's test sends: text in 8 colours, 64 lines in 7
 
 ### From BASIC
 
-The main computer's BASIC has `SCREEN`, `INK`, `PAPER` and `BORDER` for the card (see the main README). `SCREEN 1` moves the console here: what is typed, the line editor (drawn with CURSOR, SCROLL and FLIP), `PRINT`, `LIST`, errors and `READY.`, and `PIXEL`, `LINE`, `BOX`, `CIRCLE` and `PLOT` with it. The main computer follows the card's text cursor, so it knows where a line wraps and when the screen scrolls. The main computer finds the card by watching BUS_IRQ for 25 ms, and gives up on it (`NO COLOUR CARD`) if BUS_GPIO1 stays low for 30 ms. Its side is in [`colour.ino`](../../../../colour.ino).
+The main computer's BASIC has `INK`, `PAPER` and `BORDER` for the card (see the main README). With the card fitted, it is the main computer's display from power-on, and the main computer never starts its own TV output (unless a key is held down at power-on): what is typed, the line editor (drawn with CURSOR, SCROLL and FLIP), `PRINT`, `LIST`, errors and `READY.`, `PIXEL`, `LINE`, `BOX`, `CIRCLE`, `PLOT`, `SPRITE` and `POINT`, and the full-screen tools. The main computer follows the card's text cursor, so it knows where a line wraps and when the screen scrolls. The main computer finds the card by watching BUS_IRQ for 25 ms, and gives up on it if BUS_GPIO1 stays low for 30 ms: then its TV takes over. Its side is in [`colour.ino`](../../../../colour.ino).
 
 ![The BASIC console on the emulated card](firmware/images/card_console.png)
 

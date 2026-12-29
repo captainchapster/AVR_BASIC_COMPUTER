@@ -14,7 +14,7 @@ static void settings_load() {
     g_settings.font    = (f  < 4)  ? f  : 1;
     g_settings.blink   = (b  < 4)  ? b  : 1;
     g_settings.cursor  = (c  < 3)  ? c  : 0;
-    g_settings.flags   = fl & (SETTINGS_FLAG_AUTORUN | SETTINGS_FLAG_BOOT_BEEP | SETTINGS_FLAG_LOGO | SETTINGS_FLAG_COLOUR);
+    g_settings.flags   = fl & (SETTINGS_FLAG_AUTORUN | SETTINGS_FLAG_BOOT_BEEP | SETTINGS_FLAG_LOGO);
     g_settings.h_start = (h  >= 8 && h  <= 20) ? h  : SETTINGS_DEFAULT_H;
     g_settings.v_start = (v  >= 10 && v <= 80)  ? v  : SETTINGS_DEFAULT_V;
 }
@@ -36,8 +36,9 @@ static void settings_apply() {
     g_font_ptr = font_table[g_settings.font];
     g_font_w   = font_w_table[g_settings.font];
     g_font_h   = font_h_table[g_settings.font];
+    if (!TV.screen) return;   // TVout isn't running (the card is the display): tv_start() applies them
     TV.select_font(g_font_ptr);
-    TV.force_outstart(g_settings.h_start);
+    TV.force_outstart(g_settings.h_start);   // these wait for the next frame
     TV.force_linestart(g_settings.v_start);
 }
 
@@ -288,13 +289,11 @@ static void boot_beep()
 
 void setup()
 {
-  // Video comes on first, so the banner is on screen within a moment of power-on.
-  TV.begin(PAL, 208, 224);
-  // TVout's scroll clears one byte past the framebuffer. Park a dummy block there
-  // so it can't damage the heap header of an open SD file.
-  malloc(2);
   settings_load();
   settings_apply();          // font + H/V position from EEPROM
+  // Video comes on first, so the banner is on screen within a moment of power-on: the
+  // colour card's if it is there, or the TV's (TVout is started only then)
+  bool card = disp_start();
 #ifdef ENABLE_EEPROM
   pinMode(9, INPUT);
   refresh_ecard();           // before the splash, which shows the EEPROM size
@@ -303,7 +302,6 @@ void setup()
   bool logo = g_settings.flags & SETTINGS_FLAG_LOGO;
   if (!logo) {
     boot_beep();
-    con_start();
     print_welcome_setup();   // the keyboard starts up behind the banner
   }
 
@@ -327,11 +325,21 @@ void setup()
     if (attempt) delay(100);
     g_keyboard_found = ps2_host_send(0xF4);
   }
-  TV.set_hbi_hook(keyboard.begin());
+  keyboard.begin();
+  // The keyboard's bytes: taken in TVout's line interrupt on the TV, or as they come
+  // when TVout isn't running (io.ino)
+  if (card) UCSR0B |= _BV(RXCIE0);
+  else TV.set_hbi_hook(USART_recieve);
+
+  // A key held down at power-on: the TV is the display, though the card is there
+  if (card && key_held()) {
+    disp_text(0, disp_rows() - 1, PSTR("THE TV IS THE DISPLAY"));
+    tv_start();
+    if (!logo) print_welcome_setup();
+  }
 
   if (logo) {                // the logo screen waits for a key, so it needs the keyboard
     boot_beep();
-    con_start();             // the logo is on the screen the console will be on
     boot_splash();
     print_welcome_setup();
   }

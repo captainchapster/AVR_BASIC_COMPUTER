@@ -28,6 +28,10 @@
 #define sei()
 typedef bool boolean; typedef uint8_t byte;
 extern volatile uint8_t DDRB,PORTB,PINB,DDRD,PORTD,PIND,TCCR2B,GPIOR0,GPIOR1,GPIOR2;
+extern volatile uint8_t UCSR0A,UCSR0B,UDR0;   // the keyboard's USART: the rig has no colour card, so its interrupt stays off
+#define RXC0 7
+#define RXCIE0 7
+#define ISR(v) void isr_##v()
 #define PB6 6
 #define PB1 1
 #define PB2 2

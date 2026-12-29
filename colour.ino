@@ -1,8 +1,8 @@
-// The colour video card (hardware/rev2/cards/colour_video) on the system bus: SCREEN 1
-// moves the console to it (what is typed, the line editor, PRINT, LIST, errors, CLS and
-// LOCATE), with PIXEL, LINE, BOX, CIRCLE, PLOT, SPRITE and POINT, and INK, PAPER and BORDER
-// set its colours. display.ino sends each to the screen in use. The full-screen tools
-// (WORDPRO, SHEET, HELP, SETTINGS, DEMOS, the sprite editor) draw on it too.
+// The colour video card (hardware/rev2/cards/colour_video) on the system bus. If it is
+// there at power-on it is the display, and TVout is never started: the console, the
+// drawing and the full-screen tools all go to it (display.ino sends each to the screen in
+// use), and INK, PAPER and BORDER set its colours. A key held down at power-on starts on
+// the TV instead. If the card stops answering, the TV takes over.
 // Part of AVR_BASIC_COMPUTER: the Arduino tools join every .ino file onto the
 // main one, so the interpreter's variables and functions are all in scope.
 //
@@ -46,8 +46,12 @@ static uint8_t col_byte(uint8_t b)
     unsigned long t0 = millis();
     while (!(PIND & _BV(PD6)))
       if (millis() - t0 > 30) {
-        if (GPIOR0 & COL_SCREEN) { TV.clear_screen(); g_cur_x = 0; g_cur_y = 0; }   // the console is back on the TV
-        GPIOR0 &= ~(COL_FITTED | COL_SCREEN);
+        GPIOR0 &= ~COL_FITTED;
+        if (GPIOR0 & COL_SCREEN) {   // the console carries on on the TV, under a line that says why
+          tv_start();
+          disp_text(0, 0, PSTR("COLOUR CARD LOST"));
+          g_cur_y = 1;
+        }
         return 0;
       }
   }
@@ -91,42 +95,49 @@ static bool col_read(int x, int y)
   return false;
 }
 
-// SCREEN 1 (card) or SCREEN 0: move the console. The screen it moves to starts clear.
-static void con_screen(bool card)
+// At power-on: the card is the display if it is there. It may still be starting up, so
+// it is given a quarter of a second. Without it, the TV.
+static bool disp_start(void)
 {
-  if (card == !!(GPIOR0 & COL_SCREEN)) return;
-  if (card) {
-    GPIOR0 |= COL_SCREEN;
-    disp_clear();   // in its colours
-  }
-  else GPIOR0 &= ~COL_SCREEN;
-  tv_home();
-  g_cur_x = 0; g_cur_y = 0;
-}
-
-// At power-on and BYE: on the colour screen if SETTINGS says so and the card is there.
-// The card may still be starting up, so it is given a quarter of a second.
-static void con_start(void)
-{
-  if (!(g_settings.flags & SETTINGS_FLAG_COLOUR)) return;
   for (uint8_t n = 0; n < 10; n++)
     if (col_fitted()) {
+      GPIOR0 |= COL_SCREEN;
       col_byte(0x12); col_byte(1);    // a blue border
       col_byte(0x11); col_byte(1);    // white on blue
       col_ink(15);
-      con_screen(true);
-      return;
+      disp_clear();
+      return true;
     }
+  tv_start();
+  return false;
 }
 
-// Clear the TV when the console moves. On SCREEN 1 it says where the console has gone.
-static void tv_home(void)
+// Start the TV as the display: at power-on, or when the card stops answering. The
+// keyboard's bytes are then taken in TVout's line interrupt, between its picture lines.
+static void tv_start(void)
 {
-  TV.clear_screen();
-  if (GPIOR0 & COL_SCREEN) {
-    TV.set_cursor(0, 0);
-    tv_print_pgm_upper(PSTR("SCREEN 1: THE CONSOLE IS\nON THE COLOUR SCREEN.\n\nSCREEN 0 BRINGS IT BACK."));
-  }
+  GPIOR0 &= ~COL_SCREEN;
+  g_cur_x = 0; g_cur_y = 0;
+  if (TV.screen) return;   // it is running already
+  TV.begin(PAL, 208, 224);
+  // TVout's scroll clears one byte past the framebuffer. Park a dummy block there
+  // so it can't damage the heap header of an open SD file.
+  malloc(2);
+  UCSR0B &= ~_BV(RXCIE0);   // the keyboard first: settings_apply() waits for frames
+  TV.set_hbi_hook(USART_recieve);
+  settings_apply();         // the font and the picture's position
+}
+
+// With the card as the display: was a key held down at power-on, or pressed as the
+// banner came up? Then the TV is to be the display. Its repeats are let go by, so they
+// don't end up at the prompt.
+static bool key_held(void)
+{
+  bool seen = false;
+  unsigned long t0 = millis();
+  while (millis() - t0 < (seen ? 300 : 600))
+    if (keyboard.available()) { keyboard.read(); seen = true; t0 = millis(); }
+  return seen;
 }
 
 static void col_ink(uint8_t c)   // the card's ink colour, 0-15

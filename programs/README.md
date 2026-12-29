@@ -38,7 +38,7 @@ With the EEPROM in one slot, saving a document replaces a program saved there, a
 | Program | What it is |
 |---|---|
 | **INVADERS** | Space Invaders with sprites |
-| **RAINBOW** | For the colour video card (`SCREEN 1`): the 16 colours, a star of lines and rings of circles in changing inks. In the emulator its picture shows on the colour screen |
+| **RAINBOW** | For the colour video card: the 16 colours, a star of lines and rings of circles in changing inks. In the emulator its picture shows on the colour screen |
 | **LANDER** | Lunar Lander: keys 0–5 set the thrust |
 | **LANDER_S** | Lunar Lander with a sprite lander |
 | **ODE_TO_JOY** | Plays Beethoven's tune on the buzzer, from arrays of notes |

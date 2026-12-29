@@ -1,4 +1,4 @@
-// The display: one set of calls for the screen in use, the TV or the colour card (SCREEN 1),
+// The display: one set of calls for the screen in use, the TV or the colour card,
 // so the console, the line editor and the drawing statements don't need to know which.
 // Text is on a grid of character cells on both: g_cur_x and g_cur_y are the console's
 // column and row. The column may equal disp_cols(): then the next character goes at the

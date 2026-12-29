@@ -106,9 +106,11 @@ struct Machine : Board {
         }
     }
 
+    bool hold_key = false;   // --hold-key: the space bar is held down through power-on
     void reset() {
         cpu.reset();
         kbq.clear(); typist.clear(); waiting = false;
+        if (hold_key) { for (int i = 0; i < 6; i++) key(0x29, false, true); key(0x29, false, false); }   // with its repeats
         rts = inhibited = false; cs_low = false; card_state = CARD_IDLE;
     }
 
@@ -391,7 +393,7 @@ struct Machine : Board {
     // prompt (getln is on the stack) or until timeout, like a person would.
     // card: 0 pull it out, 1 put it in. On a wait item, card_ms after the wait starts,
     // so the card can be pulled out while the line typed before it is still running.
-    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; int card = -1; uint32_t card_ms = 0; bool reset = false; };
+    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; int card = -1; uint32_t card_ms = 0; bool reset = false; int colour = -1; };
     uint64_t card_at = 0; bool card_to = false;
     std::deque<Item> typist;
     uint64_t type_next = 0, idle_since = 0, wait_start = 0, wait_polls = 0;
@@ -442,6 +444,7 @@ struct Machine : Board {
             typist.back().card = 0; typist.back().card_ms = (uint32_t)atoi(l.c_str() + 10); return;
         }
         if (l == "@reset") { Item it{{}, false}; it.reset = true; typist.push_back(it); return; }
+        if (l == "@colour out" || l == "@colour in") { Item it{{}, false}; it.colour = l == "@colour in"; typist.push_back(it); return; }
         if (l == "@esc") rep(0x76, false, 1);
         else if (l == "@up") rep(0x75, true, 1);
         else if (l == "@down") rep(0x72, true, 1);
@@ -468,6 +471,7 @@ struct Machine : Board {
         if (!booted || typist.empty() || !kbq.empty() || cpu.cyc < type_next) return;
         Item &it = typist.front();
         if (it.reset) { typist.pop_front(); power_cycle(); return; }
+        if (it.colour >= 0) { set_colour(it.colour); typist.pop_front(); return; }
         if (it.card >= 0 && !it.wait) { card_at = cpu.cyc | 1; card_to = it.card; typist.pop_front(); return; }
         if (it.wait_ms) {   // a fixed pause
             if (!waiting) { waiting = true; wait_start = cpu.cyc; }

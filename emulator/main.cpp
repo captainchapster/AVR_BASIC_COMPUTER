@@ -499,6 +499,7 @@ int main(int argc, char **argv) {
         else if (a == "--card") card = true;
         else if (a == "--jumper") jumper = true;
         else if (a == "--colour") colour = true;
+        else if (a == "--hold-key") M.hold_key = true;
         else if (a == "--colour-shot" && i + 1 < argc) colour_shot = argv[++i];
         else if (a == "--rtc" && i + 1 < argc) rtc = argv[++i];
         else if (a == "--timeout" && i + 1 < argc) timeout = atof(argv[++i]);

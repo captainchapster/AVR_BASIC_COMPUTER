@@ -73,10 +73,18 @@ static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len
   ln_col = g_cur_x;
   ln_y = g_cur_y;
   ln_draw(buf, 0, len, 0);
+  bool card = disp_card();
 
   while(1)
   {
     unsigned char c;
+    if(disp_card() != card) {   // the colour card stopped answering: the line again, on a clear TV
+      card = disp_card();
+      disp_clear();
+      disp_text(0, 0, PSTR("COLOUR CARD LOST"));
+      ln_col = 0; ln_y = 1;
+      ln_draw(buf, 0, len, 0);
+    }
     ln_goto(pos);
 
     if(!kq_count && !esc_pending && !keyboard.available()) {
