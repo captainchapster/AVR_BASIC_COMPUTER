@@ -2,6 +2,12 @@
 // An ATmega1284P at 20 MHz. Board: MightyCore ATmega1284, 20 MHz external crystal, no
 // bootloader; flash it through the card's own ISP header J3.
 //
+// Two kinds of picture, chosen by the card's VGA / TV switch (PC3), which it watches: flicked
+// at any time, the picture changes over, keeping what is on it:
+//   VGA: 640 x 480 at 60 Hz for a VGA monitor, separate syncs, each picture line drawn twice
+//   TV:  15 kHz RGB for a TV's SCART socket, PAL timing (50 Hz), composite sync on HSYNC
+// Both come out of the same VGA socket.
+//
 // The picture: 256 x 192 pixels, 1 bit each (pix, 32 bytes a line, top line first, bit 7 on
 // the left), and a colour byte for each 8 x 8 cell (attr, 32 a row): paper * 16 + ink, each
 // 0-15 as intensity, red, green, blue (bits 3-0), CGA's palette. The scan lines are drawn by
@@ -53,7 +59,18 @@
 #define PIC_TOP 66              // the 192 picture lines, in the middle
 #define ISR_AT 110              // compare B: the line interrupt, so the picture starts 10.4 us in
 
-#define BLANK_BIT 6             // PD6: 74HC157 /E, high = black
+// VGA (see video.S)
+#define VGA_LINE_CYCLES 640     // 32 us: 31.25 kHz
+#define VGA_HSYNC 80            // 4 us of sync at the start of each line
+#define VGA_LINES 525           // 59.5 Hz
+#define VGA_VISIBLE 35          // lines 35-514 show; the rest is the vertical sync and porches
+#define VGA_PIC_TOP 83          // the picture's 384 lines, 48 of border above and below
+#define VGA_PIC_LINES 384
+#define VGA_BLANK_PHASE 66      // timer 2's count at the start, so that it reaches BOTTOM at cycle 112
+
+#define BLANK_BIT 6             // PD6: 74HC157 /E, high = black (on VGA timer 2's OC2B drives it)
+#define VSYNC_BIT 4             // PD4: vertical sync, VGA only
+#define MODE_BIT 3              // PC3: the VGA / TV switch, low for TV
 #define READY_BIT 7             // PD7: BUS_GPIO1, high = may send
 #define IRQ_BIT 2               // PD2: BUS_IRQ, open drain, pulsed at each frame's start
 #define LATCH_BIT 2             // PC2: 74HC574 clock
@@ -68,13 +85,16 @@ volatile uint16_t vid_pix, vid_attr;   // this picture line's bytes
 volatile uint16_t vid_line;     // the line being drawn, 0-311
 volatile uint8_t vid_frames;    // counts frames
 volatile uint8_t vid_row8;      // the picture line within its row of cells
-uint8_t vid_info[LINES];        // each line's flags, for the line start interrupt (video.S)
+uint8_t vid_info[VGA_LINES];    // each line's flags, for the line start interrupt (video.S)
+volatile uint8_t vid_answer_wait;   // VGA: a READ answer waits a line with BUS_GPIO1 low
 // The commands come in here from the SPI interrupt (video.S)
 volatile uint8_t spi_ring[256];
 volatile uint8_t spi_head, spi_tail;
 volatile uint8_t spi_answer;    // for the main computer: SPDR takes it at the next line start (0: none)
 void vid_sync_start(void);
+void vga_sync_start(void);
 }
+static bool vga;                // the switch, as it was at the start
 // vid_info: bits 0-1 the kind of line, then these flags
 #define F_PIC_FIRST 0x04        // the picture's first line
 #define F_SYNC_SHORT 0x08       // the next line has a normal sync pulse
@@ -94,8 +114,41 @@ static void make_line_info() {
     }
 }
 
+// VGA (video.S): the vid_info bits
+#define V_VISIBLE 0x01
+#define V_VSYNC 0x02
+#define V_IRQ 0x04
+#define V_FRAME 0x08
+#define V_NOT_READY 0x10
+#define V_PICTURE 0x20
+
+static void make_vga_info() {
+    for (uint16_t l = 0; l < VGA_LINES; l++) {
+        uint8_t f = 0;
+        if (l >= VGA_VISIBLE && l < VGA_VISIBLE + 480) f |= V_VISIBLE;
+        if (l < 2) f |= V_VSYNC | V_IRQ;
+        if (l == 0) f |= V_FRAME;
+        // no bytes from the main computer from two lines before the picture to its end
+        if (l >= VGA_PIC_TOP - 2 && l < VGA_PIC_TOP + VGA_PIC_LINES) f |= V_NOT_READY;
+        if (l == VGA_PIC_TOP - 1) f |= V_PICTURE;
+        vid_info[l] = f;
+    }
+}
+
+static void video_start(bool to_vga);
+static inline bool switch_vga() { return PINC & _BV(MODE_BIT); }
+
+// The switch, flicked: the other picture, once it has read the same for 3 frames (it may bounce)
+static void check_switch() {
+    static uint8_t frame, frames_other;
+    if (frame == vid_frames) return;
+    frame = vid_frames;
+    if (switch_vga() == vga) frames_other = 0;
+    else if (++frames_other >= 3) { frames_other = 0; video_start(!vga); }
+}
+
 static uint8_t get() {
-    while (spi_head == spi_tail) {}
+    while (spi_head == spi_tail) check_switch();
     uint8_t v = spi_ring[spi_tail];
     spi_tail++;
     return v;
@@ -213,6 +266,7 @@ static void test_card() {
     }
     colours = 0x0F; print_at(1, 6, PSTR("256 X 192 PIXELS, 16 COLOURS"));
     colours = 0x0E; print_at(1, 7, PSTR("INK AND PAPER IN EVERY CELL"));
+    colours = 0x0D; print_at(1, 8, vga ? PSTR("VGA 640 X 480, 60 HZ") : PSTR("TV, 15 KHZ RGB, 50 HZ"));
     // a rainbow of lines, each cell taking the colour of the line drawn through it last
     for (uint8_t i = 0; i < 24; i++) {
         colours = 9 + (i % 7);
@@ -228,40 +282,85 @@ static void test_card() {
     pen = 1; cur_col = 0; cur_row = 0;
 }
 
+// Start the picture, VGA or TV, from scratch: at power-on, and when the switch is flicked
+static void video_start(bool to_vga) {
+    cli();
+    vga = to_vga;
+    // everything stopped: no sync, black, busy, BUS_IRQ let go
+    GTCCR = 0;
+    TCCR0B = 0; TCCR1B = 0; TCCR2B = 0;
+    TIMSK0 = 0; TIMSK1 = 0; TIMSK2 = 0;
+    TCCR2A = 0;                                  // PD6 (high) blanks again
+    UCSR0B = 0; UCSR0C = 0;                      // TXD0 is PD1 again, high
+    PORTD |= _BV(BLANK_BIT) | _BV(VSYNC_BIT);
+    PORTD &= ~_BV(READY_BIT);
+    DDRD &= ~_BV(IRQ_BIT);
+    vid_kind = 0; vid_ready = 0; vid_answer_wait = 0;
+    // timer 1: fast PWM, TOP = ICR1, OC1A inverting: low (sync) from the line's start to OCR1A
+    TCCR1A = _BV(COM1A1) | _BV(COM1A0) | _BV(WGM11);
+    TCNT1 = 0;
+    TCNT0 = 0;
+    if (vga) {
+        // USART0 goes into master SPI mode in vga_sync_start, with the timers
+        ICR1 = VGA_LINE_CYCLES - 1;
+        OCR1A = VGA_HSYNC - 1;
+        TIFR1 = 0xFF;
+        TIMSK1 = _BV(ICIE1);                     // the line interrupt, at each line's end
+        // timer 2: fast PWM, TOP = OCR2A, 80 counts of 8 cycles a line; OC2B (BLANK) goes low
+        // at BOTTOM (cycle 112) and high at OCR2B (cycle 624). The line interrupt connects it
+        // on the visible lines.
+        TCCR2A = _BV(WGM21) | _BV(WGM20);
+        OCR2A = VGA_LINE_CYCLES / 8 - 1;
+        OCR2B = 64;
+        TCNT2 = VGA_BLANK_PHASE;
+        TIFR2 = 0xFF;
+        // timer 0: CTC, a line long (80 x 8 cycles); compare B drops BUS_GPIO1 112 cycles before
+        // the line ends, so that no byte comes in while the line interrupt runs (video.S)
+        TCCR0A = _BV(WGM01);
+        OCR0A = VGA_LINE_CYCLES / 8 - 1;
+        OCR0B = (VGA_LINE_CYCLES - 112) / 8;
+        TIFR0 = 0xFF;
+        TIMSK0 = _BV(OCIE0B);
+        vid_line = VGA_LINES - 1;
+        make_vga_info();
+        vga_sync_start();
+    } else {
+        // USART0 goes into master SPI mode (MSB first) in vid_sync_start, with timer 1
+        ICR1 = LINE_CYCLES - 1;
+        OCR1A = HSYNC - 1;
+        OCR1B = ISR_AT;
+        TIFR1 = 0xFF;
+        TIMSK1 = _BV(TOIE1) | _BV(OCIE1B);
+        // timer 0: CTC, a line long (160 x 8 cycles); compare B drops BUS_GPIO1 near the line's end
+        TCCR0A = _BV(WGM01);
+        OCR0A = LINE_CYCLES / 8 - 1;
+        OCR0B = (LINE_CYCLES - 168) / 8;    // 139: see TIMER0_COMPB_vect in video.S
+        TIFR0 = 0xFF;
+        TIMSK0 = _BV(OCIE0B);
+        vid_line = 0;
+        make_line_info();
+        vid_sync_start();
+    }
+    sei();
+}
+
 void setup() {
     cli();
     TIMSK0 = 0;                                  // no millis(): timer 0 is needed below
-    // ports: PA0-PA7 colours out, PC2 latch, PD6 blank (high), PD7 ready (low), PD5 sync,
-    // PD1 pixels (TXD0), PB0 XCK0; PD2 IRQ is open drain: low when output
+    // ports: PA0-PA7 colours out, PC2 latch, PC3 the switch (pulled up), PD6 blank (high),
+    // PD7 ready (low), PD5 sync, PD4 vertical sync (high), PD1 pixels (TXD0), PB0 XCK0;
+    // PD2 IRQ is open drain: low when output
     DDRA = 0xFF; PORTA = 0;
-    DDRC = _BV(LATCH_BIT);
-    PORTD = _BV(BLANK_BIT) | _BV(5) | _BV(1);
-    DDRD = _BV(BLANK_BIT) | _BV(READY_BIT) | _BV(5) | _BV(1);
+    DDRC = _BV(LATCH_BIT); PORTC = _BV(MODE_BIT);
+    PORTD = _BV(BLANK_BIT) | _BV(VSYNC_BIT) | _BV(5) | _BV(1);
+    DDRD = _BV(BLANK_BIT) | _BV(READY_BIT) | _BV(VSYNC_BIT) | _BV(5) | _BV(1);
     DDRB = _BV(0) | _BV(6);                      // MISO: the SPI drives it only while SS is low
-    // USART0 goes into master SPI mode (MSB first) in vid_sync_start, with timer 1
     // SPI slave, mode 0, interrupt per byte
     SPCR = _BV(SPE) | _BV(SPIE);
-    // timer 1: fast PWM, TOP = ICR1, OC1A inverting: low (sync) from the line's start to OCR1A
-    TCCR1B = 0;
-    TCCR1A = _BV(COM1A1) | _BV(COM1A0) | _BV(WGM11);
-    ICR1 = LINE_CYCLES - 1;
-    OCR1A = HSYNC - 1;
-    OCR1B = ISR_AT;
-    TCNT1 = 0;
-    TIFR1 = 0xFF;
-    TIMSK1 = _BV(TOIE1) | _BV(OCIE1B);
-    // timer 0: CTC, a line long (160 x 8 cycles); compare B drops BUS_GPIO1 near the line's end
-    TCCR0B = 0;
-    TCCR0A = _BV(WGM01);
-    OCR0A = LINE_CYCLES / 8 - 1;
-    OCR0B = (LINE_CYCLES - 168) / 8;    // 139: see TIMER0_COMPB_vect in video.S
-    TCNT0 = 0;
-    TIFR0 = 0xFF;
-    TIMSK0 = _BV(OCIE0B);
-    make_line_info();
+    __builtin_avr_delay_cycles(200);             // the pull-up charges the switch's wire
+    vga = switch_vga();
     test_card();
-    vid_sync_start();
-    sei();
+    video_start(vga);
 }
 
 void loop() {

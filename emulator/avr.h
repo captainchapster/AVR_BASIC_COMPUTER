@@ -37,6 +37,11 @@ struct Avr {
     uint8_t temp16 = 0;         // shared high-byte register for 16-bit timer access
     uint32_t pre0 = 0, pre1 = 0, pre2 = 0;
     bool oc2a = false;          // Timer 2 compare output, toggled for tones
+    // Timer 2's OC2B in fast PWM (the colour card's blanking on VGA): its level, and for each
+    // cycle of the last tick
+    bool oc2b = false;
+    uint8_t oc2b_trace[16];
+    bool oc2b_on() { return (d[TCCR2A] >> 4) & 3; }
 
     // USART0 receive
     std::deque<uint8_t> rx;     // the 2-byte hardware receive FIFO
@@ -79,7 +84,7 @@ struct Avr {
 
     enum : uint16_t {
         PINA = 0x20, DDRA, PORTA, PINB, DDRB, PORTB, PINC, DDRC, PORTC, PIND, DDRD, PORTD,
-        TIFR0 = 0x35, TIFR1, TIFR2, EECR = 0x3F, EEDR, EEARL, EEARH,
+        TIFR0 = 0x35, TIFR1, TIFR2, EECR = 0x3F, EEDR, EEARL, EEARH, GTCCR = 0x43,
         TCCR0A = 0x44, TCCR0B, TCNT0, OCR0A, OCR0B,
         SPCR = 0x4C, SPSR, SPDR, RAMPZ = 0x5B, SPL = 0x5D, SPH, SREG,
         TIMSK0 = 0x6E, TIMSK1, TIMSK2, ADCL = 0x78, ADCH, ADCSRA, ADMUX = 0x7C,
@@ -95,7 +100,7 @@ struct Avr {
         memset(d, 0, 0x100);
         d[SPL] = 0xFF; d[SPH] = 0x40;   // RAMEND
         pc = 0; int_inhibit = false;
-        t1cnt = 0; pre0 = pre1 = pre2 = 0; oc2a = false;
+        t1cnt = 0; pre0 = pre1 = pre2 = 0; oc2a = oc2b = false;
         ocr1a_act = ocr1b_act = 0; oc1a = true;
         tx_full = false; tx_bits = 0; txd = true; baud_cnt = 0; spi_slave_out = 0xFF; spi_master_done = spi_slave_busy = 0;
         rx.clear(); rx_overrun = txc = false;
@@ -266,6 +271,11 @@ inline void Avr::io_wr(uint16_t a, uint8_t v) {
     case DDRA: case PORTA: case DDRB: case PORTB: case DDRC: case PORTC: case DDRD: case PORTD:
         d[a] = v; port_changed((a - PINA) / 3); return;
     case TIFR0: case TIFR1: case TIFR2: d[a] &= ~v; return;
+    case GTCCR:   // TSM holds timers 0-2 (their prescalers reset) until it is cleared, so they start together
+        if (v & 1) pre0 = pre1 = 0;
+        if (v & 2) pre2 = 0;
+        d[a] = v & 0x80 ? v : 0;
+        return;
     case TWCR: twi_poll(); twi_control(v); return;
     case TWSR: d[a] = (d[a] & 0xF8) | (v & 3); return;   // only the prescaler can be written
     case EECR: {
@@ -380,8 +390,10 @@ inline void Avr::tick(int n) {
     static const uint16_t div01[8] = {0, 1, 8, 64, 256, 1024, 0, 0};
     static const uint16_t div2[8] = {0, 1, 8, 32, 64, 128, 256, 1024};
 
+    const bool halted = d[GTCCR] & 0x80;
+    if (halted) pre0 = pre1 = pre2 = 0;
     // Timer 0 (millis)
-    if (uint16_t dv = div01[d[TCCR0B] & 7]) {
+    if (uint16_t dv = halted ? 0 : div01[d[TCCR0B] & 7]) {
         pre0 += n;
         while (pre0 >= dv) {
             pre0 -= dv;
@@ -395,7 +407,7 @@ inline void Avr::tick(int n) {
         }
     }
     // Timer 1 (TVout's scan lines)
-    if (uint16_t dv = div01[d[TCCR1B] & 7]) {
+    if (uint16_t dv = halted ? 0 : div01[d[TCCR1B] & 7]) {
         pre1 += n;
         while (pre1 >= dv) {
             pre1 -= dv;
@@ -415,6 +427,7 @@ inline void Avr::tick(int n) {
             if (t1cnt == top) {
                 t1cnt = 0;
                 if ((wgm != 4 && wgm != 12) || top == 0xFFFF) d[TIFR1] |= 1;
+                if (wgm == 12 || wgm == 14) d[TIFR1] |= 0x20;   // ICF1: set at TOP when ICR1 is TOP
                 if (fast) {   // BOTTOM: the compare buffers are copied in, OC1A starts its pulse
                     ocr1a_act = d[OCR1AL] | d[OCR1AH] << 8; ocr1b_act = d[OCR1BL] | d[OCR1BH] << 8;
                     ocra = (wgm == 15) ? top : ocr1a_act;
@@ -428,23 +441,33 @@ inline void Avr::tick(int n) {
             if (t1cnt == ocr1b_act) d[TIFR1] |= 4;
         }
     }
-    // Timer 2 (tones)
-    if (uint16_t dv = div2[d[TCCR2B] & 7]) {
-        pre2 += n;
-        while (pre2 >= dv) {
-            pre2 -= dv;
-            int wgm = (d[TCCR2A] & 3) | ((d[TCCR2B] >> 1) & 4);
-            uint8_t top = (wgm == 2 || wgm == 7) ? d[OCR2A] : 0xFF;
-            uint8_t &t = d[TCNT2];
-            if (t == top) { t = 0; if (wgm != 2 || top == 0xFF) d[TIFR2] |= 1; }
-            else t++;
-            if (t == d[OCR2A]) {
-                d[TIFR2] |= 2;
-                if (((d[TCCR2A] >> 6) & 3) == 1) oc2a = !oc2a;
+    // Timer 2 (tones; the colour card's blanking), a cycle at a time for OC2B's trace
+    if (uint16_t dv = halted ? 0 : div2[d[TCCR2B] & 7]) {
+        int wgm = (d[TCCR2A] & 3) | ((d[TCCR2B] >> 1) & 4);
+        uint8_t top = (wgm == 2 || wgm == 7) ? d[OCR2A] : 0xFF;
+        bool fast = wgm == 3 || wgm == 7;
+        int comb = (d[TCCR2A] >> 4) & 3;
+        for (int i = 0; i < n; i++) {
+            if (++pre2 >= dv) {
+                pre2 = 0;
+                uint8_t &t = d[TCNT2];
+                if (t == top) {
+                    t = 0; if (wgm != 2 || top == 0xFF) d[TIFR2] |= 1;
+                    if (fast) { if (comb == 2) oc2b = true; else if (comb == 3) oc2b = false; }   // BOTTOM
+                }
+                else t++;
+                if (t == d[OCR2A]) {
+                    d[TIFR2] |= 2;
+                    if (((d[TCCR2A] >> 6) & 3) == 1) oc2a = !oc2a;
+                }
+                if (t == d[OCR2B]) {
+                    d[TIFR2] |= 4;
+                    if (fast) { if (comb == 2) oc2b = false; else if (comb == 3) oc2b = true; }
+                }
             }
-            if (t == d[OCR2B]) d[TIFR2] |= 4;
+            if (i < 16) oc2b_trace[i] = oc2b;
         }
-    }
+    } else for (int i = 0; i < n && i < 16; i++) oc2b_trace[i] = oc2b;
     // USART0 in master SPI mode: a bit lasts 2 (UBRR + 1) cycles
     if (mspim()) {
         uint16_t ubrr = (d[UBRR0H] << 8 | d[UBRR0L]) & 0xFFF;

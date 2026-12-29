@@ -393,7 +393,7 @@ struct Machine : Board {
     // prompt (getln is on the stack) or until timeout, like a person would.
     // card: 0 pull it out, 1 put it in. On a wait item, card_ms after the wait starts,
     // so the card can be pulled out while the line typed before it is still running.
-    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; int card = -1; uint32_t card_ms = 0; bool reset = false; int colour = -1; };
+    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; int card = -1; uint32_t card_ms = 0; bool reset = false; int colour = -1; int card_switch = -1; };
     uint64_t card_at = 0; bool card_to = false;
     std::deque<Item> typist;
     uint64_t type_next = 0, idle_since = 0, wait_start = 0, wait_polls = 0;
@@ -445,6 +445,7 @@ struct Machine : Board {
         }
         if (l == "@reset") { Item it{{}, false}; it.reset = true; typist.push_back(it); return; }
         if (l == "@colour out" || l == "@colour in") { Item it{{}, false}; it.colour = l == "@colour in"; typist.push_back(it); return; }
+        if (l == "@card vga" || l == "@card tv") { Item it{{}, false}; it.card_switch = l == "@card vga"; typist.push_back(it); return; }
         if (l == "@esc") rep(0x76, false, 1);
         else if (l == "@up") rep(0x75, true, 1);
         else if (l == "@down") rep(0x72, true, 1);
@@ -472,6 +473,7 @@ struct Machine : Board {
         Item &it = typist.front();
         if (it.reset) { typist.pop_front(); power_cycle(); return; }
         if (it.colour >= 0) { set_colour(it.colour); typist.pop_front(); return; }
+        if (it.card_switch >= 0) { colour.vga = it.card_switch; typist.pop_front(); return; }   // the colour card's VGA / TV switch
         if (it.card >= 0 && !it.wait) { card_at = cpu.cyc | 1; card_to = it.card; typist.pop_front(); return; }
         if (it.wait_ms) {   // a fixed pause
             if (!waiting) { waiting = true; wait_start = cpu.cyc; }

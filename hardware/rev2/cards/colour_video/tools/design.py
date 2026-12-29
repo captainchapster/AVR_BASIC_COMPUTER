@@ -7,13 +7,17 @@ build.sh in this folder runs every step.
 How it works: a second ATmega1284P, at 20 MHz, keeps a 256 x 192 picture in its RAM, one bit
 per pixel (6144 bytes) and one colour byte per 8 x 8 cell (768 bytes), laid out like a ZX
 Spectrum's screen. For each cell of a line, the firmware
-  - writes the 8 pixels to USART0, which shifts them out of TXD0 (PD1) in master SPI mode at
-    20 MHz / 4 = 5 MHz: 256 pixels in 51.2 us, a PAL line's picture;
+  - writes the 8 pixels to USART0, which shifts them out of TXD0 (PD1) in master SPI mode:
+    at 10 MHz for a VGA monitor (640 x 480 at 60 Hz, 31.25 kHz lines: 256 pixels in 25.6 us,
+    each line drawn twice), or at 5 MHz for a TV with an RGB input (15.6 kHz PAL lines:
+    256 pixels in 51.2 us); the switch SW1 picks one, and the card changes over when it moves;
   - puts the cell's colour byte on port A and clocks it into U2 (74HC574) with PC2.
 U2 holds the colours: ink (foreground) in bits 0-3 and paper (background) in bits 4-7, as
 blue, green, red, intensity. U3 (74HC157) passes the ink colour while the pixel bit is 1 and
 the paper colour while it is 0, so each 8 x 8 cell has two of 16 colours. PD6 turns U3's
-outputs off (black) outside the picture, and PD5 (timer 1's OC1A) makes the sync.
+outputs off (black) outside the picture. PD5 (timer 1's OC1A) makes the horizontal sync, and
+PD4 the vertical sync, as a VGA monitor takes them; for a TV, PD5 makes composite sync and PD4
+stays high.
 The resistors mix each colour bit with the intensity bit into 0-0.7 V for a 75 ohm input:
 0, 0.25, 0.47 and 0.72 V, the same four levels as an IBM CGA card's 16 colours.
 
@@ -22,7 +26,7 @@ drain) and BUS_GPIO1 (busy) go back. The card's own ISP header programs it; the 
 the main CPU in reset meanwhile, so the two never drive the SPI lines at once.
 
 Positions: sch = (x, y, rotation) in mm on an A4 sheet; pcb = (x, y, rotation) in mm from the
-card's back left corner seen from above, with the back edge (the DE-9) at the top.
+card's back left corner seen from above, with the back edge (the VGA socket) at the top.
 """
 
 TITLE = 'AVR BASIC Computer colour video card'
@@ -31,7 +35,7 @@ DATE = '2026-12-29'
 PROJECT = 'COLOUR_VIDEO_CARD'
 UUID_NS = '5a1c0de0-0000-4000-8000-00000c010a01'
 PAPER = 'A4'
-COMMENTS = ['256 x 192, two of 16 colours per 8 x 8 cell, RGB out for SCART',
+COMMENTS = ['256 x 192, two of 16 colours per 8 x 8 cell, VGA or 15 kHz RGB (SCART)',
             'Expansion card for rev 2: plugs onto the system bus J10, on posts H5-H8']
 COMPANY = 'All through-hole, all AVR'
 BOARD_W, BOARD_H = 72.0, 42.0
@@ -86,11 +90,18 @@ PARTS = [
     Part('U1', 'MCU_Microchip_ATmega:ATmega1284P-P', 'ATmega1284P-PU', DIP % (40, '15.24'), (140, 92, 0), None, {
         '10': '+5V', '30': '+5V', '11': 'GND', '31': 'GND', '9': 'CARD_RST', '12': 'XTAL2', '13': 'XTAL1',
         '5': 'BUS_CS1', '6': 'MOSI', '7': 'MISO', '8': 'SCK',
-        '15': 'PIXELS', '16': 'BUS_IRQ', '19': 'SYNC', '20': 'BLANK', '21': 'BUS_GPIO1', '24': 'LATCH',
+        '15': 'PIXELS', '16': 'BUS_IRQ', '18': 'VS', '19': 'SYNC', '20': 'BLANK', '21': 'BUS_GPIO1',
+        '24': 'LATCH', '25': 'MODE',
         **{str(40 - i): ATTR[i] for i in range(8)}},
         'Video CPU, in a socket: 20 MHz, 16 KB RAM holds the 6912-byte picture'),
     Part('Y1', 'Device:Crystal', '20MHz', 'Crystal:Crystal_HC49-4H_Vertical', (100, 120, 90), None,
-         {'1': 'XTAL1', '2': 'XTAL2'}, '20 MHz, low-profile HC49/4H: 5 MHz pixels'),
+         {'1': 'XTAL1', '2': 'XTAL2'}, '20 MHz, low-profile HC49/4H: 10 MHz pixels on VGA, 5 on a TV'),
+    # The VGA / TV switch: the middle pin to PC3, pulled up inside the chip. To the TV side it
+    # joins the middle pin to GND.
+    Part('SW1', 'Switch:SW_SPDT_312', 'VGA / TV', 'Button_Switch_THT:SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm',
+         (118, 160, 0), None, {'1': 'MODE', '2': 'GND'},
+         'Slide switch, vertical, 10 x 2.5 mm (Wurth 450301014042): VGA monitor or a TV\'s RGB input',
+         '450301014042'),
     C('C1', '22p', 'XTAL1', 'GND', (100, 98)),
     C('C2', '22p', 'XTAL2', 'GND', (100, 145)),
     C('C3', '100n', '+5V', 'GND', (100, 55), 'Decoupling at VCC'),
@@ -122,13 +133,16 @@ PARTS = [
     R('R4', '1k3', 'I_OUT', 'RED', (230, 124), 'Intensity into red, 1%'),
     R('R5', '1k3', 'I_OUT', 'GREEN', (230, 132), 'Intensity into green, 1%'),
     R('R6', '1k3', 'I_OUT', 'BLUE', (230, 140), 'Intensity into blue, 1%'),
-    R('R7', '1k', 'SYNC', 'CSYNC', (200, 148), 'Composite sync, about 0.35 V into 75 ohms'),
-    R('R8', '220', '+5V', 'RGB_SEL', (200, 156), 'SCART pin 16 (RGB select), about 1.3 V into 75 ohms'),
-    Part('J2', 'Connector:DE9_Socket_MountingHoles', 'RGB OUT',
-         'Connector_Dsub:DSUB-9_Socket_Horizontal_P2.77x2.84mm_EdgePinOffset4.94mm_Housed_MountingHolesOffset4.94mm',
-         (268, 134, 0), None, {'1': 'RED', '2': 'GREEN', '3': 'BLUE', '4': 'CSYNC', '5': 'GND', '6': 'RGB_SEL',
-                               '7': 'GND', '8': 'GND', '0': 'GND'},
-         'DE-9 female, right angle, 4-40 posts: RGB + sync to a SCART lead (see README)'),
+    # The syncs at 5 V, as a VGA card's: a monitor's sync inputs take TTL levels. A SCART lead
+    # adds its own 470 ohms in the sync wire (see README).
+    R('R7', '100', 'SYNC', 'HSYNC', (200, 148), 'Horizontal sync (VGA) or composite sync (TV)'),
+    R('R10', '100', 'VS', 'VSYNC', (230, 148), 'Vertical sync (VGA only)'),
+    R('R8', '220', '+5V', 'RGB_SEL', (200, 156), 'Pin 9: for a SCART lead\'s pin 16 (RGB select), about 1.3 V into 75 ohms'),
+    Part('J2', 'Connector:DE15_Socket_HighDensity_MountingHoles', 'VGA',
+         'Connector_Dsub:DSUB-15-HD_Socket_Horizontal_P2.29x1.90mm_EdgePinOffset3.03mm_Housed_MountingHolesOffset4.94mm',
+         (268, 134, 0), None, {'1': 'RED', '2': 'GREEN', '3': 'BLUE', '5': 'GND', '6': 'GND', '7': 'GND', '8': 'GND',
+                               '9': 'RGB_SEL', '10': 'GND', '13': 'HSYNC', '14': 'VSYNC', '0': 'GND'},
+         'DE-15 HD female (VGA), right angle, through-hole, 4-40 posts: a VGA monitor, or a SCART lead (see README)'),
 
     # ---------------------------------------------------------------- posts
     *[Part('H%d' % i, 'Mechanical:MountingHole', 'M3', 'MountingHole:MountingHole_3.2mm_M3', (118 + 12 * i, 163, 0),
@@ -140,24 +154,33 @@ BLOCKS = [
     (12, 100, 80, 172, 'RESET AND ISP', "The card's own programming header"),
     (85, 15, 175, 172, 'VIDEO CPU', 'ATmega1284P at 20 MHz: picture in RAM, pixels out of USART0'),
     (185, 15, 287, 103, 'COLOUR', 'Cell colours latched in U2, picked by the pixel in U3'),
-    (185, 108, 287, 162, 'RGB OUT', 'Resistor DAC, sync and RGB select to the DE-9'),
+    (185, 108, 287, 162, 'VGA OUT', 'Resistor DAC, syncs and RGB select to the VGA socket'),
 ]
 STUBS = {}
-GLOBAL_POWER = {'J2'}          # the DE-9's pins are too close together for power symbols
+GLOBAL_POWER = {'J2'}          # the socket's pins are too close together for power symbols
 POWER_NETS = {'+5V': 'power:+5V', 'GND': 'power:GND'}
 WIDE_NETS = {'+5V', 'GND'}
+# The VGA socket's pins are 2.29 mm apart in rows 1.9 mm apart: to get tracks out of its back
+# row (HSYNC, VSYNC), its pads are 1.4 mm (a 0.2 mm ring round the 1 mm hole) and the tracks
+# into it 0.2 mm, 0.15 mm from other copper. 'J2' here: its unused pins too.
+FINE_NETS = {'RED', 'GREEN', 'BLUE', 'HSYNC', 'VSYNC', 'RGB_SEL', 'J2'}
+PAD_SIZE = {'J2': 1.4}
 
 # ----------------------------------------------------------------- the card's layout
 # Card x 0-72, y 0-42 (back edge y = 0), on the main board at (78, 1). Under it the main board
-# has its ISP header (9.1 mm tall) at card x 31.4-52.8, back edge; so the DE-9's board locks
-# (5.4 mm below the card) sit either side of it: over the user port (2.5 mm) and in the gap
-# before the bus header. The CPU's port A lines up with U2's inputs, pin for pin.
+# has its ISP header (9.1 mm tall) at card x 31.4-52.8, back edge; so the VGA socket's board
+# locks (5.4 mm below the card) sit either side of it: over the user port (2.5 mm) and in the
+# gap before the bus header. (The DE-15 HD has the DE-9's shell, flange and lock spacing.) The
+# CPU's port A lines up with U2's inputs, pin for pin. The switch is in the strip between the
+# socket and the CPU, under the expansion hatch.
 PLACE = {
     'J1': (58, 7, 0),                      # pin 1 over J10 pin 1 (main board 136, 8); underside
-    'J2': (36.06, 5.9, 180),               # centred at x 41.6; flange 2.2 mm past the back edge, at the case wall
-    'U1': (52.26, 11.5, 270),              # pin 1 back right
+    'J2': (37.285, 5.1, 180),              # centred at x 41.6; flange 2.1 mm past the back edge, at the case wall
+    'U1': (52.26, 11.98, 270),             # pin 1 back right
+    'SW1': (42.8, 8.9, 0),                 # TV to the left, VGA to the right
+    'R10': (28.5, 8.9, 0),
     'Y1': (11, 5.2, 0), 'C1': (20.7, 8.8, 90), 'C2': (20.7, 4.0, 90), 'C3': (23.9, 8.8, 90),
-    'U3': (21.5, 30.2, 270), 'U2': (55.6, 30.2, 270),
+    'U3': (21.5, 30.3, 270), 'U2': (55.6, 30.3, 270),
     'C4': (25.2, 30.0, 0), 'C5': (24.6, 33.2, 0),
     'C7': (66.6, 11.2, 90),
     # the strip right of the bus socket: two columns, rows 3.7 mm apart so each part's label fits above it
@@ -173,12 +196,14 @@ PLACE = {
 FLIP = {'J1'}
 REF_AT = {'U1': (7.62, 24.13), 'U2': (3.81, 11.43), 'U3': (3.81, 8.89),
           'C1': (1.25, 1.6), 'C2': (1.25, 1.6), 'C3': (1.25, 1.6),     # (before rotation) to their right
-          'C4': (4.8, 0), 'C5': (4.8, 0), 'J3': (6.0, 2.54)}
+          'C4': (4.8, 0), 'C5': (4.8, 0), 'J3': (6.0, 2.54), 'R10': (5.0, 0),
+          'J2': (-17.215, -3.8)}   # (turned with it) right of the switch
 REF_SIZE = 0.8
 CHIP_MODELS = {DIP % (40, '15.24'): ('DIP-40_W15.24mm', 3.2), DIP % (20, '7.62'): ('DIP-20_W7.62mm', 3.2),
                DIP % (16, '7.62'): ('DIP-16_W7.62mm', 3.2)}
 CAPTIONS = [
     ('ISP', 61.0, 32.4, 0.8, 'F.SilkS'),
+    ('TV', 36.3, 8.9, 0.8, 'F.SilkS'), ('VGA', 49.6, 8.9, 0.8, 'F.SilkS'),
     ('AVR BASIC COMPUTER', 28, 16, 1.5, 'B.SilkS'),
     ('COLOUR VIDEO CARD  REV 1.0', 28, 19, 1.2, 'B.SilkS'),
     ('J1 GOES ON THIS SIDE', 28, 22, 1.0, 'B.SilkS'),

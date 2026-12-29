@@ -114,17 +114,18 @@ static void save_bmp(const std::string &path) {
     write_file(path, img.data(), img.size());
 }
 
-// The colour card's picture as a .bmp: what a 4:3 TV shows, each line twice
+// The colour card's picture as a .bmp: what a 4:3 TV shows, each line twice (520 x 576), or
+// what a VGA monitor shows (256 x 480, a pixel of the picture each 1 x 2)
 static void save_colour_bmp(const std::string &path) {
-    const int w = ColourCard::TV_COLS / 2, h = ColourCard::TV_ROWS;
-    int W = w, H = h * 2, row = (W * 3 + 3) & ~3;
+    const int w = M.colour.shown_w(), h = M.colour.shown_h(), dbl = M.colour.vga_now ? 1 : 2;
+    int W = w, H = h * dbl, row = (W * 3 + 3) & ~3;
     std::vector<uint8_t> img(54 + row * H);
     auto put32 = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) img[at + i] = v >> (8 * i); };
     img[0] = 'B'; img[1] = 'M'; put32(2, img.size()); put32(10, 54); put32(14, 40);
     put32(18, W); put32(22, H); img[26] = 1; img[28] = 24;
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++) {
-            uint8_t c = M.colour.shown[(h - 1 - y / 2) * w + x], r = 0, g = 0, b = 0;
+            uint8_t c = M.colour.shown[(h - 1 - y / dbl) * w + x], r = 0, g = 0, b = 0;
             if (!(c & 0x80)) ColourCard::rgb(c & 15, r, g, b);
             uint8_t *p = &img[54 + y * row + x * 3]; p[0] = b; p[1] = g; p[2] = r;
         }
@@ -312,9 +313,10 @@ static void paste(const std::string &text) {
 
 static void set_title() {
     char t[256];
-    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   F7 clock: %s   F6 colour card: %s   Ctrl+V paste",
+    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   F7 clock: %s   F6 colour card: %s   F5 its switch: %s   Ctrl+V paste",
              turbo ? "no speed limit:" : "real speed:", speed_pct.load(), M.card_in ? "in" : "out", M.jumper ? "on" : "off",
-             M.rtc_in ? "in" : "out", !M.colour.loaded ? "not built" : M.colour_in ? "in" : "out");
+             M.rtc_in ? "in" : "out", !M.colour.loaded ? "not built" : M.colour_in ? "in" : "out",
+             M.colour.vga ? "VGA" : "TV");
     SetWindowTextA(hwnd, t);
 }
 
@@ -354,10 +356,10 @@ static void paint_tv(HDC dc, RECT area) {
     blit(dc, area, px, w, h, w * 1.385 / h);
 }
 
-// The colour card's TV: the whole of what a 4:3 TV shows, border and all
+// The colour card's screen: the whole of what a 4:3 TV or VGA monitor shows, border and all
 static void paint_colour(HDC dc, RECT area) {
-    const int w = ColourCard::TV_COLS / 2, h = ColourCard::TV_ROWS;
-    static uint32_t px[w * h], pal[16];
+    const int w = M.colour.shown_w(), h = M.colour.shown_h();
+    static uint32_t px[ColourCard::TV_COLS / 2 * ColourCard::VGA_ROWS], pal[16];
     if (!pal[15]) for (int c = 0; c < 16; c++) { uint8_t r, g, b; ColourCard::rgb(c, r, g, b); pal[c] = r << 16 | g << 8 | b; }
     for (int i = 0; i < w * h; i++) { uint8_t c = M.colour.shown[i]; px[i] = (c & 0x80) ? 0 : pal[c & 15]; }
     blit(dc, area, px, w, h, 4.0 / 3.0);
@@ -387,7 +389,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;   // Alt+F4 still closes
-        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8 || wp == VK_F7 || wp == VK_F6) {
+        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8 || wp == VK_F7 || wp == VK_F6 || wp == VK_F5) {
             if (!down || (lp & (1 << 30))) return 0;
             if (wp == VK_F12) turbo = !turbo;
             else {
@@ -395,6 +397,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (wp == VK_F11) { M.reset(); memset(held, 0, sizeof held); }
                 else if (wp == VK_F9) M.card_in = !M.card_in;
                 else if (wp == VK_F6) M.set_colour(!M.colour_in);
+                else if (wp == VK_F5) M.colour.vga = !M.colour.vga;   // the card changes over within a few frames
                 else if (wp == VK_F7) M.rtc_in = !M.rtc_in;
                 else M.jumper = !M.jumper;
             }
@@ -500,6 +503,7 @@ int main(int argc, char **argv) {
         else if (a == "--jumper") jumper = true;
         else if (a == "--colour") colour = true;
         else if (a == "--hold-key") M.hold_key = true;
+        else if (a == "--card-tv") M.colour.vga = false;   // the colour card's switch at TV (15 kHz)
         else if (a == "--colour-shot" && i + 1 < argc) colour_shot = argv[++i];
         else if (a == "--rtc" && i + 1 < argc) rtc = argv[++i];
         else if (a == "--timeout" && i + 1 < argc) timeout = atof(argv[++i]);
