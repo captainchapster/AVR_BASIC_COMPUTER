@@ -122,7 +122,7 @@ All BASIC state lives inside a single flat array `program[7761]`. Sections at th
 
 ## Emulator
 
-`python emulator/build.py --run` opens a Windows emulator of the whole computer. It runs the real firmware on an emulated ATmega1284p at the real machine's speed, with the screen in a window, your keyboard as the PS/2 keyboard, and the speaker through your sound card. `python emulator/check.py` runs the test scripts on the emulated chip. See [emulator/README.md](emulator/README.md).
+`python emulator/build.py --run` opens a Windows emulator of the whole computer. It runs the real firmware on an emulated ATmega1284p at the real machine's speed, with the screen in a window, your keyboard as the PS/2 keyboard, and the speaker through your sound card. `python emulator/check.py` runs the test scripts on the emulated chip. The colour video card is emulated too, as a second chip on the system bus, and its TV shows beside the main one (F6 takes it out). See [emulator/README.md](emulator/README.md).
 
 ---
 
@@ -203,7 +203,7 @@ Restart the computer without switching it off, like `SYS 64738` on a Commodore 6
 Open the built-in multi-page help guide and command reference.
 
 #### `SETTINGS`
-Open the interactive configuration menu to adjust font selection, cursor blink rate and style, auto-run, the start-up beep, the logo screen, and display alignment (H-start/V-start). With `LOGO` on, the computer shows a picture of the chip at power-on and waits for a key (up to 10 seconds) before the banner; it is off by default. Settings are persisted to internal EEPROM.
+Open the interactive configuration menu to adjust font selection, cursor blink rate and style, auto-run, the start-up beep, the logo screen, starting on the colour screen (`COLOUR`, with the colour video card), and display alignment (H-start/V-start). With `LOGO` on, the computer shows a picture of the chip at power-on and waits for a key (up to 10 seconds) before the banner; it is off by default. Settings are persisted to internal EEPROM.
 
 #### `DEMOS`
 Open the built-in demo library menu to load and run example programs stored in Flash. W/S or the arrows move, Enter runs, and Esc stops a demo.
@@ -673,6 +673,37 @@ Draw sprite `id` at pixel coordinates `(x, y)`. Color defaults to 1.
 Open the interactive sprite bitmap editor for sprite `id`. Use WASD to move, Space to toggle pixels, and Enter/Esc to exit and save to RAM.
 
 ---
+
+### Colour  *(needs the colour video card)*
+
+The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 board's system bus and drives an RGB SCART TV of its own: 256 × 192 pixels, 16 colours (CGA's), and an ink and a paper colour for each 8 × 8 cell, as on a ZX Spectrum. The TV screen carries on as before beside it. Without the card these commands stop with `NO COLOUR CARD`. In the emulator, F6 puts the card in or takes it out.
+
+| Colour | | | | | | | |
+|---|---|---|---|---|---|---|---|
+| 0 black | 1 blue | 2 green | 3 cyan | 4 red | 5 magenta | 6 dark yellow | 7 light grey |
+| 8 dark grey | 9 light blue | 10 light green | 11 light cyan | 12 light red | 13 light magenta | 14 yellow | 15 white |
+
+#### `SCREEN n`
+`SCREEN 1` moves the whole console to the colour screen: what you type and the line editor with its cursor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, with `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE` and `PLOT`. The TV then says where the console has gone. `SCREEN 0` brings it back to the TV. Each starts with a clear screen. On `SCREEN 1` the screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour.
+
+`WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS`, `SPRITE` and the sprite editor stay on the TV, and `POINT` reads the TV only: the card can't be read back. Turn on `COLOUR` in `SETTINGS` to start on the colour screen, white on blue, whenever the card is there at power-on or `BYE`.
+
+![The console on the colour screen](hardware/rev2/cards/colour_video/firmware/images/card_console.png)
+
+#### `INK n` / `PAPER n`
+The colours (0-15) that the card's text and drawing use from now on. Drawing a pixel gives its whole 8 × 8 cell the current ink and paper, so two lines of different colours crossing in one cell share a colour, just as on a Spectrum.
+
+#### `BORDER n`
+The colour of the card's border, 0-15.
+
+```basic
+10 SCREEN 1:BORDER 1:PAPER 1:INK 14:CLS
+20 PRINT "HELLO IN COLOUR"
+30 FOR I=0 TO 15:INK I:CIRCLE 128,110,10+I*5:NEXT I
+40 SCREEN 0
+```
+
+See [programs/RAINBOW.BAS](programs/RAINBOW.BAS) for more.
 
 ### Sound  *(heard with `ENABLE_TONES`)*
 

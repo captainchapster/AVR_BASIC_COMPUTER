@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Colour, from the colour video card** (hardware/rev2/cards/colour_video): `SCREEN 1` moves the console to the card's screen, 32 × 24 characters: typing and the line editor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, with `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE` and `PLOT`. `INK`, `PAPER` and `BORDER` set its colours (0-15). `SCREEN 0` goes back to the TV. Without the card they stop with `NO COLOUR CARD`, and if the card stops answering the console comes back to the TV. `SETTINGS` has a new `COLOUR` item, to start on the colour screen when the card is there. The full-screen tools and sprites stay on the TV. It takes no RAM (the state is in GPIOR0) and 1.5 KB of flash. A new program, `programs/RAINBOW.BAS`, shows it off.
+- **The card's firmware** is in `hardware/rev2/cards/colour_video/firmware`. Its bytes work like a terminal's: characters and line endings are drawn at its own text cursor, and the commands are 0x10-0x1C, with 16-bit coordinates. 0x1C flips a cell for the cursor.
+- **The emulator has the card** on its system bus: a second chip at 20 MHz, run in step with the main one, with its RGB output drawn beside the TV. F6 puts it in or takes it out; `--colour` and `--colour-shot` for headless runs. Headless runs print the card's screen as text after the TV's, under `<COLOUR SCREEN>`. `emulator/check.py` has nine colour card tests, which read the colours off the card's picture and the text off its screen.
+- The emulator's timers 0 and 1 no longer count prescaler cycles left over from an earlier clock setting all at once when the clock changes.
+
 ## v1.10 — 2026-12-24
 
 - **The older demos are redone** to look and play like the new ones, most of them with sound:

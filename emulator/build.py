@@ -1,10 +1,11 @@
 """Build the emulator and the firmware it runs, then optionally start it.
 
-    python emulator/build.py          build both
-    python emulator/build.py --run    build both, then open the emulator
+    python emulator/build.py          build them all
+    python emulator/build.py --run    build them all, then open the emulator
 
 The firmware is compiled from AVR_BASIC_COMPUTER.ino with arduino-cli, exactly
-as for the real board, so the emulator always runs the current sketch.
+as for the real board, so the emulator always runs the current sketch. So is the
+colour video card's (hardware/rev2/cards/colour_video/firmware), into card.elf.
 """
 import argparse, glob, os, shutil, subprocess, sys
 
@@ -67,9 +68,20 @@ def build_firmware(out=os.path.join(BUILD, 'firmware')):
     return elf[:-4] + '.hex'
 
 
+CARD_FIRMWARE = os.path.join(ROOT, 'hardware', 'rev2', 'cards', 'colour_video', 'firmware')
+
+
+def build_card():
+    """The colour video card's firmware, for the card on the emulated system bus (F6)."""
+    sys.path.insert(0, CARD_FIRMWARE)
+    import run as card   # hardware/rev2/cards/colour_video/firmware/run.py
+    print('Compiling the colour card firmware...')
+    shutil.copyfile(card.firmware(), os.path.join(BUILD, 'card.elf'))
+
+
 def build_emulator():
     gxx, bindir = find_gxx()
-    sources = [os.path.join(HERE, f) for f in ('main.cpp', 'machine.h', 'avr.h')]
+    sources = [os.path.join(HERE, f) for f in ('main.cpp', 'machine.h', 'avr.h', 'colourcard.h')]
     if os.path.exists(EXE) and os.path.getmtime(EXE) > max(map(os.path.getmtime, sources)):
         return
     print('Compiling the emulator...')
@@ -86,6 +98,7 @@ def main():
     a = ap.parse_args()
     os.makedirs(BUILD, exist_ok=True)
     build_firmware()
+    build_card()
     build_emulator()
     print('Built', EXE)
     if a.run:

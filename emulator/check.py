@@ -85,6 +85,59 @@ CARD_CASES = [
 ]
 
 
+# The colour video card on the system bus, which only the emulator has: name, script, what
+# the main screen must show, and pixels of the card's picture: (x, y) on the card's
+# 256 x 192 screen (y -1: the border above it) and the colour, 0-15, it must have there.
+CGA = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 170, 0), (170, 170, 170),
+       (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
+COLOUR_CASES = [
+    ('colour paper and border', 'SCREEN 1\nBORDER 4\nPAPER 2\nINK 14\nCLS\nPRINT "HI"\nPRINT SCRW;SCRH\n',
+     ['<COLOUR SCREEN>\nREADY.\nPRINT "HI"\nHI\nREADY.\nPRINT SCRW;SCRH\n3224\nREADY.'], [((128, 100), 2), ((128, -1), 4), ((0, 0), 2)]),
+    ('colour line and ink', 'SCREEN 1\nPAPER 0\nCLS\nINK 12\nLINE 0,100,255,100\nINK 11\nPIXEL 40,150\n',
+     [], [((0, 100), 12), ((200, 100), 12), ((255, 100), 12), ((128, 99), 0), ((40, 150), 11), ((41, 150), 0)]),
+    ('colour print in a program', '10 SCREEN 1:PAPER 1:INK 15:CLS\n20 LOCATE 10,3\n30 PRINT "OK"\n40 SCREEN 0\n50 PRINT "DONE"\nRUN\n',
+     ['DONE\nREADY.', '<COLOUR SCREEN>' + '\n' * 11 + '   OK'], [((24, 80), 1), ((25, 81), 15)]),
+    ('colour demo', open(os.path.join(os.path.dirname(EMU), '..', '..', 'programs', 'RAINBOW.BAS')).read() + 'RUN\n',
+     ['SEE THE COLOUR SCREEN'], [((8, 16), 0), ((128, -1), 1)]),
+    # SCREEN 1 moves the console: what is typed, LIST, errors and READY. are on the card
+    ('colour console', 'SCREEN 1\n10 PRINT "HELLO"\nLIST\nRUN\nPRINT 1/0\nPRINT "A LONG LINE THAT GOES PAST THE 32 COLUMNS"\n',
+     ['THE CONSOLE IS\nON THE COLOUR SCREEN', '<COLOUR SCREEN>\nREADY.\n10 PRINT "HELLO"\nLIST\n10 PRINT "HELLO"\nREADY.\nRUN\nHELLO\nREADY.\n'
+      'PRINT 1/0\nDIVISION BY ZERO\nREADY.\nPRINT "A LONG LINE THAT GOES PAS\nT THE 32 COLUMNS"\nA LONG LINE THAT GOES PAST THE 3\n2 COLUMNS\nREADY.'], []),
+    ('colour line editor', 'SCREEN 1\n@key 10 PRINT "HELO"\n@left 3\n@key L\n@enter\n@key 20 REM ABCX\n@bs 1\n@enter\n'
+     '@up\n@bs 3\n@key DEF\n@enter\nEDIT 10\n@key !\n@enter\nLIST\n',
+     ['LIST\n10 PRINT "HELLO"!\n20 REM DEF\nREADY.'], []),
+    ('colour scrolling', 'SCREEN 1\nFOR I=1 TO 30:PRINT I:NEXT\n@wait 1500\n10 PRINT "A LINE OF TEXT TO MAKE IT WRAP OVER THE END OF THE ROW HERE"\nLIST\n',
+     ['29\n30\nREADY.\n10 PRINT "A LINE OF TEXT TO MAKE\n IT WRAP OVER THE END OF THE ROW\n HERE"\nLIST\n10 PRINT "A LINE OF TEXT TO MAKE\n IT WRAP OVER THE END OF THE ROW\n HERE"\nREADY.'], []),
+    ('colour from power-on', 'SETTINGS\nssssss \x1b\n@wait 300\nBYE\nPRINT "HI"\n',   # SETTINGS COLOUR ON, then a warm start
+     ['<COLOUR SCREEN>\n ** AVR BASIC COMPUTER', 'READY.\nPRINT "HI"\nHI\nREADY.'], [((128, 180), 1), ((128, -1), 1), ((0, 0), 1)]),
+    ('colour back to the tv', 'SCREEN 1\nSCREEN 0\nPRINT "ON THE TV"\nINK 99\n',
+     ['ON THE TV\nREADY.', 'INK 99\nVALUE OUT OF RANGE'], []),
+]
+
+
+def colour_check(case):
+    name, script, must, pixels = case
+    shot = os.path.join(run.BUILD if hasattr(run, 'BUILD') else os.path.dirname(EMU), f'colour-{abs(hash(name))}.bmp')
+    e = subprocess.run([EMU, '--headless', '--colour-shot', shot], input=script.encode(), capture_output=True,
+                       timeout=180).stdout.decode('latin1').replace('\r', '')
+    bad = [m for m in must if m not in e] + [n for n in ('<COLOUR CARD LOST', '<TIMEOUT>') if n in e]
+    if pixels:
+        with open(shot, 'rb') as f:
+            b = f.read()
+        w, h = int.from_bytes(b[18:22], 'little'), int.from_bytes(b[22:26], 'little')
+        stride = (w * 3 + 3) & ~3
+        for (x, y), c in pixels:
+            # the picture's first pixel is at cycle 211 and its first line 66: 2 cycles to a
+            # pixel of the saved picture, which starts at cycle 200 and line 24, each line twice
+            sx, sy = (11 + 4 * x + 2) // 2, (66 - 24 + (y if y >= 0 else -20)) * 2
+            o = 54 + (h - 1 - sy) * stride + sx * 3
+            got = (b[o + 2], b[o + 1], b[o])
+            if max(abs(g - v) for g, v in zip(got, CGA[c])) > 8:   # the DAC gives 0.25 V for 85 (0.23 V)
+                bad.append(f'({x},{y}) is {got}, not colour {c}')
+        os.remove(shot)
+    return name, bad, e
+
+
 def card_check(case):
     name, opts, script, must, no = case
     e = subprocess.run([EMU, '--headless'] + opts, input=script.encode(), capture_output=True,
@@ -101,10 +154,17 @@ def main():
     run.build()
     todo = [c for c in cases.T if not args or args[0] in c[0]]
     card = [c for c in CARD_CASES if not args or args[0] in c[0]]
+    colour = [c for c in COLOUR_CASES if not args or args[0] in c[0]]
     with ThreadPoolExecutor(min(6, os.cpu_count() or 2)) as p:
         res = list(p.map(compare, todo))
         card_res = list(p.map(card_check, card))
+        colour_res = list(p.map(colour_check, colour))
     card_bad = [r for r in card_res if r[1]]
+    colour_bad = [r for r in colour_res if r[1]]
+    for name, bad, e in colour_bad:
+        print(f'FAILED {name}: {bad}')
+        if verbose:
+            print(e)
     for name, bad, e in card_bad:
         print(f'FAILED {name}: missing or unwanted {bad}')
         if verbose:
@@ -128,7 +188,9 @@ def main():
             print(f'expected: {name} ({WHY[name]})')
     if card:
         print(f'memory card: {len(card) - len(card_bad)} of {len(card)} passed')
-    sys.exit(1 if bad or card_bad else 0)
+    if colour:
+        print(f'colour card: {len(colour) - len(colour_bad)} of {len(colour)} passed')
+    sys.exit(1 if bad or card_bad or colour_bad else 0)
 
 
 if __name__ == '__main__':

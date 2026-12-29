@@ -5,10 +5,14 @@
 //   avremu [firmware.elf]                 open the window
 //   avremu --headless [firmware.elf] < script
 //                                         type a script, print the screen as text
+//   --colour                              with the colour video card on the system bus
+//                                         (card.elf, next to avremu.exe); in the window it is
+//                                         in from the start, if card.elf is there
+//   --colour-shot file.bmp                headless: the colour card's picture at the end
 //
 // Keys: F12 speed limit on/off, F11 reset, F9 insert/remove the memory card,
-// F8 the MEM_SELECT jumper (pin 9 high even with the card out),
-// Ctrl+V paste text (or drop a .bas file on the window).
+// F8 the MEM_SELECT jumper (pin 9 high even with the card out), F6 the colour card
+// in/out (its screen then shows beside the TV's), Ctrl+V paste text (or drop a .bas file).
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -85,9 +89,34 @@ static void save_bmp(const std::string &path) {
     write_file(path, img.data(), img.size());
 }
 
-static int headless(const char *elf, double timeout_s, bool card, bool jumper, const std::string &shot) {
+// The colour card's picture as a .bmp: what a 4:3 TV shows, each line twice
+static void save_colour_bmp(const std::string &path) {
+    const int w = ColourCard::TV_COLS / 2, h = ColourCard::TV_ROWS;
+    int W = w, H = h * 2, row = (W * 3 + 3) & ~3;
+    std::vector<uint8_t> img(54 + row * H);
+    auto put32 = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) img[at + i] = v >> (8 * i); };
+    img[0] = 'B'; img[1] = 'M'; put32(2, img.size()); put32(10, 54); put32(14, 40);
+    put32(18, W); put32(22, H); img[26] = 1; img[28] = 24;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            uint8_t c = M.colour.shown[(h - 1 - y / 2) * w + x], r = 0, g = 0, b = 0;
+            if (!(c & 0x80)) ColourCard::rgb(c & 15, r, g, b);
+            uint8_t *p = &img[54 + y * row + x * 3]; p[0] = b; p[1] = g; p[2] = r;
+        }
+    write_file(path, img.data(), img.size());
+}
+
+static std::string card_elf() { return exe_dir() + "\\card.elf"; }
+
+static int headless(const char *elf, double timeout_s, bool card, bool jumper, const std::string &shot,
+                    bool colour, const std::string &colour_shot) {
     std::string err = M.load_elf(elf);
     if (!err.empty()) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
+    if (colour) {
+        err = M.colour.load_elf(card_elf().c_str());
+        if (!err.empty()) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
+        M.set_colour(true);
+    }
     M.card_in = card;
     M.jumper = jumper;
     if (getenv("EMU_SOUND")) { M.audio_on = true; M.audio_out = audio_count; }
@@ -113,8 +142,11 @@ static int headless(const char *elf, double timeout_s, bool card, bool jumper, c
     bool timed_out = M.cpu.cyc >= limit;
     if (M.tone_log) M.tone_end();
     printf("%s", M.screen_text().c_str());
+    if (colour) printf("<COLOUR SCREEN>\n%s", M.colour.screen_text().c_str());
     if (!shot.empty()) save_bmp(shot);
+    if (!colour_shot.empty()) save_colour_bmp(colour_shot);
     if (timed_out) printf("<TIMEOUT>\n");
+    if (M.col_lost) printf("<COLOUR CARD LOST %u BYTES>\n", M.col_lost);   // sent before it read the one before
     if (getenv("EMU_DEBUG")) fprintf(stderr, "typist %d kbq %d rx %d track_sp %04X track_pc %05X pc %05X sp %04X\n", (int)M.typist.size(), (int)M.kbq.size(), (int)M.cpu.rx.size(), M.cpu.track_sp, M.cpu.track_pc * 2, M.cpu.pc * 2, M.cpu.sp());
     if (M.audio_on)
         printf("<SOUND %.2f s loud, %.0f Hz>\n", snd_loud / (double)Machine::RATE,
@@ -253,40 +285,63 @@ static void paste(const std::string &text) {
 
 static void set_title() {
     char t[256];
-    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   Ctrl+V paste",
-             turbo ? "no speed limit:" : "real speed:", speed_pct.load(), M.card_in ? "in" : "out", M.jumper ? "on" : "off");
+    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   F6 colour card: %s   Ctrl+V paste",
+             turbo ? "no speed limit:" : "real speed:", speed_pct.load(), M.card_in ? "in" : "out", M.jumper ? "on" : "off",
+             !M.colour.loaded ? "not built" : M.colour_in ? "in" : "out");
     SetWindowTextA(hwnd, t);
 }
 
 // ------------------------------------------------------------ window
 static const COLORREF FG = RGB(235, 240, 235);
 
-static void paint(HDC dc, RECT rc) {
+// Draws w x h pixels of px into the largest rectangle of the given shape that fits in
+// area (with a margin), and blacks out the rest of area.
+static void blit(HDC dc, RECT area, const uint32_t *px, int w, int h, double aspect) {
+    HBRUSH black = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    int cw = area.right - area.left, ch = area.bottom - area.top;
+    int dh = (int)(ch * 0.9), dw = (int)(dh * aspect);
+    if (dw > cw * 0.92) { dw = (int)(cw * 0.92); dh = (int)(dw / aspect); }
+    int dx = area.left + (cw - dw) / 2, dy = area.top + (ch - dh) / 2;
+    RECT r;
+    r = {area.left, area.top, area.right, dy}; FillRect(dc, &r, black);
+    r = {area.left, dy + dh, area.right, area.bottom}; FillRect(dc, &r, black);
+    r = {area.left, dy, dx, dy + dh}; FillRect(dc, &r, black);
+    r = {dx + dw, dy, area.right, dy + dh}; FillRect(dc, &r, black);
+    BITMAPINFO bi = {};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB};
+    SetStretchBltMode(dc, COLORONCOLOR);
+    StretchDIBits(dc, dx, dy, dw, dh, 0, 0, w, h, px, &bi, DIB_RGB_COLORS, SRCCOPY);
+}
+
+static void paint_tv(HDC dc, RECT area) {
     static uint32_t px[256 * 256];
     int bw, h;
     const uint8_t *fb;
-    int cw = rc.right, ch = rc.bottom;
-    HBRUSH black = (HBRUSH)GetStockObject(BLACK_BRUSH);
-    if (!M.screen(fb, bw, h)) { FillRect(dc, &rc, black); return; }
+    if (!M.screen(fb, bw, h)) { FillRect(dc, &area, (HBRUSH)GetStockObject(BLACK_BRUSH)); return; }
     int w = bw * 8;
     uint32_t fg = (GetRValue(FG) << 16) | (GetGValue(FG) << 8) | GetBValue(FG);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
             px[y * w + x] = (fb[y * bw + x / 8] & (0x80 >> (x & 7))) ? fg : 0;
     // TVout pixels on a PAL screen are about 1.39 times wider than they are tall.
-    double aspect = w * 1.385 / h;
-    int dh = (int)(ch * 0.9), dw = (int)(dh * aspect);
-    if (dw > cw * 0.92) { dw = (int)(cw * 0.92); dh = (int)(dw / aspect); }
-    int dx = (cw - dw) / 2, dy = (ch - dh) / 2;
-    RECT r;
-    r = {0, 0, cw, dy}; FillRect(dc, &r, black);
-    r = {0, dy + dh, cw, ch}; FillRect(dc, &r, black);
-    r = {0, dy, dx, dy + dh}; FillRect(dc, &r, black);
-    r = {dx + dw, dy, cw, dy + dh}; FillRect(dc, &r, black);
-    BITMAPINFO bi = {};
-    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB};
-    SetStretchBltMode(dc, COLORONCOLOR);
-    StretchDIBits(dc, dx, dy, dw, dh, 0, 0, w, h, px, &bi, DIB_RGB_COLORS, SRCCOPY);
+    blit(dc, area, px, w, h, w * 1.385 / h);
+}
+
+// The colour card's TV: the whole of what a 4:3 TV shows, border and all
+static void paint_colour(HDC dc, RECT area) {
+    const int w = ColourCard::TV_COLS / 2, h = ColourCard::TV_ROWS;
+    static uint32_t px[w * h], pal[16];
+    if (!pal[15]) for (int c = 0; c < 16; c++) { uint8_t r, g, b; ColourCard::rgb(c, r, g, b); pal[c] = r << 16 | g << 8 | b; }
+    for (int i = 0; i < w * h; i++) { uint8_t c = M.colour.shown[i]; px[i] = (c & 0x80) ? 0 : pal[c & 15]; }
+    blit(dc, area, px, w, h, 4.0 / 3.0);
+}
+
+static void paint(HDC dc, RECT rc) {
+    if (!M.colour_in) { paint_tv(dc, rc); return; }
+    RECT l = rc, r = rc;
+    l.right = r.left = rc.right / 2;
+    paint_tv(dc, l);
+    paint_colour(dc, r);
 }
 
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
@@ -305,13 +360,14 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;   // Alt+F4 still closes
-        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8) {
+        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8 || wp == VK_F6) {
             if (!down || (lp & (1 << 30))) return 0;
             if (wp == VK_F12) turbo = !turbo;
             else {
                 std::lock_guard<std::mutex> lk(mtx);
                 if (wp == VK_F11) { M.reset(); memset(held, 0, sizeof held); }
                 else if (wp == VK_F9) M.card_in = !M.card_in;
+                else if (wp == VK_F6) M.set_colour(!M.colour_in);
                 else M.jumper = !M.jumper;
             }
             set_title();
@@ -359,12 +415,13 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProc(h, msg, wp, lp);
 }
 
-static int gui(const char *elf, const std::string &type_file) {
+static int gui(const char *elf, const std::string &type_file, bool colour) {
     std::string err = M.load_elf(elf);
     if (!err.empty()) {
         MessageBoxA(nullptr, (err + "\n\nBuild it first: python emulator\\build.py").c_str(), "AVR BASIC Computer", MB_ICONERROR);
         return 2;
     }
+    if (M.colour.load_elf(card_elf().c_str()).empty() && colour) M.set_colour(true);
     std::string ed = exe_dir();
     saves_dir = ed.substr(0, ed.find_last_of("\\/")) + "\\saves";
     CreateDirectoryA(saves_dir.c_str(), nullptr);
@@ -384,7 +441,7 @@ static int gui(const char *elf, const std::string &type_file) {
     wc.lpfnWndProc = wndproc; wc.hInstance = inst; wc.lpszClassName = "AvrBasicEmu";
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
     RegisterClassA(&wc);
-    RECT r = {0, 0, 960, 760};
+    RECT r = {0, 0, M.colour_in ? 1600 : 960, M.colour_in ? 640 : 760};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     hwnd = CreateWindowA("AvrBasicEmu", "AVR BASIC Computer", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                          r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
@@ -403,13 +460,16 @@ static int gui(const char *elf, const std::string &type_file) {
 
 int main(int argc, char **argv) {
     std::string elf = exe_dir() + "\\firmware.elf", type_file, shot;
-    bool hl = false, card = false, jumper = false;
+    bool hl = false, card = false, jumper = false, colour = false;
+    std::string colour_shot;
     double timeout = 120;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--headless") hl = true;
         else if (a == "--card") card = true;
         else if (a == "--jumper") jumper = true;
+        else if (a == "--colour") colour = true;
+        else if (a == "--colour-shot" && i + 1 < argc) colour_shot = argv[++i];
         else if (a == "--timeout" && i + 1 < argc) timeout = atof(argv[++i]);
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a.size() > 4 && _stricmp(a.c_str() + a.size() - 4, ".elf") == 0) elf = a;
@@ -422,9 +482,9 @@ int main(int argc, char **argv) {
             freopen("CONOUT$", "w", stderr);
             if (GetFileType(GetStdHandle(STD_INPUT_HANDLE)) == FILE_TYPE_UNKNOWN) freopen("CONIN$", "r", stdin);
         }
-        return headless(elf.c_str(), timeout, card, jumper, shot);
+        return headless(elf.c_str(), timeout, card, jumper, shot, colour || !colour_shot.empty(), colour_shot);
     }
     M.card_in = card;
     M.jumper = jumper;
-    return gui(elf.c_str(), type_file);
+    return gui(elf.c_str(), type_file, true);   // the colour card is in, if it is built
 }

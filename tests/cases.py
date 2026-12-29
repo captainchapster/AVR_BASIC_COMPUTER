@@ -123,7 +123,11 @@ t('direct read keeps place', '10 DATA 4,5\nREAD A: PRINT A\nREAD A: PRINT A', ['
 t('inkey tab pages','10 K=INKEY(): IF K=0 THEN 10\n20 PRINT "K";K: IF K<>26 THEN 10'+R+'\n@tab\n@pgup\n@pgdn','\nK9\nK25\nK26\n',ERRORS)
 t('esc stops inkey loop','10 K=INKEY(): IF K=0 THEN 10\n20 PRINT "GOT";K\nRUN\n@esc\nPRINT 77','BREAK IN 10',['GOT 27'])
 for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','programs','*.BAS'))):
-    t('prog '+os.path.basename(f),open(f).read().rstrip('\n')+'\nRUN\n'+('@key x\n' if 'INKEY' in open(f).read() else '')+'@esc\n@esc\n@esc\nPRINT 4321','4321',[*ERRORS,'<OOB','<TIMEOUT>','<RC 3'])
+    src = open(f).read()
+    colour = 'SCREEN 1' in src   # for the colour card, which the PC rig hasn't: emulator/check.py runs it
+    t('prog '+os.path.basename(f),src.rstrip('\n')+'\nRUN\n'+('@key x\n' if 'INKEY' in src else '')+'@esc\n@esc\n@esc\nPRINT 4321',
+      ['NO COLOUR CARD IN', '4321'] if colour else '4321',
+      [e for e in ERRORS if not (colour and e.startswith('NO COLOUR CARD'))]+['<OOB','<TIMEOUT>','<RC 3'])
 
 # --- strings
 t('string concat','A$="AB": B$=A$+"CD"+A$: PRINT B$','\nABCDAB\n')
@@ -277,3 +281,11 @@ t('sheet label', S+'@key 12 apples\n@down', '\n 1 12 APPLES\n', env=SCREEN)
 t('sheet save load', S+'@key 5\n@down\n@key =a1*2\n@down\n@esc\n@key s\n@esc\n@key n\n@esc\n@key l', '\n 1       5\n 2      10\n', env=SCREEN)
 t('sheet not a sheet', S+'@esc\n@key l', 'NO SHEET THERE', env=SCREEN)
 t('sheet keeps program', '10 PRINT "KEPT"\n'+S+'@key 1\n@down\n@esc\n@key q\n@key y'+R, '\nKEPT\n')
+# The colour card: none on the PC rig, so the commands that need it say so, and SCREEN 0
+# and the TV carry on
+t('colour no card', 'SCREEN 1\nINK 3\nBORDER 2\nPRINT "STILL ON TV"\nSCREEN 0',
+  ['NO COLOUR CARD\nREADY.\nINK 3\nNO COLOUR CARD\n', '\nSTILL ON TV\n'], ['SYNTAX'])
+t('colour ranges', 'SCREEN 2\nINK 16\nPAPER -1', 'VALUE OUT OF RANGE\nREADY.\nINK 16\nVALUE OUT OF RANGE\n')
+t('colour in a program', '10 SCREEN 1\n20 PRINT "NO"\nLIST'+R, ['10 SCREEN 1\n20 PRINT "NO"\n', 'NO COLOUR CARD IN 10\n'])
+t('colour words', '10 INK 1:PAPER 2:BORDER 3:A=INKEY\nLIST', '10 INK 1:PAPER 2:BORDER 3:A=INKEY\n')
+t('colour screen size', 'PRINT SCRW;" ";SCRH', '\n34 28\n')
