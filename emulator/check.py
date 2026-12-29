@@ -101,6 +101,14 @@ COLOUR_CASES = [
      ['<COLOUR SCREEN>' + '\n' * 11 + '   OK\nDONE\nREADY.'], [((24, 80), 1), ((25, 81), 15)]),
     ('colour demo', open(os.path.join(os.path.dirname(EMU), '..', '..', 'programs', 'RAINBOW.BAS')).read() + 'RUN\n',
      ['16 COLOURS, TWO IN EVERY CELL', 'THE MAIN COMPUTER DREW THIS'], [((8, 16), 0), ((128, -1), 1)], 30),   # it waits for a key
+    # The card's switch at TV (15 kHz RGB) instead of VGA, and flicked over while it runs:
+    # the card changes over within a few frames, keeping what is on its screen
+    ('colour at tv', 'BORDER 4\nPAPER 2\nINK 14\nCLS\nPRINT "HI"\nLINE 0,100,255,100\n',
+     ['<COLOUR SCREEN>\nREADY.\nPRINT "HI"\nHI\nREADY.'], [((128, 50), 2), ((128, -1), 4), ((0, 100), 14), ((255, 100), 14), ((9, 8), 14)], None, ['--card-tv']),
+    ('colour switch to tv', 'BORDER 4\nPAPER 2\nINK 14\nCLS\nLINE 0,100,255,100\n@card tv\n@wait 300\nPRINT "ON THE TV"\n',
+     ['<COLOUR SCREEN>\nREADY.\nLINE 0,100,255,100\nREADY.\nPRINT "ON THE TV"\nON THE TV\nREADY.'], [((128, 50), 2), ((128, -1), 4), ((0, 100), 14), ((255, 100), 14)]),
+    ('colour switch to vga', 'BORDER 4\nPAPER 2\nINK 14\nCLS\nLINE 0,100,255,100\n@card vga\n@wait 300\nPRINT "ON VGA"\n',
+     ['<COLOUR SCREEN>\nREADY.\nLINE 0,100,255,100\nREADY.\nPRINT "ON VGA"\nON VGA\nREADY.'], [((128, 50), 2), ((128, -1), 4), ((0, 100), 14), ((255, 100), 14)], None, ['--card-tv']),
     # With the card fitted it is the display from power-on: what is typed, LIST, errors and
     # READY. are on the card, and TVout is never started
     ('colour console', '10 PRINT "HELLO"\nLIST\nRUN\nPRINT 1/0\nPRINT "A LONG LINE THAT GOES PAST THE 32 COLUMNS"\n',
@@ -197,9 +205,11 @@ def colour_check(case):
         w, h = int.from_bytes(b[18:22], 'little'), int.from_bytes(b[22:26], 'little')
         stride = (w * 3 + 3) & ~3
         for (x, y), c in pixels:
-            # the picture's first pixel is at cycle 211 and its first line 66: 2 cycles to a
-            # pixel of the saved picture, which starts at cycle 200 and line 24, each line twice
-            sx, sy = (11 + 4 * x + 2) // 2, (66 - 24 + (y if y >= 0 else -20)) * 2
+            if w == 256:    # VGA: a pixel to a pixel, each line twice, from line 48 of the saved picture
+                sx, sy = x, 48 + 2 * (y if y >= 0 else -20)
+            else:           # TV: the picture's first pixel is at cycle 211 and its first line 66: 2 cycles
+                # to a pixel of the saved picture, which starts at cycle 200 and line 24, each line twice
+                sx, sy = (11 + 4 * x + 2) // 2, (66 - 24 + (y if y >= 0 else -20)) * 2
             o = 54 + (h - 1 - sy) * stride + sx * 3
             got = (b[o + 2], b[o + 1], b[o])
             if max(abs(g - v) for g, v in zip(got, CGA[c])) > 8:   # the DAC gives 0.25 V for 85 (0.23 V)

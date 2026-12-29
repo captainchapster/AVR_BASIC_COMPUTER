@@ -4,10 +4,11 @@
 // the resistor DAC, and the sync from timer 1's OC1A. It also plays the main computer: it
 // sends commands over SPI, a byte at a time, only while BUS_GPIO1 (PD7) is high.
 //
-//   cardemu FIRMWARE.elf OUTDIR [frames]
+//   cardemu FIRMWARE.elf OUTDIR [frames] [tv]
 //
-// It writes what a TV would show (OUTDIR/card_start.bmp after start-up, card_commands.bmp
-// after a list of commands), the whole frame with its blanking and sync (card_frame.bmp),
+// With the card's switch at VGA (or at TV, with "tv"), it writes what the monitor or TV
+// would show (OUTDIR/card_start.bmp after start-up, card_commands.bmp after a list of
+// commands; vga_ or tv_ in front), the whole frame with its blanking and sync (card_frame.bmp),
 // and prints measurements of the timing.
 #include "colourcard.h"
 #include <cstdio>
@@ -17,7 +18,6 @@
 #include <map>
 #include <cmath>
 
-static const int LINE = ColourCard::LINE, LINES = ColourCard::LINES;
 
 // ---------------------------------------------------------------- the card, with measurements
 struct Card : ColourCard {
@@ -27,36 +27,43 @@ struct Card : ColourCard {
     uint64_t unblank_cyc = 0, last_tx_start = 0;
     std::map<int, long> first_byte_vs_unblank;
     uint64_t latch_cyc = 0; bool latch_pending = false;
-    std::map<int, long> compb_entry, ovf_entry, gap_col, t0_entry;
+    std::map<int, long> compb_entry, ovf_entry, gap_col, t0_entry, capt_entry;
     std::vector<int> late_lines;
     std::map<int, long> frame_lengths;    // lines per frame -> count
-    int last_row = 0;
+    int last_row = 0, first_byte_row = -1;
+    std::map<int, long> first_byte_col;    // where each picture line's first pixel byte starts
+    bool pic_row(int r) { return vga_now ? r >= 83 && r < 83 + 384 : r >= 66 && r < 66 + 192; }
 
     void on_latch(Avr &a) override { latch_cyc = a.cyc; latch_pending = true; }
-    void on_blank(Avr &a, bool b) override {
-        int col = col_now(a, 0);
+    void on_blank(Avr &a, bool b, int col) override {
         if (row >= 0) (b ? blank_col : unblank_col)[col]++;
         if (!b) unblank_cyc = a.cyc;
     }
     void on_tick(Avr &a, int n) override {
         if (row >= 0) last_row = row;
+        if (a.tx_start != last_tx_start && pic_row(row) && row != first_byte_row) {
+            first_byte_row = row;
+            first_byte_col[col_now(a, (int)(a.cyc - a.tx_start) - 1)]++;   // its first bit is on TXD0 the cycle after
+        }
         if (a.tx_start != last_tx_start) {
-            if (a.tx_start - unblank_cyc < 30 && row >= 66 && row < 66 + 192) first_byte_vs_unblank[(int)((long)a.tx_start - (long)unblank_cyc)]++;
+            if (a.tx_start - unblank_cyc < 30 && pic_row(row)) first_byte_vs_unblank[(int)((long)a.tx_start - (long)unblank_cyc)]++;
             last_tx_start = a.tx_start;
         }
         if (latch_pending && a.tx_start + 64 > latch_cyc) {   // compare with the byte that started nearest
             long dlt = (long)latch_cyc - (long)a.tx_start;
-            while (dlt > 16) dlt -= 32;
-            while (dlt < -16) dlt += 32;
-            if (!blank && row >= 0) latch_vs_shift[(int)dlt]++;
+            const long cell = vga_now ? 16 : 32;
+            while (dlt > cell / 2) dlt -= cell;
+            while (dlt < -cell / 2) dlt += cell;
+            if (!blank && row >= 0) { latch_vs_shift[(int)dlt]++; }
             latch_pending = false;
         }
-        if (row >= 66 && row < 66 + 192)
+        if (pic_row(row))
             for (int i = 0; i < n; i++) {
                 int col = col_now(a, n - 1 - i);
                 if (!blank && a.tx_bits == 0 && !a.tx_full) { gap_cycles++; gap_col[col]++; }
             }
         if (row >= 0 && a.pc == 14 * 2) { int c = col_now(a, 0); compb_entry[c]++; if (c > 150 && late_lines.size() < 12) late_lines.push_back(row); }
+        if (row >= 0 && a.pc == 12 * 2) { int c = col_now(a, 0); capt_entry[c]++; if (c > 60 && c < 600 && late_lines.size() < 12) late_lines.push_back(row); }
         if (row >= 0 && a.pc == 15 * 2) ovf_entry[col_now(a, 0)]++;
         if (row >= 0 && a.pc == 17 * 2) t0_entry[col_now(a, 0)]++;
         host(a, n);
@@ -95,7 +102,7 @@ struct Card : ColourCard {
             if ((a.d[Avr::SPSR] & 0x80) && overrun_log.size() < 12) overrun_log.push_back({row, col_now(a, 0)});
             a.spi_slave_byte(cur);
             phase = 0; wait = 20;            // the main computer's own time between bytes
-            if (is_poll) { polls++; wait = LINE; return; }   // an answer goes out only at a line start: one poll a line
+            if (is_poll) { polls++; wait = line_len(); return; }   // an answer goes out only at a line start: one poll a line
             sent++;
             for (size_t w : wait_at) if (w == sent) polling = true;
             if (sent == out.size()) { send_done = a.cyc; send_ms = (send_done - send_started) / 20e3; }
@@ -123,29 +130,31 @@ static void bmp(const std::string &path, int w, int h, const std::vector<uint8_t
     }
     fclose(f);
 }
-// What a 4:3 TV shows: 52 us of each line (cycles 200-1240), lines 24-311 of the frame,
-// each line twice: 768 x 576 square pixels.
+// What a 4:3 screen shows, 768 x 576 square pixels: on a TV 52 us of each line (cycles
+// 200-1240) of lines 24-311, each line twice; on VGA cycles 112-624 of lines 35-514
 static void tv_picture(const std::string &path) {
     int w = 768, h = 576;
+    const int L = K.line_len(), cols = K.shown_w() * 2;
     std::vector<uint8_t> px(w * h * 3);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
-            int line = 24 + y / 2, col = 200 + x * 1040 / w;
-            uint8_t c = K.img[line * LINE + col];
+            int line = K.row0() + y * K.shown_h() / h, col = K.col0() + x * cols / w;
+            uint8_t c = K.img[line * L + col];
             uint8_t r = 0, g = 0, b = 0;
             if (!(c & 0x80)) rgb(c & 15, r, g, b);
             uint8_t *p = &px[(y * w + x) * 3]; p[0] = r; p[1] = g; p[2] = b;
         }
     bmp(path, w, h, px);
 }
-// The whole frame, 2 cycles to a pixel: blanking dark grey, sync dark red
+// The whole frame, 2 cycles to a pixel (1 on VGA): blanking dark grey, sync dark red
 static void frame_picture(const std::string &path) {
-    int w = LINE / 2, h = LINES;
+    const int L = K.line_len(), step = K.vga_now ? 1 : 2;
+    int w = L / step, h = K.lines();
     std::vector<uint8_t> px(w * h * 3);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
-            uint8_t c = K.img[y * LINE + x * 2], r, g, b;
-            if (!K.sync[y * LINE + x * 2]) { r = 120; g = 0; b = 0; }
+            uint8_t c = K.img[y * L + x * step], r, g, b;
+            if (!K.sync[y * L + x * step]) { r = 120; g = 0; b = 0; }
             else if (c & 0x80) { r = g = b = 40; }
             else rgb(c & 15, r, g, b);
             uint8_t *p = &px[(y * w + x) * 3]; p[0] = r; p[1] = g; p[2] = b;
@@ -153,12 +162,12 @@ static void frame_picture(const std::string &path) {
     bmp(path, w, h, px);
 }
 
-static std::string outdir;
+static std::string outdir, prefix;
 static int shot_frame = 3, cmd_frame = 4, last_frame = 12;
 static bool commands_sent = false, shot_taken = false;
 void Card::on_frame() {
     if (frames) frame_lengths[last_row]++;
-    if (frames == shot_frame) { tv_picture(outdir + "/card_start.bmp"); frame_picture(outdir + "/card_frame.bmp"); }
+    if (frames == shot_frame) { tv_picture(outdir + "/" + prefix + "card_start.bmp"); frame_picture(outdir + "/" + prefix + "card_frame.bmp"); }
     if (frames == cmd_frame && !commands_sent) commands_sent = true;
 }
 
@@ -197,9 +206,12 @@ static void histogram(const char *what, const std::map<int, long> &m) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "usage: cardemu FIRMWARE.elf OUTDIR [frames]\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: cardemu FIRMWARE.elf OUTDIR [frames] [tv]\n"); return 2; }
     outdir = argv[2];
     if (argc > 3) last_frame = atoi(argv[3]);
+    K.vga = !(argc > 4 && std::string(argv[4]) == "tv");
+    prefix = K.vga ? "vga_" : "tv_";
+    if (K.vga) last_frame = last_frame * 6 / 5;   // the same time: 60 frames a second
     std::string err = K.load_elf(argv[1]);
     if (!err.empty()) { fprintf(stderr, "%s\n", err.c_str()); return 1; }
     demo_commands();
@@ -209,22 +221,24 @@ int main(int argc, char **argv) {
         A.step();
         if (commands_sent && !pending.empty()) { K.out.swap(pending); pending.clear(); }
         if (K.send_done && K.frames > 0 && A.cyc > K.send_done + (uint64_t)(F * 0.25)) {   // 12 frames later
-            tv_picture(outdir + "/card_commands.bmp");
+            tv_picture(outdir + "/" + prefix + "card_commands.bmp");
             K.send_done = 0; shot_taken = true;
         }
     }
-    printf("emulated %.3f s, %ld frames\n", A.cyc / F, K.frames);
+    printf("%s: emulated %.3f s, %ld frames\n", K.vga ? "VGA" : "TV", A.cyc / F, K.frames);
     std::map<int, long> fl = K.frame_lengths;  // the first, partial frame is not counted
     printf("lines per frame:"); for (auto &e : fl) printf(" %d (x%ld)", e.first, e.second); printf("\n");
     histogram("colour latch minus first pixel, cycles", K.latch_vs_shift);
     histogram("picture or border starts at cycle", K.unblank_col);
     histogram("blanked again at cycle", K.blank_col);
     histogram("line interrupt (compare B) entered at cycle", K.compb_entry);
+    histogram("VGA line interrupt (capture, at TOP) entered at cycle", K.capt_entry);
     histogram("line start interrupt entered at cycle", K.ovf_entry);
     histogram("ready-drop interrupt (timer 0) entered at cycle", K.t0_entry);
     printf("late lines:"); for (int l : K.late_lines) printf(" %d", l); printf("\n");
     histogram("idle pixel clock at cycle", K.gap_col);
     histogram("a line's first byte starts shifting, cycles after the unblank", K.first_byte_vs_unblank);
+    histogram("a picture line's first pixel leaves at cycle", K.first_byte_col);
     printf("cycles a picture line showed with no pixels shifting: %ld\n", K.gap_cycles);
     printf("SPI: %zu of %zu bytes sent, %u overruns, BUS_GPIO1 ready %.0f%% of the time",
            K.sent, K.out.size(), A.spi_overruns, 100.0 * K.ready_cycles / (K.total_cycles ? K.total_cycles : 1));

@@ -213,6 +213,16 @@ def build():
     ns.SetNetclass('Power', power)
     for n in sorted(design.WIDE_NETS):
         ns.SetNetclassPatternAssignment(kname(n), 'Power')
+    # Fine: thin tracks for a connector whose pins are too close for 0.3 mm ones (a VGA socket's
+    # back row), only where a design asks for it
+    fine_nets = set(getattr(design, 'FINE_NETS', ()))
+    fine = None
+    if fine_nets:
+        fine = pcbnew.NETCLASS('Fine')
+        fine.SetTrackWidth(mm(0.2)); fine.SetClearance(mm(0.15)); fine.SetViaDiameter(mm(0.8)); fine.SetViaDrill(mm(0.4))
+        ns.SetNetclass('Fine', fine)
+        for n in sorted(fine_nets):
+            ns.SetNetclassPatternAssignment(kname(n), 'Fine')
 
     # Every pad's net as KiCad's netlist of the schematic names it (unconnected pins included),
     # after checking that the netlist and design.py agree
@@ -223,6 +233,8 @@ def build():
         board.Add(nets[name])
         if name in {kname(n) for n in design.WIDE_NETS}:
             nets[name].SetNetClass(power)
+        elif fine and (name in {kname(n) for n in fine_nets} or any(name.startswith('unconnected-(%s-' % r) for r in fine_nets)):
+            nets[name].SetNetClass(fine)
 
     for p in design.PARTS:
         fp = footprint(p.fp)
@@ -261,7 +273,10 @@ def build():
         for num, net in p.pins.items():
             if num not in numbers:
                 sys.exit('%s has no pad %s' % (p.ref, num))
+        small = getattr(design, 'PAD_SIZE', {}).get(p.ref)   # smaller round pads, for more room between them
         for pad in fp.Pads():
+            if small and pad.GetNumber() not in ('', '0') and pad.GetDrillSize().x < mm(small):
+                pad.SetSize(pcbnew.PADSTACK.ALL_LAYERS, pcbnew.VECTOR2I(mm(small), mm(small)))
             # mounting pegs and shells (MP, SH, unnumbered) have no pin in the schematic and stay without a net
             name = pad_net.get((p.ref, pad.GetNumber()))
             if name:

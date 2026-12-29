@@ -2,8 +2,9 @@
 
     the RCA video jack and the PS/2 socket (the project's own footprints, gen_fp.py),
     the Alps RK09K volume knob (KiCad has its footprint but not its model),
-    the M3 screws in the mounting holes, the expansion card's 11 mm posts, and the
-    7805's screw and nut.
+    the M3 screws in the mounting holes, the expansion card's 11 mm posts, the 7805's
+    screw and nut, and the colour video card's VGA / TV switch (a Wurth WS-SLTV, whose
+    footprint KiCad has without a model).
 
 Needs CadQuery (pip install cadquery, Python 3.10-3.12): python gen_3d.py
 
@@ -136,9 +137,24 @@ def screws():
     save('M3_Screw_Nut_TO220', [(screw_head(1.3).union(cyl_z(0, 0, -5.0, 1.4, 3.0)), ZINC), (nut, ZINC)])
 
 
+def slide_switch():
+    """Wurth WS-SLTV vertical slide switch (450301014042): a 10 x 2.5 mm body on KiCad's footprint,
+    pins at x -2.54, 0 and 2.54, the knob on top (6.4 mm up), here at the -x end (TV)."""
+    shell = box(-5.0, 5.0, -1.25, 1.25, 0.3, 3.8)
+    base = box(-4.6, 4.6, -1.0, 1.0, 0.0, 0.3)
+    slot = box(-3.0, 3.0, -0.45, 0.45, 3.7, 3.9)
+    knob = box(-2.8, -1.0, -0.6, 0.6, 3.0, 6.4)
+    legs = None
+    for x in (-2.54, 0, 2.54):
+        p = box(x - 0.25, x + 0.25, -0.15, 0.15, -3.0, 0.3)
+        legs = p if legs is None else legs.union(p)
+    save('SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm', [(shell.cut(slot), ZINC), (base, BLACK), (knob, BLACK), (legs, TIN)])
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     rca()
     mini_din()
     rk09k()
     screws()
+    slide_switch()

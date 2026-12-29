@@ -79,7 +79,7 @@ The firmware barely changes.
 
 ## Stage 4: colour
 
-A draft of this card, for the Rev 2 system bus, is in [hardware/rev2/cards/colour_video](../hardware/rev2/cards/colour_video/README.md). It follows this plan with 16 colours (CGA's palette) and RGB out for SCART. It isn't built yet, and its firmware isn't written.
+A draft of this card, for the Rev 2 system bus, is in [hardware/rev2/cards/colour_video](../hardware/rev2/cards/colour_video/README.md). It follows this plan with 16 colours (CGA's palette), and goes a step further on output: a switch on the card picks VGA (640 × 480 at 60 Hz, on a DE-15 HD socket) or 15 kHz RGB for SCART. Its firmware is written and runs on the emulator, in both modes. It isn't built yet.
 
 ### Spectrum-style attribute colour
 
@@ -104,7 +104,7 @@ The 74HC chips do the fast per-pixel work, so the AVR only has to keep up with o
 |---|---|
 | PAL composite colour | **Rejected.** Generating the colour signal in software is very hard, and the AVR colour console that does colour composite (the Uzebox) relies on the AD725 encoder chip, which is surface-mount and scarce. |
 | RGB over SCART (15 kHz) | **First target.** The most authentic option: the BBC Micro and Amstrad CPC drove RGB monitors this way. The line timing is the same as the current composite output, so the video chip has an easy job. Modern TVs are dropping SCART, so some users will need a cheap upscaler. |
-| VGA (31 kHz) | **Later variant.** It works on any monitor, but each line lasts half as long. With the 74HC pixel hardware, 256-pixel VGA is possible at 20 MHz, but with almost no spare time per cell. Build for SCART first and attempt VGA afterwards. |
+| VGA (31 kHz) | **Done, on the same card** (a switch picks it). It works on any monitor, but each line lasts half as long: 16 cycles a cell at 20 MHz, so the 384 picture lines are drawn with interrupts off, and the main computer sends between them. |
 
 ## Optional extras
 

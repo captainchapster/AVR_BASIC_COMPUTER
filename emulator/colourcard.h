@@ -1,8 +1,12 @@
 // The colour video card (hardware/rev2/cards/colour_video): its ATmega1284P at 20 MHz and
 // the parts around it, cycle by cycle. The 74HC574 colour latch takes port A on PC2's rising
 // edge; the 74HC157 passes the ink colour (the latch's low half) while TXD0 is high and the
-// paper colour (high half) while it is low, or black while BLANK (PD6) is high. The sync is
-// timer 1's OC1A. Each cycle's colour is kept, so the picture is what the card's pins put out.
+// paper colour (high half) while it is low, or black while BLANK (PD6, or timer 2's OC2B on
+// it) is high. The sync is timer 1's OC1A, and on VGA the vertical sync PD4. Each cycle's
+// colour is kept, so the picture is what the card's pins put out.
+//
+// The card's VGA / TV switch (PC3, read as it starts): VGA is 640 x 480 at 60 Hz, 640 cycles
+// a line and 525 lines; TV is 15 kHz RGB, PAL's 1280 cycles a line and 312 lines.
 //
 // Used by the main emulator (machine.h, the card on the system bus) and by cardemu.cpp
 // (the card alone, with timing checks).
@@ -15,9 +19,22 @@
 
 struct ColourCard : Board {
     static constexpr uint32_t F_CPU = 20000000;
-    static constexpr int LINE = 1280, LINES = 312;
+    static constexpr int LINE = 1280, LINES = 312;      // TV
     // The part of the frame a 4:3 TV shows: 52 us of each line (cycles 200-1240), lines 24-311
     static constexpr int TV_COL0 = 200, TV_COLS = 1040, TV_ROW0 = 24, TV_ROWS = 288;
+    // VGA: what a monitor shows of 640 x 480, cycles 112-624 of lines 35-514
+    static constexpr int VGA_LINE = 640, VGA_LINES = 525;
+    static constexpr int VGA_COL0 = 112, VGA_COLS = 512, VGA_ROW0 = 35, VGA_ROWS = 480;
+    static constexpr int MAX_CYCLES = 1280 * 525;
+
+    bool vga = true;              // the switch (the card watches it)
+    bool vga_now = true;          // the picture the card is making: from its timer 1
+    int line_len() const { return vga_now ? VGA_LINE : LINE; }
+    int lines() const { return vga_now ? VGA_LINES : LINES; }
+    int col0() const { return vga_now ? VGA_COL0 : TV_COL0; }
+    int row0() const { return vga_now ? VGA_ROW0 : TV_ROW0; }
+    int shown_w() const { return (vga_now ? VGA_COLS : TV_COLS) / 2; }   // 2 cycles to a pixel
+    int shown_h() const { return vga_now ? VGA_ROWS : TV_ROWS; }
 
     Avr cpu;
     bool loaded = false;
@@ -25,10 +42,11 @@ struct ColourCard : Board {
     bool blank = true, clk = false;
     bool ss_low = false;          // BUS_CS1 from the main computer (the card's PB4, SS)
     // this frame: the colour of every cycle (0x80 added while blanked) and the sync level
-    std::vector<uint8_t> img = std::vector<uint8_t>(LINE * LINES, 0x80);
-    std::vector<uint8_t> sync = std::vector<uint8_t>(LINE * LINES, 1);
-    // the last whole frame, as a TV shows it, 2 cycles to a pixel (a pixel is 4 cycles)
-    std::vector<uint8_t> shown = std::vector<uint8_t>(TV_COLS / 2 * TV_ROWS, 0x80);
+    std::vector<uint8_t> img = std::vector<uint8_t>(MAX_CYCLES, 0x80);
+    std::vector<uint8_t> sync = std::vector<uint8_t>(MAX_CYCLES, 1);
+    // the last whole frame, as a TV or monitor shows it, 2 cycles to a pixel (shown_w() x
+    // shown_h(); a pixel of the picture is 4 cycles on the TV, 2 on VGA)
+    std::vector<uint8_t> shown = std::vector<uint8_t>(TV_COLS / 2 * VGA_ROWS, 0x80);
     uint32_t shown_frames = 0;    // counts the frames copied to shown
     int row = -1;                 // line of the frame (-1: waiting for the first vertical sync)
     int prev_col = 0;
@@ -100,7 +118,8 @@ struct ColourCard : Board {
 
     void reset() {
         cpu.reset();
-        latch = 0; blank = true; clk = false; row = -1; prev_col = 0;
+        latch = 0; blank = true; clk = false; row = -1; prev_col = 0; vga_now = vga;
+        std::fill(shown.begin(), shown.end(), 0x80);
         line_vsync = prev_vsync = false;
     }
 
@@ -121,7 +140,7 @@ struct ColourCard : Board {
 
     // ---- hooks for cardemu's measurements
     virtual void on_latch(Avr &) {}
-    virtual void on_blank(Avr &, bool) {}
+    virtual void on_blank(Avr &, bool, int) {}   // col: timer 1's count as it changed
     virtual void on_tick(Avr &, int) {}
     virtual void on_frame() {}
 
@@ -129,6 +148,7 @@ struct ColourCard : Board {
     uint8_t ext_pins(int port, uint8_t &driven) override {
         if (port == 1) { driven = 0x10; return ss_low ? 0 : 0x10; }   // PB4: SS
         if (port == 3) { driven = 0x04; return 0x04; }                // PD2: BUS_IRQ's pull-up
+        if (port == 2) { driven = vga ? 0 : 0x08; return 0; }        // PC3: the switch, to ground for TV
         driven = 0; return 0;
     }
     void pins_changed(Avr &a, int port) override {
@@ -136,30 +156,42 @@ struct ColourCard : Board {
             bool now = a.d[Avr::PORTC] & 4;
             if (now && !clk) { latch = a.d[Avr::PORTA] & a.d[Avr::DDRA]; on_latch(a); }
             clk = now;
-        } else if (port == 3) {
+        } else if (port == 3 && !a.oc2b_on()) {
             bool b = a.d[Avr::PORTD] & 0x40;
-            if (b != blank) on_blank(a, b);
+            if (b != blank) on_blank(a, b, col_now(a, 0));
             blank = b;
         }
     }
     uint8_t spi(Avr &, uint8_t) override { return 0xFF; }   // the card is never a master
     int col_now(Avr &a, int back) {   // timer 1's count, back cycles ago
         int c = (int)a.t1cnt - back;
-        while (c < 0) c += LINE;
+        while (c < 0) c += line_len();
         return c;
     }
     void tick(Avr &a, int n) override {
-        bool sp = a.mspim();
+        // VGA or TV: from timer 1's line length, so that the picture follows the card's switch
+        bool v = (a.d[Avr::ICR1L] | a.d[Avr::ICR1H] << 8) == VGA_LINE - 1;
+        if (v != vga_now && (a.d[Avr::TCCR1B] & 7)) {
+            vga_now = v; row = -1; prev_col = 0; line_vsync = prev_vsync = false;
+            std::fill(shown.begin(), shown.end(), 0x80);
+        }
+        bool sp = a.mspim(), pwm_blank = a.oc2b_on() && (a.d[Avr::DDRD] & 0x40);
+        const int L = line_len(), N = lines();
+        bool vs = vga_now && (a.d[Avr::DDRD] & 0x10) && !(a.d[Avr::PORTD] & 0x10);
         for (int i = 0; i < n; i++) {
             int col = col_now(a, n - 1 - i);
             if (col < prev_col) new_line();
             prev_col = col;
-            if (col > 300 && col < 1000 && !a.oc1a) line_vsync = true;
-            if (row < 0 || row >= LINES) continue;
+            if (vga_now ? vs : (col > 300 && col < 1000 && !a.oc1a)) line_vsync = true;
+            if (pwm_blank) {
+                bool b = a.oc2b_trace[i < 16 ? i : 15];
+                if (b != blank) { blank = b; on_blank(a, b, col); }
+            }
+            if (row < 0 || row >= N) continue;
             bool txd = sp ? a.txd_trace[i < 16 ? i : 15] : true;
             uint8_t c = blank ? 0x80 : (txd ? latch & 15 : latch >> 4);
-            img[row * LINE + col] = c;
-            sync[row * LINE + col] = a.oc1a;
+            img[row * L + col] = c;
+            sync[row * L + col] = a.oc1a && !(vga_now && vs);
         }
         on_tick(a, n);
     }
@@ -173,9 +205,9 @@ struct ColourCard : Board {
         line_vsync = false;
     }
     void copy_shown() {
-        const int w = TV_COLS / 2;
-        for (int y = 0; y < TV_ROWS; y++) {
-            const uint8_t *src = &img[(TV_ROW0 + y) * LINE + TV_COL0];
+        const int w = shown_w(), L = line_len();
+        for (int y = 0; y < shown_h(); y++) {
+            const uint8_t *src = &img[(row0() + y) * L + col0()];
             uint8_t *dst = &shown[y * w];
             for (int x = 0; x < w; x++) dst[x] = src[x * 2];
         }

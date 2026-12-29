@@ -342,7 +342,7 @@ module card_cover(text = "EXPANSION", text_x = undef) {
     }
 }
 
-// The colour video card's DE-9 (cards/colour_video): its centre, from the card's left edge, and the
+// The colour video card's VGA socket (cards/colour_video; a DE-15 HD, the DE-9's shell): its centre, from the card's left edge, and the
 // height of the middle of its shell above the card. Its flange sits against the inside of the cover.
 VIDEO_DSUB = [41.6, 6.25];
 // Its cover: one opening for the plug's D shroud and the two jack-screw posts. A plug's face stops on
@@ -350,7 +350,7 @@ VIDEO_DSUB = [41.6, 6.25];
 module video_cover() {
     x = CARD[0] + VIDEO_DSUB[0] - (CARD[0] + 1); z = 0.5 + VIDEO_DSUB[1];
     difference() {
-        card_cover("RGB", 62);
+        card_cover("VGA", 62);
         translate([x, -2, z]) rotate([-90, 0, 0]) linear_extrude(WALL + 5) {
             offset(r = 1.5) square([20 - 3, 11 - 3], center = true);       // the plug's shroud
             for (s = [-1, 1]) translate([s * 12.5, 0]) circle(d = 6, $fn = 32);   // the posts
@@ -376,7 +376,7 @@ module card_model() {               // an expansion card, on its posts
     color("#222222") translate([pin_x("J10") - 2.6, pin_y("J10") - 12.7, BT_Z + 2.5]) cube([5.2, 25.4, CARD_LIFT - 2.5]);   // its socket
     for (r = ["H5", "H6", "H7", "H8"]) color("#c8a040") translate([px(r), py(r), BT_Z]) cylinder(d = 5.5, h = CARD_LIFT, $fn = 6);
     color("#333333") translate([c[0] + 10, c[1] + 6, BT_Z + CARD_LIFT + CARD_T]) cube([52, 15, 6.5]);    // a DIP-40 in its socket
-    if (VIDEO_CARD) {                // the colour video card's DE-9: body, flange, shell
+    if (VIDEO_CARD) {                // the colour video card's VGA socket: body, flange, shell
         x = CARD[0] + VIDEO_DSUB[0]; top = BT_Z + CARD_LIFT + CARD_T;
         color("#222222") translate([x - 15.4, IY1 - 8.9, top]) cube([30.8, 8.5, 12.5]);
         color("#aaaaaa") translate([x - 15.4, IY1 - 0.4, top]) cube([30.8, 0.4, 12.5]);

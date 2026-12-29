@@ -3,8 +3,9 @@
     python hardware/rev2/cards/colour_video/firmware/run.py
 
 It compiles colour_video/ with arduino-cli (MightyCore ATmega1284, 20 MHz external crystal),
-builds emulator/cardemu.exe, and runs the firmware on it: the pictures go in images/ next to
-this file, and the timing measurements are printed.
+builds emulator/cardemu.exe, and runs the firmware on it, with the card's switch at VGA and
+then at TV: the pictures go in images/ next to this file (vga_... and tv_...), and the timing
+measurements are printed.
 """
 import glob, os, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,7 +47,11 @@ if __name__ == '__main__':
     elf = firmware()
     emulator()
     img = os.path.join(HERE, 'images'); os.makedirs(img, exist_ok=True)
-    code = subprocess.run([EXE, elf, img] + sys.argv[1:]).returncode
+    frames = sys.argv[1] if len(sys.argv) > 1 else '12'
+    code = 0
+    for mode in ('vga', 'tv'):
+        code |= subprocess.run([EXE, elf, img, frames, mode]).returncode
+        print()
     try:                                 # the pictures as PNG, if Pillow is there
         from PIL import Image
         for bmp in glob.glob(os.path.join(img, '*.bmp')):
