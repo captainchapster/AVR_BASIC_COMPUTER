@@ -391,11 +391,22 @@ struct Machine : Board {
     // prompt (getln is on the stack) or until timeout, like a person would.
     // card: 0 pull it out, 1 put it in. On a wait item, card_ms after the wait starts,
     // so the card can be pulled out while the line typed before it is still running.
-    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; int card = -1; uint32_t card_ms = 0; };
+    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; int card = -1; uint32_t card_ms = 0; bool reset = false; };
     uint64_t card_at = 0; bool card_to = false;
     std::deque<Item> typist;
     uint64_t type_next = 0, idle_since = 0, wait_start = 0, wait_polls = 0;
     bool was_idle = false, waiting = false, booted = false;   // booted: the first prompt has been seen
+    uint64_t boot_cyc = 0;   // when the chips last started: at 0, or at an @reset
+
+    // @reset: off and on again. Both chips start over; the EEPROM, the memory card and
+    // the clock chip keep what they hold.
+    void power_cycle() {
+        cpu.reset();
+        kbq.clear(); waiting = false;
+        rts = inhibited = false; cs_low = false; card_state = CARD_IDLE;
+        booted = was_idle = false; boot_cyc = cpu.cyc;
+        if (colour_in) { colour.reset(); col_base_main = cpu.cyc; col_base_card = colour.cpu.cyc; col_spi.clear(); col_unread = false; }
+    }
     double wait_limit_s = 30.0;   // a last resort
 
     // BASIC is waiting for a line (at its prompt, or at an INPUT) while getln() runs.
@@ -430,6 +441,7 @@ struct Machine : Board {
         if (l.rfind("@card out ", 0) == 0 && !typist.empty() && typist.back().wait) {
             typist.back().card = 0; typist.back().card_ms = (uint32_t)atoi(l.c_str() + 10); return;
         }
+        if (l == "@reset") { Item it{{}, false}; it.reset = true; typist.push_back(it); return; }
         if (l == "@esc") rep(0x76, false, 1);
         else if (l == "@up") rep(0x75, true, 1);
         else if (l == "@down") rep(0x72, true, 1);
@@ -450,11 +462,12 @@ struct Machine : Board {
         if (card_at && cpu.cyc >= card_at) { card_in = card_to; card_at = 0; if (trace) fprintf(stderr, "%.3f card %s\n", cpu.cyc / 16e6, card_in ? "in" : "out"); }
         bool idle = at_prompt();
         if (idle && !was_idle) idle_since = cpu.cyc;
-        if (idle || cpu.cyc > 3 * Avr::F_CPU) booted = true;   // or 3 s on: the logo screen and autorun have no prompt
+        if (idle || cpu.cyc - boot_cyc > 3 * Avr::F_CPU) booted = true;   // or 3 s on: the logo screen and autorun have no prompt
         was_idle = idle;
         // Nothing is typed before the first prompt, as a person would wait for it.
         if (!booted || typist.empty() || !kbq.empty() || cpu.cyc < type_next) return;
         Item &it = typist.front();
+        if (it.reset) { typist.pop_front(); power_cycle(); return; }
         if (it.card >= 0 && !it.wait) { card_at = cpu.cyc | 1; card_to = it.card; typist.pop_front(); return; }
         if (it.wait_ms) {   // a fixed pause
             if (!waiting) { waiting = true; wait_start = cpu.cyc; }

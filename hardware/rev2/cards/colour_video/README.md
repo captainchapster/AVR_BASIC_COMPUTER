@@ -78,7 +78,7 @@ The CPU is busy every cycle of the 192 picture lines, so the main computer can o
 - **BUS_IRQ** goes low for the first two lines of every frame (the vertical sync), so the main computer can time animation to the frame.
 - The card drives MISO only while BUS_CS1 is low (its SPI does that by itself), so the bus's other SPI devices are left alone. It has something to say only after a READ: see below.
 
-The bytes work like a terminal's. A character from 32 to 127 is drawn at the card's text cursor, in the current ink and paper, and moves the cursor on: to the next row at the right edge, scrolling everything up at the bottom. A few control codes move the cursor, and the commands are 16 to 30, each followed by its arguments:
+The bytes work like a terminal's. A character from 32 to 127 is drawn at the card's text cursor, in the current ink and paper, and moves the cursor on: to the next row at the right edge, scrolling everything up at the bottom. A few control codes move the cursor, and the commands are 14 and 16 to 31, each followed by its arguments:
 
 | Byte | Command | Arguments | What it does |
 |---|---|---|---|
@@ -86,6 +86,7 @@ The bytes work like a terminal's. A character from 32 to 127 is drawn at the car
 | 10 | LF | | Cursor to the start of the next row, scrolling at the bottom |
 | 12 | FF | | Clears the screen to the current colours, cursor to the top left |
 | 13 | CR | | Cursor to the start of the row |
+| 14 | SCROLL DOWN | | Everything down one row of cells; the new top row gets the current colours |
 | 16 | INK | colour | The ink colour, 0-15, for text and drawing |
 | 17 | PAPER | colour | The paper colour, 0-15 |
 | 18 | BORDER | colour | The border colour, 0-15 |
@@ -101,6 +102,7 @@ The bytes work like a terminal's. A character from 32 to 127 is drawn at the car
 | 28 | FLIP | col, row, shape | Inverts a cell's pixels, for a cursor: shape 0 its bottom row, 1 all of it, 2 its left column. The same again puts it back |
 | 29 | READ | x, y | Asks whether a pixel is set. The answer comes back later, over MISO: see below |
 | 30 | SPRITE | x, y, mode, 8 bytes | An 8 × 8 picture, a byte a row with bit 7 on the left, drawn with its set bits in the current ink: mode 0 clears them, 1 sets, 2 flips. Any of it may be off the screen |
+| 31 | BLOCK | col, row, w, mode | w cells along a row: mode 0 blanks them in the current colours, 1 inverts their pixels (a bar, or a cursor; the same again puts them back) |
 
 Coordinates and the radius are 16 bits each, low byte first and signed, so a line may run off the screen: what is off it isn't drawn. Every other byte below 32 is ignored, and so is anything from 128 up.
 

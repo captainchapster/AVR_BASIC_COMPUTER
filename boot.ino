@@ -41,7 +41,91 @@ static void settings_apply() {
     TV.force_linestart(g_settings.v_start);
 }
 
+// A line of SETTINGS: "> " if it is the one selected, the label and the value (both in
+// flash). Returns the column after it.
+static uint8_t settings_row(uint8_t row, bool sel, const char *label, const char *val)
+{
+  uint8_t c = disp_text(0, row, sel ? PSTR("> ") : PSTR("  "));
+  return disp_text(disp_text(c, row, label), row, val);
+}
+
+// Wait up to 10 s for a key, blinking "* PRESS ANY KEY *" at col, row of the screen in use.
+static void splash_wait(uint8_t col, uint8_t row)
+{
+    unsigned long t0 = millis(), blink_t = millis();
+    bool blink_on = true;
+    while (!keyboard.available() && millis() - t0 < 10000UL) {
+        if (millis() - blink_t >= 500UL) {
+            blink_t = millis();
+            blink_on = !blink_on;
+            disp_text(col, row, blink_on ? PSTR("* PRESS ANY KEY *") : PSTR("                 "));
+        }
+    }
+    if (keyboard.available()) keyboard.read();
+}
+
+// The logo screen on the colour card: the same picture as the TV's, in colour, on its
+// 32 x 24 cells (a cell has one ink, so each part keeps to cells of its own).
+static void boot_splash_card() {
+    disp_clear();
+    col_ink(11);
+    scr_line(2, 2, 253, 2, 1); scr_line(253, 2, 253, 189, 1); scr_line(253, 189, 2, 189, 1); scr_line(2, 189, 2, 2, 1);
+    delay(120);
+
+    col_ink(14);
+    disp_text(7, 1, PSTR("AVR BASIC COMPUTER"));
+    col_ink(15);
+    disp_text(8, 2, PSTR("1284 BASIC " kVersion));
+    col_ink(11);
+    scr_line(8, 28, 247, 28, 1);
+    delay(100);
+
+    // The chip: cells 10-21 across, rows 5-15 down, with ten pins a side
+    col_ink(15);
+    scr_line(80, 40, 175, 40, 1); scr_line(175, 40, 175, 127, 1); scr_line(175, 127, 80, 127, 1); scr_line(80, 127, 80, 40, 1);
+    col_ink(7);
+    for (uint8_t i = 0; i < 10; i++) {
+        uint8_t py = 44 + i * 9;
+        scr_line(64, py, 79, py, 1);
+        scr_line(176, py, 191, py, 1);
+    }
+    delay(180);
+
+    col_ink(15);
+    scr_line(81, 84, 174, 84, 1);     // the die's quarters
+    scr_line(128, 47, 128, 126, 1);
+    scr_line(124, 40, 132, 40, 0);    // the pin-1 notch, cut into the top edge
+    scr_line(124, 40, 124, 43, 1); scr_line(124, 43, 126, 45, 1); scr_line(126, 45, 130, 45, 1);
+    scr_line(130, 45, 132, 43, 1); scr_line(132, 43, 132, 40, 1);
+    col_ink(12); disp_text(12, 7, PSTR("ALU"));
+    col_ink(10); disp_text(17, 7, PSTR("I/O"));
+    col_ink(9);  disp_text(12, 13, PSTR("RAM"));
+    col_ink(13); disp_text(17, 13, PSTR("SPI"));
+    delay(150);
+
+    col_ink(15);
+    disp_text(10, 17, PSTR("ATMEGA 1284P"));
+    col_ink(11);
+    scr_line(8, 148, 247, 148, 1);
+    col_ink(15);
+    uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u*VAR_SIZE - 26u*STRING_SIZE;
+    disp_text(disp_num(3, 19, free_bytes), 19, PSTR(" BYTES FREE"));
+#ifdef ENABLE_EEPROM
+    if (use_ecard && CARD_LOST) disp_text(3, 20, PSTR("NO MEMORY CARD"));
+    else disp_text(disp_num(3, 20, use_ecard ? 8192 : (E2END + 1)), 20, PSTR(" BYTES EEPROM"));
+#endif
+    col_ink(11);
+    scr_line(8, 172, 247, 172, 1);
+    delay(100);
+
+    col_ink(14);
+    splash_wait(7, 22);
+    col_ink(15);
+    disp_clear();
+}
+
 static void boot_splash() {
+    if (disp_card()) { boot_splash_card(); return; }
     TV.clear_screen();
 
     // Stage 1 — double border (bottom kept clear of CRT overscan region)
@@ -123,9 +207,8 @@ static void boot_splash() {
     }
     if (keyboard.available()) keyboard.read();
 
-    TV.clear_screen();
     TV.select_font(g_font_ptr);  // restore user font
-    g_cur_x = 0; g_cur_y = 0;
+    disp_clear();
 }
 
 // Print spaces so a line of len characters sits in the middle of the screen.
@@ -248,8 +331,8 @@ void setup()
 
   if (logo) {                // the logo screen waits for a key, so it needs the keyboard
     boot_beep();
+    con_start();             // the logo is on the screen the console will be on
     boot_splash();
-    con_start();
     print_welcome_setup();
   }
 

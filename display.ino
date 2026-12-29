@@ -150,3 +150,82 @@ static bool scr_point(int x, int y)
   if (!disp_card()) return TV.get_pixel(x, y);
   return col_read(x, y);
 }
+
+// ---- The full-screen tools ---------------------------------------------------------
+// WORDPRO, SHEET, HELP, SETTINGS, DEMOS and the sprite editor draw on the console's
+// screen, on a grid of disp_tcols() x disp_rows() cells. Each starts and ends with
+// disp_clear(). On the card the console's cursor follows the card's while a tool draws, so
+// characters along a row cost a byte each.
+
+// The grid: as many whole characters as fit. (TVout's console wraps a column sooner
+// when the width isn't a whole number of characters, as with font4x6.)
+static uint8_t disp_tcols(void)
+{
+  return disp_card() ? 32 : TV.hres() / FONT_W;
+}
+
+// A character in a cell, drawn whole (its background too). Lower case comes out upper
+// case, and anything without a picture as a space.
+static void disp_put(uint8_t col, uint8_t row, unsigned char c)
+{
+  if (c >= 'a' && c <= 'z') c -= 32;
+  if (c < 32 || c > 126) c = ' ';
+  if (!disp_card()) { TV.print_char(col * FONT_W, row * FONT_H, c); return; }
+  if (col != g_cur_x || row != g_cur_y) { col_byte(0x17); col_byte(col); col_byte(row); }
+  col_byte(c);
+  g_cur_x = col + 1; g_cur_y = row;
+}
+
+// w cells along a row from col: blank (invert false), or inverted, for a bar or a
+// cursor; inverting them again puts them back.
+static void disp_block(uint8_t col, uint8_t row, uint8_t w, bool invert)
+{
+  if (disp_card()) { col_byte(0x1F); col_byte(col); col_byte(row); col_byte(w); col_byte(invert); return; }
+  uint16_t x0 = col * FONT_W, x1 = x0 + w * FONT_W;
+  if (x1 > TV.hres()) x1 = TV.hres();
+  for (uint8_t y = row * FONT_H; y < (row + 1) * FONT_H; y++) TV.draw_row(y, x0, x1, invert ? INVERT : BLACK);
+}
+
+// Blank the rest of the row from col.
+static void disp_blank(uint8_t col, uint8_t row)
+{
+  if (col < disp_tcols()) disp_block(col, row, disp_tcols() - col, false);
+}
+
+// Text from flash at col, row; returns the column after it.
+static uint8_t disp_text(uint8_t col, uint8_t row, const char *p)
+{
+  char c;
+  while ((c = pgm_read_byte(p++))) disp_put(col++, row, c);
+  return col;
+}
+
+static uint8_t disp_num(uint8_t col, uint8_t row, long n)
+{
+  char b[12];
+  uint8_t i = 0;
+  if (n < 0) { disp_put(col++, row, '-'); n = -n; }
+  do { b[i++] = '0' + n % 10; n /= 10; } while (n);
+  while (i) disp_put(col++, row, b[--i]);
+  return col;
+}
+
+// A page of text from flash, from the top: lines end at '\n', and one too long for the
+// screen carries on on the next row. Returns the row after it.
+static uint8_t disp_page(const char *p)
+{
+  uint8_t col = 0, row = 0, cols = disp_tcols();
+  char c;
+  while ((c = pgm_read_byte(p++))) {
+    if (c == '\n' || col >= cols) { col = 0; row++; }
+    if (c != '\n') disp_put(col++, row, c);
+  }
+  return row + 1;
+}
+
+// The whole screen up (true) or down a row; the row that comes in is clear.
+static void disp_shift(bool up)
+{
+  if (disp_card()) col_byte(up ? 0x19 : 0x0E);
+  else TV.shift(FONT_H, up ? UP : DOWN);
+}

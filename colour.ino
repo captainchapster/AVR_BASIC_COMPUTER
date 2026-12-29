@@ -2,7 +2,7 @@
 // moves the console to it (what is typed, the line editor, PRINT, LIST, errors, CLS and
 // LOCATE), with PIXEL, LINE, BOX, CIRCLE, PLOT, SPRITE and POINT, and INK, PAPER and BORDER
 // set its colours. display.ino sends each to the screen in use. The full-screen tools
-// (WORDPRO, SHEET, HELP, SETTINGS, DEMOS, the sprite editor) stay on the TV.
+// (WORDPRO, SHEET, HELP, SETTINGS, DEMOS, the sprite editor) draw on it too.
 // Part of AVR_BASIC_COMPUTER: the Arduino tools join every .ino file onto the
 // main one, so the interpreter's variables and functions are all in scope.
 //
@@ -113,26 +113,23 @@ static void con_start(void)
     if (col_fitted()) {
       col_byte(0x12); col_byte(1);    // a blue border
       col_byte(0x11); col_byte(1);    // white on blue
-      col_byte(0x10); col_byte(15);
+      col_ink(15);
       con_screen(true);
       return;
     }
 }
 
-// Clear the TV, for a full-screen tool. On SCREEN 1 the console's cursor is the card's,
-// and is kept.
-static void tv_clear(void)
-{
-  TV.clear_screen();
-  if (!(GPIOR0 & COL_SCREEN)) { g_cur_x = 0; g_cur_y = 0; }
-}
-
-// Clear the TV after a full-screen tool. On SCREEN 1 it says where the console is.
+// Clear the TV when the console moves. On SCREEN 1 it says where the console has gone.
 static void tv_home(void)
 {
-  tv_clear();
+  TV.clear_screen();
   if (GPIOR0 & COL_SCREEN) {
     TV.set_cursor(0, 0);
     tv_print_pgm_upper(PSTR("SCREEN 1: THE CONSOLE IS\nON THE COLOUR SCREEN.\n\nSCREEN 0 BRINGS IT BACK."));
   }
+}
+
+static void col_ink(uint8_t c)   // the card's ink colour, 0-15
+{
+  col_byte(0x10); col_byte(c);
 }

@@ -1672,6 +1672,8 @@ static const unsigned char kbdFound[]         PROGMEM = "FOUND";
 static const unsigned char kbdNotFound[]      PROGMEM = "NOT FOUND";
 
 static void boot_splash(void);
+static void boot_splash_card(void);
+static void splash_wait(uint8_t col, uint8_t row);
 static bool col_fitted(void);
 static uint8_t col_byte(uint8_t b);
 static void col_word(int v);
@@ -1686,6 +1688,16 @@ static void disp_scroll(void);
 static void disp_clear(void);
 static void disp_flip(uint8_t shape);
 static void con_putc(uint8_t c);
+static uint8_t disp_tcols(void);
+static void disp_put(uint8_t col, uint8_t row, unsigned char c);
+static void disp_block(uint8_t col, uint8_t row, uint8_t w, bool invert);
+static void disp_blank(uint8_t col, uint8_t row);
+static uint8_t disp_text(uint8_t col, uint8_t row, const char *p);
+static uint8_t disp_num(uint8_t col, uint8_t row, long n);
+static uint8_t disp_page(const char *p);
+static void disp_shift(bool up);
+static uint8_t settings_row(uint8_t row, bool sel, const char *label, const char *val);
+static void col_ink(uint8_t c);
 static void scr_pixel(int x, int y, char c);
 static void scr_line(long x0, long y0, long x1, long y1, char c);
 static void scr_circle(int x, int y, int r, char c);
@@ -1697,7 +1709,6 @@ static void clock_str(unsigned char *dest, bool date);
 static short int clock_value(uint8_t which);
 static void con_screen(bool card);
 static void con_start(void);
-static void tv_clear(void);
 static void tv_home(void);
 
 static int inchar(void);
@@ -2763,42 +2774,42 @@ interperateAtTxtpos:
         sdata = sprite_tab[idx].data;
       }
 
-      TV.clear_screen();
-      TV.select_font(font4x6);
-      TV.set_cursor(0,0); TV.print("SPRITE EDITOR - ID:"); TV.print(id);
-      TV.set_cursor(0,210); TV.print("WASD:MOVE SPACE:TOGGLE ENTER:SAVE");
+      // A cell for each of its pixels (solid when set), on rows 2-9 from column 2, and
+      // the sprite itself, full size, to the right.
+      disp_clear();
+      disp_num(disp_text(0, 0, PSTR("SPRITE EDITOR - ID:")), 0, id);
+      disp_text(0, disp_rows() - 2, PSTR("WASD:MOVE  SPC:TOGGLE"));
+      disp_text(0, disp_rows() - 1, PSTR("C:CLEAR I:INVERT ENTER:END"));
+      uint8_t cw = disp_card() ? 8 : FONT_W, ch = disp_card() ? 8 : FONT_H;   // a cell, in pixels
 
-      uint8_t cx = 0, cy = 0;
-      bool editing = true;
+      uint8_t cx = 0, cy = 0, was_x = 0, was_y = 0;
+      bool editing = true, all = true;
       while(editing) {
-        // Draw 8x8 grid (zoomed)
-        for(int r=0; r<8; r++) {
-          for(int c=0; c<8; c++) {
-            bool set = (sdata[r] & (0x80 >> c));
-            TV.draw_rect(c*16 + 40, r*16 + 30, 14, 14, 1, set ? 1 : 0);
+        // The cells that changed: all of them, or the ones under the old and new cursor
+        for(uint8_t r = 0; r < 8; r++)
+          for(uint8_t c = 0; c < 8; c++) {
+            if(!all && !(r == cy && c == cx) && !(r == was_y && c == was_x)) continue;
+            bool set = sdata[r] & (0x80 >> c);
+            disp_put(2 + c, 2 + r, (r == cy && c == cx) ? '+' : set ? ' ' : '.');
+            if(set) disp_block(2 + c, 2 + r, 1, true);
           }
-        }
-        // Draw cursor (XOR box)
-        TV.draw_rect(cx*16 + 40, cy*16 + 30, 14, 14, 2);
+        for(uint8_t r = 2; r < 4; r++) disp_block(12, r, 3, false);   // room for the sprite, 16 pixels or more
+        scr_sprite(sdata, 12 * cw + 4, 2 * ch + 4, 1);
+        was_x = cx; was_y = cy; all = false;
 
-        // Wait for key
         while(!keyboard.available());
         int k = kb_read();
-
-        // Erase cursor for next move
-        TV.draw_rect(cx*16 + 40, cy*16 + 30, 14, 14, 2);
 
         if(k == 'w' || k == 'W') { if(cy > 0) cy--; }
         else if(k == 's' || k == 'S') { if(cy < 7) cy++; }
         else if(k == 'a' || k == 'A') { if(cx > 0) cx--; }
         else if(k == 'd' || k == 'D') { if(cx < 7) cx++; }
         else if(k == ' ') { sdata[cy] ^= (0x80 >> cx); }
-        else if(k == 'c' || k == 'C') { for(int i=0; i<8; i++) sdata[i] = 0; }
-        else if(k == 'i' || k == 'I') { for(int i=0; i<8; i++) sdata[i] = ~sdata[i]; }
+        else if(k == 'c' || k == 'C') { for(int i=0; i<8; i++) sdata[i] = 0; all = true; }
+        else if(k == 'i' || k == 'I') { for(int i=0; i<8; i++) sdata[i] = ~sdata[i]; all = true; }
         else if(k == CR || k == NL || k == KEY_ESC) { editing = false; }
       }
-      TV.select_font(DISPLAY_FONT);
-      tv_home();
+      disp_clear();
       goto warmstart;
     }
 
@@ -2840,7 +2851,7 @@ interperateAtTxtpos:
     // The built-in apps (apps.ino). They use the free memory for their document.
     if(!at_eol()) goto qwhat;
     if(!(table_index == KW_WORDPRO ? app_wordpro() : app_sheet())) goto qsorry;
-    tv_home();
+    disp_clear();
     goto warmstart;
 
   case KW_DEFAULT:
@@ -4199,8 +4210,7 @@ help_menu:
       "SCRW() / SCRH()  screen size\n"
       "ABS(n) RND(n) SQR(n) RSEED n\n"
       "SIN(d) COS(d)  deg, -100..100\n"
-      "PEEK(a) / POKE a,val\n"
-      "DUMP a,n  hex dump n bytes\n"
+      "PEEK(a) POKE a,v  DUMP a,n\n"
       "DATA v[,v,...]  embed values\n"
       "READ v[,v,...]  consume DATA\n"
       "RESTORE  reset DATA pointer";
@@ -4238,7 +4248,7 @@ help_menu:
       "EFORMAT [n]     erase all/slot n\n"
       "ESAVE [n]       save to slot n\n"
       "ELOAD [n]       load slot n\n"
-      "ECHAIN [n]      load & run slot n\n"
+      "ECHAIN [n]      load+run slot n\n"
       "ELIST           slot directory\n"
       "ELIST n         list slot n\n"
       "Pin9: H=ext(8KB) L=int(4KB)";
@@ -4247,22 +4257,18 @@ help_menu:
     };
     const uint8_t N_PAGES = 6;
 
-    tv_clear();
     uint8_t pg = 0;
 
-    while (true) {
-      TV.clear_screen();
-      TV.set_cursor(0, 0);
-      tv_print_pgm_upper((const char *)pgm_read_word(&help_pages[pg]));
+    while (true) {   // each page fits 32 x 22, the colour card's screen less the footer
+      disp_clear();
+      disp_page((const char *)pgm_read_word(&help_pages[pg]));
 
-      uint8_t fy = TV.vres() - 2 * (uint8_t)FONT_H;
-      TV.set_cursor(0, fy);
-      TV.print("SPC/S:NEXT  W:PREV  ESC:EXIT");
-      TV.set_cursor(0, fy + FONT_H);
-      TV.print("PAGE ");
-      TV.print((int)(pg + 1));
-      TV.print(" OF ");
-      TV.print((int)N_PAGES);
+      uint8_t fy = disp_rows() - 2;
+      disp_text(0, fy, PSTR("SPC/S:NEXT  W:PREV  ESC:EXIT"));
+      uint8_t c = disp_text(0, fy + 1, PSTR("PAGE "));
+      c = disp_num(c, fy + 1, pg + 1);
+      c = disp_text(c, fy + 1, PSTR(" OF "));
+      disp_num(c, fy + 1, N_PAGES);
 
       while (!keyboard.available());
       int k = kb_read();
@@ -4272,7 +4278,7 @@ help_menu:
       else if (k == 'w' || k == 'W' || k == 'b' || k == 'B' || k == KEY_UP)
         pg = (pg == 0) ? N_PAGES - 1 : pg - 1;
       else if (k == KEY_ESC) {
-        tv_home();
+        disp_clear();
         goto warmstart;
       }
     }
@@ -4295,64 +4301,27 @@ settings_menu:
     static const char sm_cur2[] PROGMEM = "BAR   ";
     static const char * const sm_cursors[] PROGMEM = { sm_cur0, sm_cur1, sm_cur2 };
 
-    tv_clear();
+    static const char sm_rule[] PROGMEM = "------------------------------";
+    disp_clear();
 
     settings_t tmp = g_settings;
     uint8_t sel = 0;  // 0=Font 1=Blink 2=Cursor 3=Autorun 4=Beep 5=Logo 6=Colour 7=H-start 8=V-start
 
     while (true) {
-      const char *nm;
-
-      TV.set_cursor(0, 0);
-      TV.print("    SETTINGS");
-      TV.set_cursor(0, FONT_H);
-      TV.print("------------------------------");
-
-      TV.set_cursor(0, 2 * FONT_H);
-      TV.print(sel == 0 ? "> FONT:    " : "  FONT:    ");
-      nm = (const char *)pgm_read_word(&sm_fonts[tmp.font]);
-      tv_print_pgm_upper(nm);
-
-      TV.set_cursor(0, 3 * FONT_H);
-      TV.print(sel == 1 ? "> BLINK:   " : "  BLINK:   ");
-      nm = (const char *)pgm_read_word(&sm_blinks[tmp.blink]);
-      tv_print_pgm_upper(nm);
-
-      TV.set_cursor(0, 4 * FONT_H);
-      TV.print(sel == 2 ? "> CURSOR:  " : "  CURSOR:  ");
-      nm = (const char *)pgm_read_word(&sm_cursors[tmp.cursor]);
-      tv_print_pgm_upper(nm);
-
-      TV.set_cursor(0, 5 * FONT_H);
-      TV.print(sel == 3 ? "> AUTORUN: " : "  AUTORUN: ");
-      TV.print((tmp.flags & SETTINGS_FLAG_AUTORUN)   ? "ON " : "OFF");
-
-      TV.set_cursor(0, 6 * FONT_H);
-      TV.print(sel == 4 ? "> BEEP:    " : "  BEEP:    ");
-      TV.print((tmp.flags & SETTINGS_FLAG_BOOT_BEEP) ? "ON " : "OFF");
-
-      TV.set_cursor(0, 7 * FONT_H);
-      TV.print(sel == 5 ? "> LOGO:    " : "  LOGO:    ");
-      TV.print((tmp.flags & SETTINGS_FLAG_LOGO)      ? "ON " : "OFF");
-
-      TV.set_cursor(0, 8 * FONT_H);
-      TV.print(sel == 6 ? "> COLOUR:  " : "  COLOUR:  ");   // start on the colour card's screen
-      TV.print((tmp.flags & SETTINGS_FLAG_COLOUR)    ? "ON " : "OFF");
-
-      TV.set_cursor(0, 9 * FONT_H);
-      TV.print(sel == 7 ? "> H-START: " : "  H-START: ");
-      TV.print((int)tmp.h_start); TV.print("  ");
-
-      TV.set_cursor(0, 10 * FONT_H);
-      TV.print(sel == 8 ? "> V-START: " : "  V-START: ");
-      TV.print((int)tmp.v_start); TV.print("  ");
-
-      TV.set_cursor(0, 11 * FONT_H);
-      TV.print("------------------------------");
-      TV.set_cursor(0, 12 * FONT_H);
-      TV.print("W/S:MOVE  SPC:CHANGE");
-      TV.set_cursor(0, 13 * FONT_H);
-      TV.print("A/D:NUDGE  ESC:SAVE&EXIT");
+      disp_text(0, 0, PSTR("    SETTINGS"));
+      disp_text(0, 1, sm_rule);
+      settings_row(2, sel == 0, PSTR("FONT:    "), (const char *)pgm_read_word(&sm_fonts[tmp.font]));
+      settings_row(3, sel == 1, PSTR("BLINK:   "), (const char *)pgm_read_word(&sm_blinks[tmp.blink]));
+      settings_row(4, sel == 2, PSTR("CURSOR:  "), (const char *)pgm_read_word(&sm_cursors[tmp.cursor]));
+      settings_row(5, sel == 3, PSTR("AUTORUN: "), (tmp.flags & SETTINGS_FLAG_AUTORUN)   ? PSTR("ON ") : PSTR("OFF"));
+      settings_row(6, sel == 4, PSTR("BEEP:    "), (tmp.flags & SETTINGS_FLAG_BOOT_BEEP) ? PSTR("ON ") : PSTR("OFF"));
+      settings_row(7, sel == 5, PSTR("LOGO:    "), (tmp.flags & SETTINGS_FLAG_LOGO)      ? PSTR("ON ") : PSTR("OFF"));
+      settings_row(8, sel == 6, PSTR("COLOUR:  "), (tmp.flags & SETTINGS_FLAG_COLOUR)    ? PSTR("ON ") : PSTR("OFF"));   // start on the colour card's screen
+      disp_text(disp_num(settings_row(9,  sel == 7, PSTR("H-START: "), PSTR("")), 9,  tmp.h_start), 9,  PSTR("  "));
+      disp_text(disp_num(settings_row(10, sel == 8, PSTR("V-START: "), PSTR("")), 10, tmp.v_start), 10, PSTR("  "));
+      disp_text(0, 11, sm_rule);
+      disp_text(0, 12, PSTR("W/S:MOVE  SPC:CHANGE"));
+      disp_text(0, 13, PSTR("A/D:NUDGE  ESC:SAVE&EXIT"));
 
       while (!keyboard.available());
       int k = kb_read();
@@ -4380,7 +4349,7 @@ settings_menu:
         g_settings = tmp;
         settings_save();
         settings_apply();
-        tv_home();
+        disp_clear();
         goto warmstart;
       }
     }
@@ -4388,24 +4357,32 @@ settings_menu:
 
 demos_menu:
   {
-    tv_clear();
-    TV.select_font(DISPLAY_FONT);
+    disp_clear();
+    disp_text(0, 0, PSTR("  BUILT-IN DEMOS"));
+    disp_text(0, 1, PSTR("W/S:MOVE  ENTER:RUN  ESC:EXIT"));
+    disp_text(0, 2, PSTR("------------------------------"));
 
-    uint8_t demos_sel = 0;
+    // As many as fit under the heading (all of them on the TV); the list scrolls. Only
+    // what changes is drawn again: the marker, or the whole list when it scrolls.
+    uint8_t demos_sel = 0, demos_top = 0, drawn_top = 0xFF, drawn_sel = 0;
     while(true) {
-      TV.set_cursor(0, 0);
-      TV.print("  BUILT-IN DEMOS");
-      TV.set_cursor(0, FONT_H);
-      TV.print("W/S:MOVE  ENTER:RUN  ESC:EXIT");
-      TV.set_cursor(0, 2 * FONT_H);
-      TV.print("------------------------------");
-
-      for(uint8_t di = 0; di < NUM_DEMOS; di++) {
-        TV.set_cursor(0, (di + 3) * FONT_H);
-        TV.print(di == demos_sel ? "> " : "  ");
-        tv_print_pgm_upper((const char *)pgm_read_word(&demo_names[di]));
-        TV.print("                ");  // clear line remainder
+      uint8_t shown = disp_rows() - 3;
+      if(demos_sel < demos_top) demos_top = demos_sel;
+      if(demos_sel >= demos_top + shown) demos_top = demos_sel - shown + 1;
+      if(demos_top != drawn_top) {
+        for(uint8_t i = 0; i < shown; i++) {
+          uint8_t di = demos_top + i, c = 0;
+          if(di < NUM_DEMOS) {
+            c = disp_text(0, i + 3, di == demos_sel ? PSTR("> ") : PSTR("  "));
+            c = disp_text(c, i + 3, (const char *)pgm_read_word(&demo_names[di]));
+          }
+          disp_blank(c, i + 3);
+        }
+      } else if(demos_sel != drawn_sel) {
+        disp_put(0, drawn_sel - demos_top + 3, ' ');
+        disp_put(0, demos_sel - demos_top + 3, '>');
       }
+      drawn_top = demos_top; drawn_sel = demos_sel;
 
       while(!keyboard.available());
       int k = kb_read();
@@ -4421,7 +4398,7 @@ demos_menu:
         goto warmstart;
       }
       else if(k == KEY_ESC) {
-        tv_home();
+        disp_clear();
         goto warmstart;
       }
     }

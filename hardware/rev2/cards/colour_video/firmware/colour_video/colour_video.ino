@@ -17,7 +17,7 @@
 // text cursor in the current colours, and moves it on (to the next row at the right edge,
 // scrolling at the bottom). Control codes:
 //   0x08 BS  cursor back one    0x0A LF  next row, column 0   0x0C FF  clear, cursor home
-//   0x0D CR  column 0           0x00 and other codes: ignored
+//   0x0D CR  column 0           0x0E     scroll down a row  0x00 and other codes: ignored
 // Commands, then their arguments. Coordinates are 16 bits (low byte first, signed), so a
 // line may run off the screen; what is off it isn't drawn.
 //   0x10 INK c         0x11 PAPER c       0x12 BORDER c      (colours 0-15)
@@ -33,6 +33,8 @@
 //        0x00 until it sees one. It is loaded at a line start, when no byte can be coming in.
 //   0x1E SPRITE x y m, 8 bytes  an 8 x 8 sprite, top row first, bit 7 on the left: its
 //        set pixels drawn as PEN m (0 clear, 1 set, 2 invert) would draw them
+//   0x1F BLOCK col row w m  w cells along a row: m 0 blanks them in the current colours,
+//        1 inverts their pixels (for a bar; the same again puts them back)
 // x is 0-255 and y 0-191, 0,0 at the top left; col 0-31 and row 0-23 are the 8 x 8 cells.
 // Setting a pixel (or inverting it) gives its cell the current colours, as on a ZX Spectrum.
 
@@ -168,6 +170,22 @@ static void scroll() {
     for (uint16_t i = sizeof attr - 32; i < sizeof attr; i++) attr[i] = colours;
 }
 
+static void scroll_down() {
+    for (uint16_t i = sizeof pix - 1; i >= 256; i--) pix[i] = pix[i - 256];
+    for (uint16_t i = 0; i < 256; i++) pix[i] = 0;
+    for (uint16_t i = sizeof attr - 1; i >= 32; i--) attr[i] = attr[i - 32];
+    for (uint16_t i = 0; i < 32; i++) attr[i] = colours;
+}
+
+static void block(uint8_t col, uint8_t row, uint8_t w, uint8_t m) {
+    if (row > 23) return;
+    for (; w && col < 32; w--, col++) {
+        uint8_t *p = &pix[row * 8 * 32 + col];
+        for (uint8_t i = 0; i < 8; i++, p += 32) *p = m ? *p ^ 0xFF : 0;
+        if (!m) attr[row * 32 + col] = colours;
+    }
+}
+
 static void new_row() {
     cur_col = 0;
     if (cur_row < 23) cur_row++; else scroll();
@@ -254,6 +272,7 @@ void loop() {
     case 0x0A: new_row(); break;
     case 0x0C: cls(colours); cur_col = cur_row = 0; break;
     case 0x0D: cur_col = 0; break;
+    case 0x0E: scroll_down(); break;
     case 0x10: colours = (colours & 0xF0) | (get() & 15); break;
     case 0x11: colours = (colours & 0x0F) | (get() & 15) << 4; break;
     case 0x12: border(get()); break;
@@ -295,6 +314,7 @@ void loop() {
             *p ^= shape == 1 ? 0xFF : shape == 2 ? 0x80 : i == 7 ? 0xFF : 0;
         break;
     }
+    case 0x1F: { uint8_t col = get(), row = get(), w = get(); block(col, row, w, get()); break; }
     default: break;   // 0x00 NOP, and anything unknown
     }
 }

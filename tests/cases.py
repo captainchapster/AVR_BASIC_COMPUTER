@@ -238,7 +238,7 @@ t('wordpro save load', W+'@key SAVED TEXT\n@esc\n@key s\n@esc\n@key n\n@esc\n@ke
 t('wordpro slot', W+'@key SAVED TEXT\n@esc\n@key s\n@esc\n@key q\nELIST', '\n0: 16 BYTES DATA\n')
 t('wordpro asks', W+'@key X\n@esc\n@key q\n@key n\n@key Y', '\nXY\n', env=SCREEN)
 t('wordpro not a document', 'B=5: EWRITE 0,B\n'+W+'@esc\n@key l', 'NO DOCUMENT THERE', env=SCREEN)
-t('wordpro replace program', '10 PRINT 1\nESAVE\n'+W+'@key X\n@esc\n@key s', 'SLOT HOLDS A PROGRAM. REPLACE? Y/N', env=SCREEN)
+t('wordpro replace program', '10 PRINT 1\nESAVE\n'+W+'@key X\n@esc\n@key s', 'A PROGRAM IS THERE. REPLACE? Y/N', env=SCREEN)
 t('wordpro keeps program', '10 PRINT "KEPT"\n'+W+'@key HELLO\n@esc\n@key q\n@key y'+R, '\nKEPT\n')
 t('wordpro no memory', f'10 DIM A({2750 if FILEIO else 3300})\nRUN\n'+W, '\nOUT OF MEMORY\n')
 t('jukebox tunes', 'DEMOS\n@key '+'s'*15+'\n@enter\n@key 9\n@wait 2000\n',

@@ -120,17 +120,43 @@ COLOUR_CASES = [
      'PRINT A;"/";B;"/";C;"/";D;"/";POINT(300,10)\nSPRITE 1,200,150,2\nPRINT POINT(207,157)\n',   # 22 rows: no scrolling
      ['\n1/0/1/0/0\nREADY.', 'PRINT POINT(207,157)\n0\nREADY.'],
      [((240, 180), 15), ((241, 180), 0), ((200, 150), 0), ((207, 157), 0)]),
+    # The full-screen tools draw on the console's screen: here the card's 32 x 24
+    ('colour help', 'SCREEN 1\nHELP\n@key sss\n@wait 1000\n',
+     ['THE CONSOLE IS\nON THE COLOUR SCREEN', '<COLOUR SCREEN>\n== VARIABLES & I/O ========\n',
+      'RESTORE  RESET DATA POINTER\nSPC/S:NEXT  W:PREV  ESC:EXIT\nPAGE 4 OF 6'], [], 15),
+    ('colour settings', 'SCREEN 1\nSETTINGS\n@key ss\n@wait 500\n',
+     ['<COLOUR SCREEN>\n    SETTINGS\n', '\n> CURSOR:  UNDER\n', '\nA/D:NUDGE  ESC:SAVE&EXIT'], [], 15),
+    ('colour demos scroll', 'SCREEN 1\nDEMOS\n@key ' + 's' * 23 + '\n@wait 2000\n',   # 21 rows of the 25
+     ['<COLOUR SCREEN>\n  BUILT-IN DEMOS\nW/S:MOVE  ENTER:RUN  ESC:EXIT\n------------------------------\n  KALEIDOSCOPE\n',
+      '\n> ARTILLERY\n'], [], 25),
+    ('colour wordpro', 'SCREEN 1\nWORDPRO\n@key The quick brown fox jumps over the lazy dog and runs off.\n@wait 1000\n',
+     ['\nTHE QUICK BROWN FOX JUMPS OVER\nTHE LAZY DOG AND RUNS OFF.'], [], 20),
+    ('colour wordpro out', 'SCREEN 1\nWORDPRO\n@key AB\n@esc\n@key q\n@key y\n@wait 500\nPRINT "BACK"\n',
+     ['<COLOUR SCREEN>\n', 'PRINT "BACK"\nBACK\nREADY.'], []),
+    # Back up past the top: the card scrolls its screen down (0x0E) and WORDPRO draws one row
+    ('colour wordpro scroll', 'SCREEN 1\nWORDPRO\n' + ''.join('@key L%d\n@enter\n' % i for i in range(30)) + '@up\n' * 26 + '@wait 1500\n',
+     ['<COLOUR SCREEN>\n' + '?' * 32 + '\n?4\n' + ''.join('L%d\n' % i for i in range(5, 26)) + 'ESC:MENU'], [], 40),
+    ('colour sheet', 'SCREEN 1\nSHEET\n@key 12\n@enter\n@key 30\n@enter\n@wait 1000\n',
+     ['<COLOUR SCREEN>\nA3'], [], 20),
+    ('colour sprite editor', 'SCREEN 1\nSEDIT 1\n@key  d \n@wait 300\n@enter\nSPRITE 1,0,180\nPRINT POINT(0,180);POINT(1,180);POINT(2,180)\n',
+     ['POINT(2,180)\n110\nREADY.'], [((0, 180), 7), ((2, 180), 0)]),
+    ('colour logo at power-on', 'SETTINGS\nsssss s \x1b\n@wait 300\n@reset\n@wait 10\n',   # LOGO and COLOUR on
+     ['<COLOUR SCREEN>\n', '      AVR BASIC COMPUTER      ', '         ATMEGA 1284P         ', '      * PRESS ANY KEY *       '],
+     [((100, 28), 11), ((100, 40), 15), ((100, 84), 15), ((100, 148), 11)], 9),
     ('colour back to the tv', 'SCREEN 1\nSCREEN 0\nPRINT "ON THE TV"\nINK 99\n',
      ['ON THE TV\nREADY.', 'INK 99\nVALUE OUT OF RANGE'], []),
 ]
 
 
 def colour_check(case):
-    name, script, must, pixels = case
+    # A fifth field stops the run after that many emulated seconds, inside a full-screen
+    # tool, which waits for keys: the run would otherwise go on until BASIC's prompt.
+    name, script, must, pixels = case[:4]
+    stop = case[4] if len(case) > 4 else None
     shot = os.path.join(run.BUILD if hasattr(run, 'BUILD') else os.path.dirname(EMU), f'colour-{abs(hash(name))}.bmp')
-    e = subprocess.run([EMU, '--headless', '--colour-shot', shot], input=script.encode(), capture_output=True,
-                       timeout=180).stdout.decode('latin1').replace('\r', '')
-    bad = [m for m in must if m not in e] + [n for n in ('<COLOUR CARD LOST', '<TIMEOUT>') if n in e]
+    e = subprocess.run([EMU, '--headless', '--colour-shot', shot] + (['--timeout', str(stop)] if stop else []),
+                       input=script.encode(), capture_output=True, timeout=180).stdout.decode('latin1').replace('\r', '')
+    bad = [m for m in must if m not in e] + [n for n in ('<COLOUR CARD LOST', '<TIMEOUT>') if n in e and not (stop and n == '<TIMEOUT>')]
     if pixels:
         with open(shot, 'rb') as f:
             b = f.read()

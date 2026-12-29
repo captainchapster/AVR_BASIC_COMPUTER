@@ -8,8 +8,8 @@
 // Documents are saved in EEPROM slots in the EWRITE format (EE_DATA_MARK, a
 // 2-byte length, then the data), so ELIST, ESLOT() and ELEN() see them as data.
 
-#define APP_COLS   (TV.hres() / FONT_W)
-#define APP_ROWS   (TV.vres() / FONT_H)
+#define APP_COLS   disp_tcols()   // the screen in use, the TV or the colour card
+#define APP_ROWS   disp_rows()
 #define APP_NONE   0xFFFF
 #define APP_ENTER  0x0D
 #define APP_DOWN   0x0A
@@ -17,50 +17,12 @@
 
 // ---- Screen and keyboard ---------------------------------------------------
 
-static void app_putc(uint8_t col, uint8_t row, unsigned char c)
-{
-  if(c >= 'a' && c <= 'z') c -= 32;
-  if(c < 32 || c > 126) c = ' ';
-  TV.print_char(col * FONT_W, row * FONT_H, c);   // draws the whole cell, background too
-}
-
-// Fill w character cells from col,row with colour c (BLACK, or INVERT to swap
-// black and white), a row of pixels at a time: much faster than characters.
-static void app_fill(uint8_t col, uint8_t row, uint8_t w, uint8_t c)
-{
-  uint16_t x0 = col * FONT_W, x1 = x0 + w * FONT_W;
-  for(uint8_t y = row * FONT_H; y < (row + 1) * FONT_H; y++) TV.draw_row(y, x0, x1, c);
-}
-
-// Print PROGMEM text at col,row and return the column after it.
-static uint8_t app_text(uint8_t col, uint8_t row, const char *p)
-{
-  char c;
-  while((c = pgm_read_byte(p++))) app_putc(col++, row, c);
-  return col;
-}
-
-static uint8_t app_num(uint8_t col, uint8_t row, long n)
-{
-  char b[12];
-  uint8_t i = 0;
-  if(n < 0) { app_putc(col++, row, '-'); n = -n; }
-  do { b[i++] = '0' + n % 10; n /= 10; } while(n);
-  while(i) app_putc(col++, row, b[--i]);
-  return col;
-}
-
-// Clear the rest of the row from col.
-static void app_blank(uint8_t col, uint8_t row)
-{
-  if(col < APP_COLS) app_fill(col, row, APP_COLS - col, BLACK);
-}
-
-// Invert w character cells from col,row: a bar, or the cursor.
-static void app_invert(uint8_t col, uint8_t row, uint8_t w)
-{
-  app_fill(col, row, w, INVERT);
-}
+// Drawing goes through display.ino, to the screen in use.
+#define app_putc(col, row, c)  disp_put(col, row, c)
+#define app_text(col, row, p)  disp_text(col, row, p)
+#define app_num(col, row, n)   disp_num(col, row, n)
+#define app_blank(col, row)    disp_blank(col, row)
+#define app_invert(col, row, w) disp_block(col, row, w, true)   // a bar, or the cursor
 
 static bool app_key_waiting(void)
 {
@@ -157,8 +119,8 @@ static long app_save_begin(const char *magic, uint16_t n)
   }
   uint8_t first = ee_read(base);
   if(first != 0x00 && first != 0xFF && !app_slot_is(base, magic, &len)) {
-    if(!app_yes(first == EE_DATA_MARK ? PSTR("SLOT HOLDS OTHER DATA. REPLACE? Y/N")
-                                      : PSTR("SLOT HOLDS A PROGRAM. REPLACE? Y/N")))
+    if(!app_yes(first == EE_DATA_MARK ? PSTR("OTHER DATA THERE. REPLACE? Y/N")
+                                      : PSTR("A PROGRAM IS THERE. REPLACE? Y/N")))
       return -1;
   }
   unsigned char head[6] = { EE_DATA_MARK, (unsigned char)((n + 3) & 0xFF), (unsigned char)((n + 3) >> 8),
@@ -312,12 +274,12 @@ static void wp_show(wp_t *w, uint16_t lo, uint16_t same, int delta)
   // again, then draw the title and the one new row.
   if(old[0] != APP_NONE - 1 && w->rows > 1) {
     if(w->start[0] == old[1] && old[1] < lo) {           // down: the screen moves up
-      TV.shift(FONT_H, UP);
+      disp_shift(true);
       memmove(old, old + 1, w->rows * sizeof(old[0]));
       old[w->rows - 1] = APP_NONE - 1;                     // where the status line was
       app_title(PSTR("WORDPRO"));
     } else if(w->start[1] == old[0] && old[0] < lo) {    // up: the screen moves down
-      TV.shift(FONT_H, DOWN);
+      disp_shift(false);
       memmove(old + 1, old, (w->rows - 1) * sizeof(old[0]));
       old[0] = APP_NONE - 1;                               // where the title was
       app_title(PSTR("WORDPRO"));
@@ -399,7 +361,7 @@ static void wp_words(wp_t *w)
 // The menu. Returns true to leave WORDPRO.
 static bool wp_menu(wp_t *w)
 {
-  int k = app_ask(PSTR("S:SAVE L:LOAD N:NEW W:WORDS Q:QUIT"));
+  int k = app_ask(PSTR("S)AVE L)OAD N)EW W)ORDS Q)UIT"));
   if((k == 'Q' || k == 'N' || k == 'L') && w->dirty && !app_yes(PSTR("NOT SAVED. ARE YOU SURE? Y/N")))
     return false;
   if(k == 'Q') return true;
@@ -442,7 +404,7 @@ static bool app_wordpro(void)
 
   w.cur_r = 0xFF;
 
-  TV.clear_screen();
+  disp_clear();
   app_title(PSTR("WORDPRO"));
   wp_redraw_all(&w);
   wp_cursor_show(&w);
@@ -813,7 +775,7 @@ static void sh_draw_cell(sh_t *s, uint8_t c, uint8_t r)
     if(n > SH_W) { memset(b, '#', SH_W); n = 0; }
     memcpy(b + SH_W - n, t, n);
   }
-  app_fill(x, y, SH_W, BLACK);
+  disp_block(x, y, SH_W, false);
   for(uint8_t i = 0; i < SH_W; i++) if(b[i] != ' ') app_putc(x + i, y, b[i]);
 }
 
@@ -944,7 +906,7 @@ static void sh_load(sh_t *s)
 // The menu. Returns true to leave SHEET.
 static bool sh_menu(sh_t *s)
 {
-  int k = app_ask(PSTR("S:SAVE L:LOAD N:NEW Q:QUIT"));
+  int k = app_ask(PSTR("S)AVE L)OAD N)EW Q)UIT"));
   if((k == 'Q' || k == 'N' || k == 'L') && s->dirty && !app_yes(PSTR("NOT SAVED. ARE YOU SURE? Y/N")))
     return false;
   if(k == 'Q') return true;
@@ -973,7 +935,7 @@ static bool app_sheet(void)
   uint8_t en = 0;
   bool editing = false;
 
-  TV.clear_screen();
+  disp_clear();
   sh_draw_all(&s);
   uint8_t br = APP_ROWS - 1;
   bool lines = true;           // the top and bottom lines need drawing
@@ -1006,7 +968,7 @@ static bool app_sheet(void)
       // Typing and Backspace change only the end of the entry line: draw just that,
       // so fast typing keeps up
       if(k == APP_BS) {
-        if(en) { en--; app_fill(2 + en, br, 2, BLACK); app_invert(2 + en, br, 1); }
+        if(en) { en--; disp_block(2 + en, br, 2, false); app_invert(2 + en, br, 1); }
         lines = false;
         continue;
       }
