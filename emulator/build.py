@@ -5,7 +5,8 @@
 
 The firmware is compiled from AVR_BASIC_COMPUTER.ino with arduino-cli, exactly
 as for the real board, so the emulator always runs the current sketch. So is the
-colour video card's (hardware/rev2/cards/colour_video/firmware), into card.elf.
+colour video card's (hardware/rev2/cards/colour_video/firmware), into card.elf, and the
+sound card's (hardware/rev2/cards/sound/firmware), into sound.elf.
 """
 import argparse, glob, os, shutil, subprocess, sys
 
@@ -79,9 +80,21 @@ def build_card():
     shutil.copyfile(card.firmware(), os.path.join(BUILD, 'card.elf'))
 
 
+SOUND_FIRMWARE = os.path.join(ROOT, 'hardware', 'rev2', 'cards', 'sound', 'firmware')
+
+
+def build_sound():
+    """The sound card's firmware, for the card on the emulated system bus (F4)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('sound_run', os.path.join(SOUND_FIRMWARE, 'run.py'))
+    snd = importlib.util.module_from_spec(spec); spec.loader.exec_module(snd)
+    print('Compiling the sound card firmware...')
+    shutil.copyfile(snd.firmware(), os.path.join(BUILD, 'sound.elf'))
+
+
 def build_emulator():
     gxx, bindir = find_gxx()
-    sources = [os.path.join(HERE, f) for f in ('main.cpp', 'machine.h', 'avr.h', 'colourcard.h')]
+    sources = [os.path.join(HERE, f) for f in ('main.cpp', 'machine.h', 'avr.h', 'colourcard.h', 'soundcard.h')]
     if os.path.exists(EXE) and os.path.getmtime(EXE) > max(map(os.path.getmtime, sources)):
         return
     print('Compiling the emulator...')
@@ -99,6 +112,7 @@ def main():
     os.makedirs(BUILD, exist_ok=True)
     build_firmware()
     build_card()
+    build_sound()
     build_emulator()
     print('Built', EXE)
     if a.run:

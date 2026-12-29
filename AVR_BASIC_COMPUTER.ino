@@ -82,6 +82,8 @@ boolean use_ecard = false; // set at runtime: true = external SPI EEPROM, false 
 // The colour video card (colour.ino) keeps its state in GPIOR0 too
 #define COL_FITTED 0x02          // found on the system bus
 #define COL_SCREEN 0x04          // it is the display: chosen at power-on (TVout is then never started)
+// and so does the sound card (sound.ino)
+#define SND_FITTED 0x08          // found on the system bus at power-on
 // Slot layout: last 4 bytes of usable area = [magic][slot_count][0x00][0x00]
 // External usable area: 0..(8192-5), header at (8192-4)..(8192-1)
 // Internal usable area: 0..(SETTINGS_ADDR-5), header at (SETTINGS_ADDR-4)..(SETTINGS_ADDR-1)
@@ -1377,6 +1379,10 @@ static const unsigned char keywords[] PROGMEM = {
   'B','O','R','D','E','R'+0x80,
   'T','I','M','E'+0x80,
   'D','A','T','E'+0x80,
+  'S','O','U','N','D'+0x80,
+  'P','L','A','Y'+0x80,
+  'E','N','V','E','L','O','P','E'+0x80,
+  'Q','U','I','E','T'+0x80,
   0
 };
 
@@ -1421,6 +1427,7 @@ enum {
   KW_WORDPRO, KW_SHEET,
   KW_INK, KW_PAPER, KW_BORDER,
   KW_TIME, KW_DATE,
+  KW_SOUND, KW_PLAY, KW_ENVELOPE, KW_QUIET,
   KW_DEFAULT /* always the final one*/
 };
 
@@ -1488,6 +1495,7 @@ static const unsigned char func_tab[] PROGMEM = {
   'Y','E','A','R'+0x80,
   'P','I','X','W'+0x80,
   'P','I','X','H'+0x80,
+  'P','L','A','Y','I','N','G'+0x80,
 #ifdef ENABLE_EEPROM
   'E','S','L','O','T'+0x80,
   'E','S','I','Z','E'+0x80,
@@ -1521,13 +1529,14 @@ static const unsigned char func_tab[] PROGMEM = {
 #define FUNC_YEAR    23
 #define FUNC_PIXW    24
 #define FUNC_PIXH    25
+#define FUNC_PLAYING 26
 #ifdef ENABLE_EEPROM
-#define FUNC_ESLOT   26
-#define FUNC_ESIZE   27
-#define FUNC_ELEN    28
-#define FUNC_UNKNOWN 29
+#define FUNC_ESLOT   27
+#define FUNC_ESIZE   28
+#define FUNC_ELEN    29
+#define FUNC_UNKNOWN 30
 #else
-#define FUNC_UNKNOWN 26
+#define FUNC_UNKNOWN 27
 #endif
 
 // Functions that return a string
@@ -1747,6 +1756,16 @@ static short int clock_value(uint8_t which);
 static bool disp_start(void);
 static void tv_start(void);
 static bool key_held(void);
+static uint8_t snd_xfer(uint8_t b);
+static void snd_find(void);
+static bool snd_byte(uint8_t b);
+static bool snd_word(uint16_t v);
+static void snd_stop(void);
+static bool snd_note(uint8_t cmd, uint8_t v, uint16_t f, uint16_t ms, uint8_t vol);
+static uint8_t snd_status(void);
+static short int snd_playing(short int v);
+static bool sound_stmt(uint8_t kw, bool *brk);
+static bool snd_tone(uint16_t freq, uint16_t ms);
 
 static int inchar(void);
 static int kb_read(void);
@@ -1808,6 +1827,7 @@ enum {
   ERR_NOCARD,
   ERR_NOCOLOUR,
   ERR_NOCLOCK,
+  ERR_NOSOUND,
 };
 static const char err_msgs[] PROGMEM =
   "SYNTAX ERROR\0"
@@ -1846,7 +1866,8 @@ static const char err_msgs[] PROGMEM =
   "DATA DOES NOT MATCH\0"
   "NO MEMORY CARD\0"
   "NO COLOUR CARD\0"
-  "NO CLOCK\0";
+  "NO CLOCK\0"
+  "NO SOUND CARD\0";
 static unsigned char *err_pos;   // where in the text the error was found
 
 // Record an error. The first one wins, as later ones are usually a consequence.
@@ -2429,9 +2450,7 @@ qwhat:
   fail(ERR_SYNTAX);
 
 report:
-#ifdef ENABLE_TONES
-  TV.noTone();
-#endif
+  snd_stop();
   if(g_cur_x > 0) line_terminator();   // after PRINT ...;
   print_error();
   if(current_line != NULL)
@@ -2455,9 +2474,7 @@ report:
   goto warmstart;
 
 do_break:
-#ifdef ENABLE_TONES
-  TV.noTone();
-#endif
+  snd_stop();
   if(g_cur_x > 0) line_terminator();
   printmsgNoNL(breakmsg);
   if(current_line != NULL && current_line != program_end) {
@@ -2668,6 +2685,17 @@ interperateAtTxtpos:
   case KW_DATE:
     // TIME h,m[,s] / DATE d,m,y: set the clock chip (clock.ino)
     if(!clock_stmt(table_index == KW_DATE)) goto qwhat;   // its own error, if it gave one, comes first
+    goto run_next_statement;
+  case KW_SOUND:
+  case KW_PLAY:
+  case KW_ENVELOPE:
+  case KW_QUIET:
+    // the sound card (sound.ino); SOUND uses the speaker without it
+    {
+      bool brk;
+      if(!sound_stmt(table_index, &brk)) goto qwhat;   // its own error, if it gave one, comes first
+      if(brk) goto do_break;
+    }
     goto run_next_statement;
   case KW_CLS:
     goto cls;
@@ -3698,6 +3726,7 @@ rseed:
   }
 
 tonestop:
+  if(GPIOR0 & SND_FITTED) { if(!snd_tone(0, 0)) goto do_break; goto run_next_statement; }
 #ifdef ENABLE_TONES
   TV.noTone();
 #endif
@@ -3728,6 +3757,11 @@ tonegen:
     if(expression_error)
       goto qwhat;
 
+    if(GPIOR0 & SND_FITTED) {   // the sound card's voice 0 (sound.ino)
+      if(!snd_tone(freq > 0 && duration > 0 ? freq : 0, duration > 0 ? duration : 0)) goto do_break;
+      if(alsoWait && duration > 0 && wait_ms(duration)) goto do_break;
+      goto run_next_statement;
+    }
 #ifdef ENABLE_TONES
     if( freq <= 0 || duration <= 0 )
       TV.noTone();            // TONEW 0,ms is a rest
@@ -4253,7 +4287,7 @@ help_menu:
       "DATA v[,v...]  READ v[,v...]\n"
       "RESTORE  reset DATA pointer";
     static const char hp4[] PROGMEM =
-      "== DISPLAY, SOUND, CLOCK ==\n"
+      "== DISPLAY & CLOCK ========\n"
       "CLS           clear screen\n"
       "LOCATE row,col  set cursor\n"
       "PIXEL x,y [,v]  POINT(x,y)\n"
@@ -4267,13 +4301,31 @@ help_menu:
       "INK c PAPER c BORDER c 0-15\n"
       "  (on the colour card)\n"
       "\n"
+      "TIME h,m[,s]  DATE d,m,y\n"
+      "TIME$ DATE$ HOUR() MINUTE()\n"
+      "SECOND() DAY() MONTH() YEAR()";
+    static const char hp_snd[] PROGMEM =
+      "== SOUND ==================\n"
       "TONE f,ms    start tone\n"
       "TONEW f,ms   play & wait\n"
       "NOTONE       stop tone\n"
       "\n"
-      "TIME h,m[,s]  DATE d,m,y\n"
-      "TIME$ DATE$ HOUR() MINUTE()\n"
-      "SECOND() DAY() MONTH() YEAR()";
+      "Sound card: 4 voices, v 0-3\n"
+      "SOUND v,f,ms[,vol]  queue a\n"
+      "  note: f 0 rest, vol 0-15\n"
+      "PLAY v,A$  a tune in A$:\n"
+      "  C-B, then # + - len .\n"
+      "  R rest  O n octave  < >\n"
+      "  L n length (4 quarter)\n"
+      "  T n tempo  V n volume\n"
+      "  PLAY 0,\"T120 L8 CDEG>C4\"\n"
+      "ENVELOPE v,wave,a,d,s,r\n"
+      "  wave 0 square 1 triangle\n"
+      "  2 sawtooth 3 noise\n"
+      "  a d r ms, s level 0-15\n"
+      "QUIET        stop them all\n"
+      "PLAYING(v)   1 while v plays\n"
+      "TONE plays on voice 0.";
     static const char hp5[] PROGMEM =
       "== SPRITES & EEPROM =======\n"
       "SDEF n,hex8  define sprite\n"
@@ -4291,9 +4343,9 @@ help_menu:
       "ELIST n         list slot n\n"
       "Pin9: H=ext(8KB) L=int(4KB)";
     static const char * const help_pages[] PROGMEM = {
-      hp0, hp1, hp2, hp3, hp4, hp5
+      hp0, hp1, hp2, hp3, hp4, hp_snd, hp5
     };
-    const uint8_t N_PAGES = 6;
+    const uint8_t N_PAGES = 7;
 
     uint8_t pg = 0;
 

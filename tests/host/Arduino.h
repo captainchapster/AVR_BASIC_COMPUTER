@@ -36,6 +36,8 @@ extern volatile uint8_t UCSR0A,UCSR0B,UDR0;   // the keyboard's USART: the rig h
 #define PB1 1
 #define PB2 2
 #define PD6 6
+#define PB3 3
+#define PC3 3
 // The TWI (I2C) unit: writing TWCR does the step at once (main.cpp), with a DS1307 on the
 // bus when the RTC environment variable gives it a time
 struct TwiCr { uint8_t v = 0; TwiCr &operator=(uint8_t x); TwiCr &operator|=(uint8_t x) { return *this = v | x; } operator uint8_t() const { return v; } };

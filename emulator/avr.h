@@ -1,4 +1,6 @@
 // ATmega1284p emulator: the CPU and the parts of the chip the BASIC computer uses.
+// With m328 set it is an ATmega328P (the sound card's): the same peripherals at the same
+// addresses, without port A, with 2 KB of RAM and its own interrupt vector numbers.
 //
 // Every instruction is counted in clock cycles, so timers, interrupts and
 // TVout's screen drawing take exactly as long as on the real chip.
@@ -81,13 +83,14 @@ struct Avr {
 
     // Board hooks
     struct Board *board = nullptr;
+    bool m328 = false;          // an ATmega328P (set before reset)
 
     enum : uint16_t {
         PINA = 0x20, DDRA, PORTA, PINB, DDRB, PORTB, PINC, DDRC, PORTC, PIND, DDRD, PORTD,
-        TIFR0 = 0x35, TIFR1, TIFR2, EECR = 0x3F, EEDR, EEARL, EEARH, GTCCR = 0x43,
+        TIFR0 = 0x35, TIFR1, TIFR2, PCIFR = 0x3B, EECR = 0x3F, EEDR, EEARL, EEARH, GTCCR = 0x43,
         TCCR0A = 0x44, TCCR0B, TCNT0, OCR0A, OCR0B,
         SPCR = 0x4C, SPSR, SPDR, RAMPZ = 0x5B, SPL = 0x5D, SPH, SREG,
-        TIMSK0 = 0x6E, TIMSK1, TIMSK2, ADCL = 0x78, ADCH, ADCSRA, ADMUX = 0x7C,
+        PCICR = 0x68, PCMSK0 = 0x6B, TIMSK0 = 0x6E, TIMSK1, TIMSK2, ADCL = 0x78, ADCH, ADCSRA, ADMUX = 0x7C,
         TCCR1A = 0x80, TCCR1B, TCNT1L = 0x84, TCNT1H, ICR1L, ICR1H, OCR1AL, OCR1AH, OCR1BL, OCR1BH,
         TCCR2A = 0xB0, TCCR2B, TCNT2, OCR2A, OCR2B,
         TWBR = 0xB8, TWSR, TWAR, TWDR, TWCR,
@@ -98,7 +101,7 @@ struct Avr {
 
     void reset() {
         memset(d, 0, 0x100);
-        d[SPL] = 0xFF; d[SPH] = 0x40;   // RAMEND
+        d[SPL] = 0xFF; d[SPH] = m328 ? 0x08 : 0x40;   // RAMEND
         pc = 0; int_inhibit = false;
         t1cnt = 0; pre0 = pre1 = pre2 = 0; oc2a = oc2b = false;
         ocr1a_act = ocr1b_act = 0; oc1a = true;
@@ -181,6 +184,14 @@ struct Avr {
     void tick(int n);
     void step();
     void spi_slave_byte(uint8_t in);
+    // An input of port B..D changed from outside (old and new levels): sets the pin change flag
+    void pin_change(int port, uint8_t old, uint8_t now) {
+        int bank = port - 1;   // PCINT0 is port A on the 1284P, B on the 328P
+        if (!m328) bank = port;
+        if (bank < 0 || bank > 3) return;
+        uint8_t mask = d[bank == 3 ? 0x73 : PCMSK0 + bank];   // PCMSK3 is apart from the others
+        if ((old ^ now) & mask) d[PCIFR] |= 1 << bank;
+    }
     void run_until(uint64_t target) { while (cyc < target) step(); }
 };
 
@@ -270,7 +281,7 @@ inline void Avr::io_wr(uint16_t a, uint8_t v) {
         d[a + 2] ^= v; port_changed((a - PINA) / 3); return;
     case DDRA: case PORTA: case DDRB: case PORTB: case DDRC: case PORTC: case DDRD: case PORTD:
         d[a] = v; port_changed((a - PINA) / 3); return;
-    case TIFR0: case TIFR1: case TIFR2: d[a] &= ~v; return;
+    case TIFR0: case TIFR1: case TIFR2: case PCIFR: d[a] &= ~v; return;
     case GTCCR:   // TSM holds timers 0-2 (their prescalers reset) until it is cleared, so they start together
         if (v & 1) pre0 = pre1 = 0;
         if (v & 2) pre2 = 0;
@@ -356,6 +367,7 @@ inline void Avr::io_wr(uint16_t a, uint8_t v) {
 
 inline int Avr::pending_vector() {
     uint8_t f;
+    if ((f = d[PCIFR] & d[PCICR] & 0x0F)) return f & 1 ? 4 : f & 2 ? 5 : f & 4 ? 6 : 7;   // PCINT0-3
     if ((f = d[TIFR2] & d[TIMSK2] & 7)) return f & 2 ? 9 : f & 4 ? 10 : 11;
     if ((f = d[TIFR1] & d[TIMSK1] & 0x27)) return f & 0x20 ? 12 : f & 2 ? 13 : f & 4 ? 14 : 15;
     if ((f = d[TIFR0] & d[TIMSK0] & 7)) return f & 2 ? 16 : f & 4 ? 17 : 18;
@@ -371,6 +383,7 @@ inline int Avr::pending_vector() {
 
 inline void Avr::enter_interrupt(int v) {
     switch (v) {   // flags that the hardware clears when it runs the handler
+    case 4: case 5: case 6: case 7: d[PCIFR] &= ~(1 << (v - 4)); break;
     case 9: d[TIFR2] &= ~2; break; case 10: d[TIFR2] &= ~4; break; case 11: d[TIFR2] &= ~1; break;
     case 12: d[TIFR1] &= ~0x20; break; case 13: d[TIFR1] &= ~2; break;
     case 14: d[TIFR1] &= ~4; break; case 15: d[TIFR1] &= ~1; break;
@@ -381,6 +394,10 @@ inline void Avr::enter_interrupt(int v) {
     }
     push_pc(pc);
     flag(I, 0);
+    // The vectors here are the 1284P's. The 328P has no INT2 or PCINT3, so its vectors from
+    // the timers on are 2 earlier (its pin changes 1); its ADC and EEPROM come before the
+    // analog comparator.
+    if (m328) v = v == 24 ? 21 : v == 25 ? 22 : v >= 9 ? v - 2 : v >= 4 ? v - 1 : v;
     pc = v * 2;
     cyc += 5;
     tick(5);
