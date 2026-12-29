@@ -39,8 +39,8 @@ PLACE = {
     # back edge, left to right: power, keyboard, video, user port, ISP, system bus
     'J1': (15, 13, 270), 'SW2': (28, 4, 180), 'D1': (22, 13, 0), 'U2': (19, 38, 0),
     'C6': (5, 33, 0), 'C9': (7, 26, 0), 'C7': (5, 40, 0), 'C8': (24, 45, 0),
-    'J3': (43, 6, 0), 'R5': (34, 21, 0), 'R6': (34, 25, 0),
-    'J2': (61, 5, 0), 'R3': (70, 12, 0), 'R4': (70, 16, 0),
+    'J3': (43, 9.31, 0), 'R5': (34, 21, 0), 'R6': (34, 25, 0),
+    'J2': (61, 14.7, 0), 'R3': (70, 12, 0), 'R4': (70, 16, 0),
     # (the user port and the ISP header are right-angle, so their plugs go in from behind the case;
     # the expansion card sits over them, on posts H5-H8, plugged onto the system bus J10)
     'J11': (89, 10.1, 90),
@@ -64,31 +64,41 @@ PLACE = {
     'SW1': (124, 92, 0), 'R2': (128, 84, 0), 'D2': (141, 95, 0),
     # right edge: the joystick, its flange 1.2 mm past the board edge to sit against the case wall,
     # with the shell through the wall; its pull-ups next to the PA pins
-    'J4': (153.2, 80, 90), 'RN1': (104, 62, 0),
+    'J4': (153.2, 80, 90),
+    'R17': (110, 58.0, 0), 'R18': (110, 61.5, 0), 'R19': (110, 65.0, 0), 'R20': (110, 68.5, 0), 'R21': (110, 72.0, 0), 'R22': (110, 75.5, 0), 'R23': (110, 79.0, 0),
     'H1': (4, 4, 0), 'H2': (W - 4, 4, 0), 'H3': (4, H - 4, 0), 'H4': (W - 4, H - 4, 0),
     'H5': (81.5, 4.5, 0), 'H6': (146.5, 4.5, 0), 'H7': (105.5, 39.5, 0), 'H8': (146.5, 39.5, 0),
 }
 
 # Reference text moved off pads: ref -> offset from the footprint origin (before rotation), mm
 REF_AT = {'C4': (2.5, 2.6), 'C5': (2.5, 2.6), 'C14': (1.0, 3.6), 'C12': (2.5, -2.6), 'C3': (2.5, -2.6),
-          'C8': (1.25, 4.6), 'D1': (5.08, 2.4), 'J2': (0, 8.5), 'J3': (-4.5, 8.0),
+          'C8': (1.25, 4.6), 'D1': (5.08, 2.4), 'J2': (0, -9.0),
           'C13': (2.5, 2.8), 'U2': (-3.0, 0), 'SW3': (2.0, -3.6), 'C15': (6.6, 0), 'J9': (-4.6, 0), 'U1': (7.62, 24.13)}
 REF_AT.update({p.ref: (5.08, 0) for p in design.PARTS if p.fp == design.R_AX})   # resistors: inside the body
 # Chips drawn in their sockets in the 3D view: footprint -> (model, height above the board)
 CHIP_MODELS = {'Package_DIP:DIP-40_W15.24mm_Socket': ('DIP-40_W15.24mm', 3.2),
                'Package_DIP:DIP-8_W7.62mm_Socket': ('DIP-8_W7.62mm', 3.2)}
+# More models, from ../3d (tools/gen_3d.py): ref -> [(model, (x, y, z) offset in the model's mm)].
+# replace: refs whose own model is dropped (KiCad has none for the volume knob, only its name)
+MODEL_DIR = '${KIPRJMOD}/3d/'
+EXTRA_MODELS = {'H1': [('M3_Screw_Top', (0, 0, 0))], 'H2': [('M3_Screw_Top', (0, 0, 0))],
+                'H3': [('M3_Screw_Top', (0, 0, 0))], 'H4': [('M3_Screw_Top', (0, 0, 0))],
+                'H5': [('M3_Standoff_11mm', (0, 0, 0))], 'H6': [('M3_Standoff_11mm', (0, 0, 0))],
+                'H7': [('M3_Standoff_11mm', (0, 0, 0))], 'H8': [('M3_Standoff_11mm', (0, 0, 0))],
+                'U2': [('M3_Screw_Nut_TO220', (2.54, 16.66, 0))],
+                'RV1': [('Potentiometer_Alps_RK09K_Single_Horizontal', (0, 0, 0))]}
+REPLACE_MODELS = {'RV1'}
 
 # Silkscreen captions: (text, x, y, size, layer)
 CAPTIONS = [
     ('AVR BASIC COMPUTER', 122, 46, 2.5, 'F.SilkS'), ('REV 2.0 DRAFT  ' + design.DATE, 122, 50, 1.2, 'F.SilkS'),
     ('9V DC (7.5-12V)', 15, 16.6, 1.0, 'F.SilkS'), ('POWER', 28, 9.0, 1.0, 'F.SilkS'), ('KEYBOARD', 43, 0.0, 0.0, None),
-    ('VIDEO', 61, 18.3, 1.0, 'F.SilkS'), ('USER PORT', 97.9, 13.4, 1.0, 'F.SilkS'), ('ISP', 120.1, 16.6, 1.0, 'F.SilkS'),
+    ('VIDEO', 61, 18.8, 1.0, 'F.SilkS'), ('USER PORT', 97.9, 13.4, 1.0, 'F.SilkS'), ('ISP', 120.1, 16.6, 1.0, 'F.SilkS'),
     ('SYSTEM BUS', 129.5, 31.5, 1.0, 'F.SilkS'), ('EXPANSION CARD 72 x 42', 126, 41.6, 1.0, 'F.SilkS'), ('FTDI 5V', 5, 65.5, 1.0, 'F.SilkS'), ('VOLUME', 22, 84, 1.0, 'F.SilkS'),
     ('SPEAKER', 39.25, 91.4, 1.0, 'F.SilkS'), ('MEMORY CARD', 106.35, 86.4, 1.0, 'F.SilkS'), ('CARD   INT', 88, 90.6, 0.8, 'F.SilkS'),
     ('RESET', 127.25, 98.6, 1.0, 'F.SilkS'), ('JOYSTICK', 140, 56, 1.0, 'F.SilkS'), ('CLOCK', 66, 62.5, 1.0, 'F.SilkS'),
     ('DRAFT: generated from tools/design.py', 122, 53.5, 0.8, 'B.SilkS'),
-    ('J2, J3 footprints: check the datasheets', 122, 55.5, 0.8, 'B.SilkS'),
-]
+    ]
 
 
 def schematic_nets():
@@ -114,6 +124,9 @@ def schematic_nets():
 PLACE = getattr(design, 'PLACE', PLACE)
 REF_AT = getattr(design, 'REF_AT', REF_AT)
 CHIP_MODELS = getattr(design, 'CHIP_MODELS', CHIP_MODELS)
+MODEL_DIR = getattr(design, 'MODEL_DIR', MODEL_DIR)
+EXTRA_MODELS = getattr(design, 'EXTRA_MODELS', EXTRA_MODELS)
+REPLACE_MODELS = getattr(design, 'REPLACE_MODELS', REPLACE_MODELS)
 CAPTIONS = getattr(design, 'CAPTIONS', CAPTIONS)
 FLIP = getattr(design, 'FLIP', set())
 CORNER = getattr(design, 'CORNER', 3.0)
@@ -232,6 +245,13 @@ def build():
             m = pcbnew.FP_3DMODEL()
             m.m_Filename = '${KICAD9_3DMODEL_DIR}/Package_DIP.3dshapes/' + name + '.wrl'
             m.m_Offset = pcbnew.VECTOR3D(0, 0, z)
+            fp.Models().push_back(m)
+        if p.ref in REPLACE_MODELS:
+            fp.Models().clear()
+        for (name, (dx, dy, dz)) in EXTRA_MODELS.get(p.ref, []):
+            m = pcbnew.FP_3DMODEL()
+            m.m_Filename = MODEL_DIR + name + '.step'
+            m.m_Offset = pcbnew.VECTOR3D(dx, dy, dz)
             fp.Models().push_back(m)
         fp.SetSheetname('Root'); fp.SetSheetfile(gen_sch.PROJECT + '.kicad_sch')
         board.Add(fp)

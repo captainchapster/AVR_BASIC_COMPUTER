@@ -1,6 +1,6 @@
 # Rev 2 board: draft
 
-A KiCad 9 design for the next AVR BASIC Computer board: Stage 1 of [the hardware roadmap](../../docs/HARDWARE_ROADMAP.md). It is a draft to look at and argue with. It has not been built, and two footprints need checking before boards are ordered (see the end).
+A KiCad 9 design for the next AVR BASIC Computer board: Stage 1 of [the hardware roadmap](../../docs/HARDWARE_ROADMAP.md). It is a draft to look at and argue with. It has not been built: see the checks to make before ordering boards, at the end.
 
 ![Top](images/rev2_angle.png)
 
@@ -25,7 +25,7 @@ Open `AVR_BASIC_COMPUTER_REV2.kicad_pro` in KiCad 9. When the board opens, press
 | | What | Pins | Works today? |
 |---|---|---|---|
 | Sound | LM386 amplifier, volume knob at the front edge, plug for an 8 Ω speaker. PD7's square wave goes through a low-pass filter first. A sound board on the bus can feed the same amplifier | PD7 | Yes: `TONE` plays through the speaker |
-| Joystick | Atari-style DE-9 (male), with pull-ups. Its flange sits 1.2 mm past the board edge, against the inside of the case wall, with the shell through the wall | PA0-PA6 | Yes: `DREAD(24)` to `DREAD(30)` read up, down, left, right, fire, fire 2 and pin 5 (0 when pressed) |
+| Joystick | Atari-style DE-9 (male), with a 10k pull-up resistor on each pin (R17-R23). Its flange sits 1.2 mm past the board edge, against the inside of the case wall, with the shell through the wall | PA0-PA6 | Yes: `DREAD(24)` to `DREAD(30)` read up, down, left, right, fire, fire 2 and pin 5 (0 when pressed) |
 | Clock | DS1307 with a 32.768 kHz crystal and a CR2032, so it keeps time while off | I2C on PC0/PC1, 1 Hz tick on PC2 | `TIME`, `DATE`, `TIME$`, `DATE$`, `HOUR()`... in BASIC; emulated |
 | Serial | 6-pin FTDI header for a 5 V FTDI cable (the USB chip is in the cable). DTR resets the chip for a bootloader | USART1, PD2/PD3 | Needs firmware: a UART1 bootloader, or loading programs from the PC |
 | System bus | 2×10 header for the sound and video chips of Stages 2 and 3: SPI with two chip selects, an interrupt line, I2C, reset, audio back to the amplifier, two spare pins, power. An expansion card plugs straight onto it and stands on four posts over the board (see below) | PB1-PB3, PB5-PB7, PC0/PC1, PC3, PD6 | Ready for the next boards |
@@ -55,11 +55,11 @@ The board is 160 × 100 mm (Eurocard), on two layers, with every part through-ho
 
 - **Schematic:** KiCad's electrical rules check passes with nothing to report.
 - **Board:** fully routed, with 0.8 mm power tracks and 0.3 mm signal tracks. The design rules check finds no unconnected nets, no clearance errors, and no differences from the schematic. Its only warnings are for silkscreen at the board edge, on the parts that are meant to hang over it: the FTDI pins, the power jack and the volume shaft.
-- **Netlist:** KiCad's own netlist of the schematic matches `tools/design.py` on all 221 connected pins.
+- **Netlist:** KiCad's own netlist of the schematic matches `tools/design.py` on all 227 connected pins.
 
 ## Check before ordering
 
-1. **J2 (RCA video) and J3 (Mini-DIN PS/2)** are footprints I drew to typical dimensions, because KiCad's library has neither. Compare their pads with the datasheets of the sockets you buy. J3 is modelled on a CUI MD-60S. Both say DRAFT on the fab layer.
+1. **J2 (RCA video) and J3 (Mini-DIN PS/2)** are copied from the rev 1 board, whose footprints fit the sockets it was built with: an XD-RCA-103R jack and a right-angle MINI-DIN-6 PS/2 socket. Their pins are numbered from rev 1's copper (the PS/2 pin wired to PB0 is the clock, PD0 the data). Two things rev 1's drawing doesn't give: the drill size of the RCA jack's three ground slots (1.0 x 3.0 mm here, in 1.6 x 3.6 mm pads), and how high the sockets' openings are (6.5 mm, which the case's holes are cut for). Check both against your sockets. If you use different sockets, check their pads too.
 2. **Memory card socket pin order:** 1 +5V, 2 MOSI, 3 GND, 4 MISO, 5 CS, 6 SCK, from left to right seen from the front. I read this off the rev 1 schematic drawing, so check it against a memory card before trusting it. The cards now plug in flat from the front, so a card needs its 6-pin header to point straight out of its edge.
 3. **The CARD / INT switch:** I've assumed that sliding it left (towards CARD) joins the middle pin to the left one (+5 V). Check that with a meter on the switch you buy, and swap the silkscreen words if it's the other way.
 4. **Battery holder** (Keystone 103): pad 1 is +, as marked on the silkscreen.
@@ -73,6 +73,7 @@ Everything is generated from one file, [tools/design.py](tools/design.py), which
 ```sh
 cd hardware/rev2
 python tools/gen_fp.py                                          # the project's own footprints
+python tools/gen_3d.py                                          # their 3D models (needs CadQuery)
 sh tools/sch_all.sh                                             # schematic, ERC, netlist check, PDF
 "C:/Program Files/KiCad/9.0/bin/python.exe" tools/gen_pcb.py route   # board, routed with Freerouting
 sh tools/pcb_look.sh 40 images                                 # DRC with schematic parity, pictures, parts list
@@ -84,7 +85,8 @@ sh tools/case_all.sh                                            # the case (set 
 | `tools/design.py` | The design: parts, nets, schematic positions, block boxes |
 | `tools/gen_sch.py` | Writes the schematic: wires and labels on every pin, power symbols, block boxes, and a check for overlapping text |
 | `tools/gen_pcb.py` | Places the footprints (the `PLACE` table), takes each pad's net from KiCad's netlist, draws the outline and silkscreen, routes with Freerouting and adds the ground pours |
-| `tools/gen_fp.py` | The project's footprints in `AVR_BASIC_COMPUTER.pretty`: the two draft connectors, and the flat TO-220 with its heat pad |
+| `tools/gen_fp.py` | The project's footprints in `AVR_BASIC_COMPUTER.pretty`: the RCA and PS/2 sockets, and the flat TO-220 with its heat pad |
+| `tools/gen_3d.py` | The 3D models KiCad's library lacks, in `3d/`: the RCA and PS/2 sockets, the volume knob, the M3 screws, the expansion card's posts, and the 7805's screw and nut. Needs CadQuery (`pip install cadquery`, Python 3.10-3.12) |
 | `tools/gen_case_data.py`, `case_all.sh`, `stl_check.py` | The case: the board's part outlines and heights for it, rebuilding its STL files and pictures, and checking each print is one solid |
 | `tools/design_path.py` | Lets the generators build another design: `DESIGN=folder` (one holding a `design.py`) builds that instead, which is how the expansion cards are made |
 | `cards/` | The expansion cards, each a KiCad project of its own made by the same tools |
