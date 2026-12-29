@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The start-up chirp** is 120 ms on the colour card. Nothing stopped it during the two seconds the computer waits for the keyboard, and on the TV only TVout's frame count did, so on the card it went on until `READY.`.
 - **`PIXW()` and `PIXH()`**: the screen's size in pixels, 208 × 224 on the TV and 256 × 192 on the colour card.
 - **Every demo and program at both screen sizes.** The 25 built-in demos and the programs in `programs/` read the screen's size and fit themselves to it, where they had the TV's numbers built in: on the card they fill its wider, shorter screen, and their text keeps to its 32 columns. On the TV they look as they did, except a few lines of text cut to fit 32 columns (LUNAR LANDER's status line, MANDELBROT's last line, the adventure's word list and ORBIT's keys). `emulator/check.py` runs every demo and program on the card and fails on any error. MANDELBROT draws in about a quarter of the time on the card, as the main chip has no TV picture to make.
 - HELP page 3 lists `PIXW()` and `PIXH()`, with `DATA` and `READ` on one line.
