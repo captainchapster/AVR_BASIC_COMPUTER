@@ -282,8 +282,13 @@ static void print_welcome_setup()
 static void boot_beep()
 {
 #ifdef ENABLE_TONES
-  if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP)
-    snd_on(880, 120);   // one short chirp, like the BBC Micro
+  if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP) {
+    // One short chirp, like the BBC Micro. It is timed here: nothing stops a tone
+    // during start-up, and on the colour card TVout's frame count isn't there either
+    snd_on(880, 120);
+    delay(120);
+    TV.noTone();
+  }
 #endif
 }
 
