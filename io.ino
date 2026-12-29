@@ -12,32 +12,14 @@ static void line_terminator(void)
 
 /***********************************************************/
 
-static void shadow_advance(uint8_t c) {
-    uint8_t fw = FONT_W;
-    uint8_t fh = FONT_H;
-    uint8_t sw = TV.hres();   // pixel width
-    uint8_t sh = TV.vres();   // pixel height
-    switch(c) {
-        case '\0': break;
-        case '\n':
-            g_cur_x = 0;
-            g_cur_y = (g_cur_y + fh < sh) ? g_cur_y + fh : sh - fh;
-            break;
-        case '\r':
-            g_cur_x = 0;
-            break;
-        case '\b':
-            if(g_cur_x >= fw) g_cur_x -= fw;
-            break;
-        default:
-            if(g_cur_x >= sw - fw) {
-                g_cur_x = fw;   // wraps: char printed at 0, cursor advances to fw
-                g_cur_y = (g_cur_y + fh < sh) ? g_cur_y + fh : sh - fh;
-            } else {
-                g_cur_x += fw;
-            }
-            break;
-    }
+// With the colour card as the display TVout isn't running, so there is no line interrupt
+// to take the keyboard's bytes: they are taken as they come. The USART holds two; if the
+// keyboard library's buffer is full the rest is dropped, or this would come back at once.
+ISR(USART0_RX_vect)
+{
+  USART_recieve();
+  USART_recieve();
+  if (UCSR0A & _BV(RXC0)) (void)UDR0;
 }
 
 // Translate raw PS/2 library keycodes to values the interpreter expects.
@@ -131,6 +113,7 @@ static unsigned char breakcheck(void)
 {
   snd_check();
   kq_drain();
+  if (disp_lost()) return 1;   // the colour card stopped answering: stop for the TV to take over
   if (esc_pending) { esc_pending = false; return 1; }
   return 0;
 }
@@ -253,39 +236,5 @@ static void outchar(unsigned char c)
     return;
   }
   if (c >= 'a' && c <= 'z') c -= 32;
-  if (GPIOR0 & COL_SCREEN) {   // SCREEN 1: the colour card draws it at its own cursor
-    con_card_char(c);
-    return;
-  }
-
-  // On the last row, do the scrolling here. TVout only scrolls correctly if the
-  // screen height is a multiple of the font height; with font4x6 it would first
-  // print a row that is partly past the end of the framebuffer.
-  bool wraps = c != NL && c != CR && c != '\b' && c != 0 && g_cur_x >= TV.hres() - FONT_W;
-  if ((c == NL || wraps) && g_cur_y + 2 * FONT_H > TV.vres()) {
-    if (c == NL) {
-      TV.set_cursor(0, TV.vres() - FONT_H);  // the position from which TVout scrolls
-      TV.print('\n');
-      g_cur_x = 0;
-    } else {
-      TV.shift(FONT_H, UP);
-      TV.set_cursor(0, g_cur_y);
-      TV.print((char)c);
-      g_cur_x = FONT_W;
-    }
-    TV.set_cursor(g_cur_x, g_cur_y);
-    return;
-  }
-  TV.print((char)c);
-  shadow_advance(c);
-}
-
-// Print a PROGMEM string to TVout, converting lowercase to uppercase.
-// Used for menus and help pages that call TV.print/TV.printPGM directly.
-static void tv_print_pgm_upper(const char *p) {
-    char c;
-    while ((c = pgm_read_byte(p++))) {
-        if (c >= 'a' && c <= 'z') c -= 32;
-        TV.print(c);
-    }
+  con_putc(c);
 }

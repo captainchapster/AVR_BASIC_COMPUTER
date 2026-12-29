@@ -84,7 +84,7 @@ Note: these controls shift the existing pixel area rather than enlarging it. The
 
 ## Memory Layout
 
-All BASIC state lives inside a single flat array `program[7761]`. Sections at the top are fixed in size; the middle is free space shared between program text (growing up) and arrays/sprites (growing down). `MEM` reports the current size of the free gap.
+All BASIC state lives inside a single flat array `program[13586]`. On the TV, its bottom 5825 bytes are the TV's picture, and BASIC starts above them; with the colour card as the display, TVout never runs and BASIC has all of it: 12624 bytes free instead of 6799. Sections at the top are fixed in size; the middle is free space shared between program text (growing up) and arrays/sprites (growing down). `MEM` reports the current size of the free gap.
 
 ```
   high address  ┌─────────────────────────────┐
@@ -96,9 +96,11 @@ All BASIC state lives inside a single flat array `program[7761]`. Sections at th
                 ├╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤  ← arrays_top
                 │  Arrays & sprites    ↓       │  each DIM/SDEF carves downward
                 │                             │
-                │       FREE  (~6799 B)        │  ← what MEM reports
-                │                             │
+                │  FREE (6799 B; 12624 B with   │  ← what MEM reports
+                │       the colour card)       │
                 │  Program text        ↑       │  stored BASIC lines, sorted by number
+                ├─────────────────────────────┤  ← program_start
+                │  The TV's picture  5825 B    │  only on the TV: 26 × 224 bytes, and one TVout's scroll clears
   low address   └─────────────────────────────┘  ← program[0]
 ```
 
@@ -110,7 +112,7 @@ All BASIC state lives inside a single flat array `program[7761]`. Sections at th
 
 **Stack overflow** (`NESTED TOO DEEP`) occurs if you exceed 5 simultaneously active `FOR`, `GOSUB`, or `WHILE` frames.
 
-> `program[7761]` is itself carved from the ATmega 1284p's 16 KB SRAM. The remaining ~10 KB is consumed by the TVout framebuffer (~5.5 KB, heap-allocated at boot), the C call stack, the SD library's buffers when it is on, and other global state. See `kRamStaticUsage` in the sketch for recalibration instructions after adding libraries.
+> `program[13586]` is itself carved from the ATmega 1284p's 16 KB SRAM. The remaining ~3 KB is the C call stack, the SD library's buffers when it is on, and other global state. `PEEK`, `POKE` and `DUMP` count from the program's first byte, on either screen. See `kRamStaticUsage` in the sketch for recalibration instructions after adding libraries.
 
 ---
 
@@ -203,7 +205,7 @@ Restart the computer without switching it off, like `SYS 64738` on a Commodore 6
 Open the built-in multi-page help guide and command reference.
 
 #### `SETTINGS`
-Open the interactive configuration menu to adjust font selection, cursor blink rate and style, auto-run, the start-up beep, the logo screen, starting on the colour screen (`COLOUR`, with the colour video card), and display alignment (H-start/V-start). With `LOGO` on, the computer shows a picture of the chip at power-on and waits for a key (up to 10 seconds) before the banner; it is off by default. Settings are persisted to internal EEPROM.
+Open the interactive configuration menu to adjust font selection, cursor blink rate and style, auto-run, the start-up beep, the logo screen, and display alignment (H-start/V-start). With `LOGO` on, the computer shows a picture of the chip at power-on and waits for a key (up to 10 seconds) before the banner; it is off by default. Settings are persisted to internal EEPROM.
 
 #### `DEMOS`
 Open the built-in demo library menu to load and run example programs stored in Flash. W/S or the arrows move, Enter runs, and Esc stops a demo.
@@ -227,7 +229,7 @@ Open the built-in demo library menu to load and run example programs stored in F
 | SIMON | Watch the lights, then repeat the tune with 1–4; it gets longer and faster. It keeps your best score |
 | JUKEBOX | Nine tunes with a piano roll: In the Hall of the Mountain King, The Entertainer, Greensleeves, Für Elise, the Turkish March, the Can-can, Morning Mood, Bach's Toccata in D minor and The Blue Danube |
 | MUSIC MACHINE | Makes up an endless tune that always sounds right, and draws it |
-| CLOCK | An analogue clock that ticks. The board has no clock chip, so you type in the time to start it |
+| CLOCK | An analogue clock that ticks. It reads the time from the Rev 2 board's clock chip; without one, you type in the time to start it |
 | HANGMAN | Guess the word one letter at a time, from 50 words |
 | HI-LO | Guess a number from 1 to 100; a bar shows where it can still be |
 | WORD RAIN | A typing game: type each falling word before it lands. It gets faster |
@@ -469,6 +471,13 @@ Return the screen width (columns) and height (rows) in characters, calculated fr
 30 PRINT "HELLO"
 ```
 
+#### `PIXW()` / `PIXH()`
+The screen's width and height in pixels: 208 and 224 on the TV, 256 and 192 on the colour card. With them a program can draw to fit whichever screen it is on, and `PIXW()/SCRW()` is a character's width in pixels (6 on the TV with the default font, 8 on the card). The built-in demos and the programs in `programs/` all do this.
+```basic
+10 CLS: LINE 0,0,PIXW()-1,PIXH()-1: LINE PIXW()-1,0,0,PIXH()-1
+20 CIRCLE PIXW()/2,PIXH()/2,PIXH()/3
+```
+
 ---
 
 ### String Functions
@@ -589,7 +598,7 @@ RSEED AREAD(0)    ' seed from floating analogue pin
 
 ### Display  *(AVR only)*
 
-The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime. With the default 6×8 font: 34 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (207,223) bottom-right.
+The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime, and `PIXW()` and `PIXH()` for pixels. With the default 6×8 font: 34 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (207,223) bottom-right; on the colour card (255,191).
 
 **Resolution limit:** 208px wide (26 bytes/row) is the maximum for correct timing at 16 MHz.
 
@@ -676,17 +685,17 @@ Open the interactive sprite bitmap editor for sprite `id`. Use WASD to move, Spa
 
 ### Colour  *(needs the colour video card)*
 
-The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 board's system bus and drives an RGB SCART TV of its own: 256 × 192 pixels, 16 colours (CGA's), and an ink and a paper colour for each 8 × 8 cell, as on a ZX Spectrum. The TV screen carries on as before beside it. Without the card these commands stop with `NO COLOUR CARD`. In the emulator, F6 puts the card in or takes it out.
+The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 board's system bus and drives an RGB SCART TV of its own: 256 × 192 pixels, 16 colours (CGA's), and an ink and a paper colour for each 8 × 8 cell, as on a ZX Spectrum. Without the card `INK`, `PAPER` and `BORDER` stop with `NO COLOUR CARD`. In the emulator, F6 puts the card in or takes it out.
 
 | Colour | | | | | | | |
 |---|---|---|---|---|---|---|---|
 | 0 black | 1 blue | 2 green | 3 cyan | 4 red | 5 magenta | 6 dark yellow | 7 light grey |
 | 8 dark grey | 9 light blue | 10 light green | 11 light cyan | 12 light red | 13 light magenta | 14 yellow | 15 white |
 
-#### `SCREEN n`
-`SCREEN 1` moves the whole console to the colour screen: what you type and the line editor with its cursor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, with `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE` and `PLOT`. The TV then says where the console has gone. `SCREEN 0` brings it back to the TV. Each starts with a clear screen. On `SCREEN 1` the screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour.
+#### The display
+With the card fitted, its screen is the computer's display from power-on, white on blue: everything is on it, and the TV output is never started. What you type and the line editor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE`, `PLOT`, `SPRITE` and `POINT`, and `WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS`, the sprite editor and the logo screen. The screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour. A program can tell which screen it is on from `SCRW()`, and fit its drawing to it with `PIXW()` and `PIXH()`. Every demo in `DEMOS` and every program in `programs/` does, so they fill either screen. Sprites are drawn in the ink colour. `POINT` asks the card and waits for its answer, usually under 20 ms.
 
-`WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS`, `SPRITE` and the sprite editor stay on the TV, and `POINT` reads the TV only: the card can't be read back. Turn on `COLOUR` in `SETTINGS` to start on the colour screen, white on blue, whenever the card is there at power-on or `BYE`.
+To use the TV with the card fitted, hold a key down while switching on: the card's screen says `THE TV IS THE DISPLAY`, and the computer starts on the TV as it would without the card. If the card stops answering (it is pulled out, or loses power), a running program stops, and the TV takes over: it says `COLOUR CARD LOST`, and the program and the line being typed come across. The TV's picture needs 5825 bytes of BASIC's memory back, so arrays are cleared if they are in the way, and a program over the TV's 6799 bytes can't be kept: the TV then says `TOO BIG FOR THE TV: PROGRAM LOST`. In `WORDPRO`, `SHEET` and the other full-screen tools, the TV takes over once you leave the tool, and the document may not survive. With the card as the display BASIC has 12624 bytes free, as TVout's picture memory is not needed.
 
 ![The console on the colour screen](hardware/rev2/cards/colour_video/firmware/images/card_console.png)
 
@@ -697,13 +706,34 @@ The colours (0-15) that the card's text and drawing use from now on. Drawing a p
 The colour of the card's border, 0-15.
 
 ```basic
-10 SCREEN 1:BORDER 1:PAPER 1:INK 14:CLS
+10 BORDER 1:PAPER 1:INK 14:CLS
 20 PRINT "HELLO IN COLOUR"
 30 FOR I=0 TO 15:INK I:CIRCLE 128,110,10+I*5:NEXT I
-40 SCREEN 0
+40 INK 15
 ```
 
 See [programs/RAINBOW.BAS](programs/RAINBOW.BAS) for more.
+
+### Clock  *(needs the Rev 2 board's clock chip)*
+
+The [Rev 2 board](hardware/rev2) has a DS1307 clock chip with its own crystal and a coin cell, so it keeps the time and date while the computer is off. Without the chip, as on the Rev 1 board, `TIME$` and `DATE$` are empty and `HOUR()` to `YEAR()` are -1, so a program can tell and ask for the time instead. `TIME` and `DATE` stop with `NO CLOCK`. In the emulator, F7 puts the chip in or takes it out.
+
+#### `TIME h, m [, s]` / `DATE d, m, y`
+Set the clock: the hour 0-23, the minute and the seconds (0 if left out), or the day, the month 1-12 and the year 2000-2099. A date that doesn't exist, such as 29 February 2027, is `VALUE OUT OF RANGE`.
+
+#### `TIME$` / `DATE$`
+The time as `12:34:56` and the date as `TUE 29 DEC 2026`: the day of the week comes from the date.
+
+#### `HOUR()`, `MINUTE()`, `SECOND()`, `DAY()`, `MONTH()`, `YEAR()`
+Each part of the time and date as a number. `YEAR()` is the whole year, such as 2026.
+
+```basic
+10 TIME 9,30: DATE 29,12,2026
+20 PRINT DATE$; " "; TIME$
+30 IF HOUR() < 12 THEN PRINT "GOOD MORNING"
+```
+
+The CLOCK demo reads the chip when there is one.
 
 ### Sound  *(heard with `ENABLE_TONES`)*
 

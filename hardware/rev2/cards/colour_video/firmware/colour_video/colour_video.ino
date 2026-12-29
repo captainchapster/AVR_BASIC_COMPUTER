@@ -9,14 +9,15 @@
 //
 // The main computer sends commands over the system bus: SPI, the card a slave on BUS_CS1.
 // It may send a byte only while BUS_GPIO1 (PD7) is high; the card drops it while it is
-// drawing the picture (the CPU has no time then) and when its buffer is nearly full. The
-// card never drives MISO: it only listens, so it can't clash with the memory card.
+// drawing the picture (the CPU has no time then) and when its buffer is nearly full. It
+// answers only READ: the chip drives MISO only while BUS_CS1 (its SS) is low, so it can't
+// clash with the memory card, which shares the line.
 //
 // The bytes it takes work like a terminal's: a character from 32 to 127 is drawn at the
 // text cursor in the current colours, and moves it on (to the next row at the right edge,
 // scrolling at the bottom). Control codes:
 //   0x08 BS  cursor back one    0x0A LF  next row, column 0   0x0C FF  clear, cursor home
-//   0x0D CR  column 0           0x00 and other codes: ignored
+//   0x0D CR  column 0           0x0E     scroll down a row  0x00 and other codes: ignored
 // Commands, then their arguments. Coordinates are 16 bits (low byte first, signed), so a
 // line may run off the screen; what is off it isn't drawn.
 //   0x10 INK c         0x11 PAPER c       0x12 BORDER c      (colours 0-15)
@@ -27,6 +28,13 @@
 //   0x1A POKE lo hi n, n bytes  (address 0-6143 pixels, 6144-6911 colours)
 //   0x1C FLIP col row shape  inverts a cell's pixels, for the cursor: 0 its bottom row,
 //        1 all of it, 2 its left column. The same again puts it back.
+//   0x1D READ x y        is pixel x,y set? The answer, 0xA1 for set and 0xA0 for not (or
+//        off the screen), comes back on MISO during a later byte: the main computer sends
+//        0x00 until it sees one. It is loaded at a line start, when no byte can be coming in.
+//   0x1E SPRITE x y m, 8 bytes  an 8 x 8 sprite, top row first, bit 7 on the left: its
+//        set pixels drawn as PEN m (0 clear, 1 set, 2 invert) would draw them
+//   0x1F BLOCK col row w m  w cells along a row: m 0 blanks them in the current colours,
+//        1 inverts their pixels (for a bar; the same again puts them back)
 // x is 0-255 and y 0-191, 0,0 at the top left; col 0-31 and row 0-23 are the 8 x 8 cells.
 // Setting a pixel (or inverting it) gives its cell the current colours, as on a ZX Spectrum.
 
@@ -64,6 +72,7 @@ uint8_t vid_info[LINES];        // each line's flags, for the line start interru
 // The commands come in here from the SPI interrupt (video.S)
 volatile uint8_t spi_ring[256];
 volatile uint8_t spi_head, spi_tail;
+volatile uint8_t spi_answer;    // for the main computer: SPDR takes it at the next line start (0: none)
 void vid_sync_start(void);
 }
 // vid_info: bits 0-1 the kind of line, then these flags
@@ -161,6 +170,22 @@ static void scroll() {
     for (uint16_t i = sizeof attr - 32; i < sizeof attr; i++) attr[i] = colours;
 }
 
+static void scroll_down() {
+    for (uint16_t i = sizeof pix - 1; i >= 256; i--) pix[i] = pix[i - 256];
+    for (uint16_t i = 0; i < 256; i++) pix[i] = 0;
+    for (uint16_t i = sizeof attr - 1; i >= 32; i--) attr[i] = attr[i - 32];
+    for (uint16_t i = 0; i < 32; i++) attr[i] = colours;
+}
+
+static void block(uint8_t col, uint8_t row, uint8_t w, uint8_t m) {
+    if (row > 23) return;
+    for (; w && col < 32; w--, col++) {
+        uint8_t *p = &pix[row * 8 * 32 + col];
+        for (uint8_t i = 0; i < 8; i++, p += 32) *p = m ? *p ^ 0xFF : 0;
+        if (!m) attr[row * 32 + col] = colours;
+    }
+}
+
 static void new_row() {
     cur_col = 0;
     if (cur_row < 23) cur_row++; else scroll();
@@ -212,7 +237,7 @@ void setup() {
     DDRC = _BV(LATCH_BIT);
     PORTD = _BV(BLANK_BIT) | _BV(5) | _BV(1);
     DDRD = _BV(BLANK_BIT) | _BV(READY_BIT) | _BV(5) | _BV(1);
-    DDRB = _BV(0);                               // MISO stays an input: the card never answers
+    DDRB = _BV(0) | _BV(6);                      // MISO: the SPI drives it only while SS is low
     // USART0 goes into master SPI mode (MSB first) in vid_sync_start, with timer 1
     // SPI slave, mode 0, interrupt per byte
     SPCR = _BV(SPE) | _BV(SPIE);
@@ -229,7 +254,7 @@ void setup() {
     TCCR0B = 0;
     TCCR0A = _BV(WGM01);
     OCR0A = LINE_CYCLES / 8 - 1;
-    OCR0B = (LINE_CYCLES - 100) / 8;
+    OCR0B = (LINE_CYCLES - 168) / 8;    // 139: see TIMER0_COMPB_vect in video.S
     TCNT0 = 0;
     TIFR0 = 0xFF;
     TIMSK0 = _BV(OCIE0B);
@@ -247,6 +272,7 @@ void loop() {
     case 0x0A: new_row(); break;
     case 0x0C: cls(colours); cur_col = cur_row = 0; break;
     case 0x0D: cur_col = 0; break;
+    case 0x0E: scroll_down(); break;
     case 0x10: colours = (colours & 0xF0) | (get() & 15); break;
     case 0x11: colours = (colours & 0x0F) | (get() & 15) << 4; break;
     case 0x12: border(get()); break;
@@ -263,6 +289,23 @@ void loop() {
         break;
     }
     case 0x1B: test_card(); break;
+    case 0x1D: {
+        int x = get16(), y = get16();
+        bool set = x >= 0 && x <= 255 && y >= 0 && y <= 191 && (pix[y * 32 + (x >> 3)] & (0x80 >> (x & 7)));
+        spi_answer = set ? 0xA1 : 0xA0;
+        break;
+    }
+    case 0x1E: {
+        int x = get16(), y = get16();
+        uint8_t m = get(), was = pen;
+        pen = m;
+        for (uint8_t i = 0; i < 8; i++) {
+            uint8_t b = get();
+            for (uint8_t j = 0; j < 8; j++, b <<= 1) if (b & 0x80) plot(x + j, y + i);
+        }
+        pen = was;
+        break;
+    }
     case 0x1C: {
         uint8_t col = get(), row = get(), shape = get();
         if (col > 31 || row > 23) break;
@@ -271,6 +314,7 @@ void loop() {
             *p ^= shape == 1 ? 0xFF : shape == 2 ? 0x80 : i == 7 ? 0xFF : 0;
         break;
     }
+    case 0x1F: { uint8_t col = get(), row = get(), w = get(); block(col, row, w, get()); break; }
     default: break;   // 0x00 NOP, and anything unknown
     }
 }

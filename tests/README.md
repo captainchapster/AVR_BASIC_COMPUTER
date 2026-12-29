@@ -31,7 +31,7 @@ Lines are typed one at a time, each followed by Enter. Special lines:
 | `@wait` | type nothing for a while (on the emulator, `@wait 500` waits 500 ms) |
 | `@sd NAME text` | put a file on the SD card (`\n` for a new line) |
 
-With `env=SCREEN` as the last argument, the final screen contents are added after `<SCREEN>`, for checking layout.
+With `env=SCREEN` as the last argument, the final screen contents are added after `<SCREEN>`, for checking layout. With `env={'RTC': '2026-12-29T10:00:00'}` (`CLK` in `cases.py`) the rig has the Rev 2 clock chip, starting at that time; without it there is none. The rig's time moves on a millisecond each time the sketch asks for it, so it runs fast: check the date and the hour, not the seconds.
 
 ## What this does not test
 

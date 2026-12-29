@@ -28,10 +28,24 @@
 #define sei()
 typedef bool boolean; typedef uint8_t byte;
 extern volatile uint8_t DDRB,PORTB,PINB,DDRD,PORTD,PIND,TCCR2B,GPIOR0,GPIOR1,GPIOR2;
+extern volatile uint8_t UCSR0A,UCSR0B,UDR0;   // the keyboard's USART: the rig has no colour card, so its interrupt stays off
+#define RXC0 7
+#define RXCIE0 7
+#define ISR(v) void isr_##v()
 #define PB6 6
 #define PB1 1
 #define PB2 2
 #define PD6 6
+// The TWI (I2C) unit: writing TWCR does the step at once (main.cpp), with a DS1307 on the
+// bus when the RTC environment variable gives it a time
+struct TwiCr { uint8_t v = 0; TwiCr &operator=(uint8_t x); TwiCr &operator|=(uint8_t x) { return *this = v | x; } operator uint8_t() const { return v; } };
+extern TwiCr TWCR;
+extern volatile uint8_t TWSR, TWBR, TWDR, DDRC, PORTC, PINC;
+#define TWINT 7
+#define TWEA 6
+#define TWSTA 5
+#define TWSTO 4
+#define TWEN 2
 #ifndef _BV
 #define _BV(b) (1<<(b))
 #endif

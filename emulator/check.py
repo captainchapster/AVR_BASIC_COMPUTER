@@ -10,7 +10,7 @@ screens, so it also covers what the PC build can't: the real 16 KB of RAM and
 the chip's stack, the AVR compiler, interrupts and timing. Build first with
 python emulator/build.py.
 """
-import os, re, subprocess, sys
+import glob, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,13 +47,15 @@ def norm(s):
 
 def compare(case):
     name, script, must, no, env = case
-    if '@sd' in script or env or (not cases.FILEIO and cases.needs_sd(case)):
+    env = env or {}
+    if '@sd' in script or set(env) - {'RTC'} or (not cases.FILEIO and cases.needs_sd(case)):
         return name, 'skip', [], []
+    opts = ['--rtc', env['RTC']] if 'RTC' in env else []   # the clock chip, from the same time
     h = subprocess.run([run.EXE], input=script.encode(), capture_output=True, timeout=30,
-                       env=dict(os.environ, SCREEN='1')).stdout.decode('latin1').replace('\r', '')
+                       env=dict(os.environ, SCREEN='1', **env)).stdout.decode('latin1').replace('\r', '')
     h = h.split('<SCREEN>\n', 1)[-1].split('\n<T=', 1)[0]
     try:
-        e = subprocess.run([EMU, '--headless'], input=script.encode(), capture_output=True,
+        e = subprocess.run([EMU, '--headless'] + opts, input=script.encode(), capture_output=True,
                            timeout=180).stdout.decode('latin1')
     except subprocess.TimeoutExpired:
         e = '<emulator did not finish>'
@@ -91,36 +93,104 @@ CARD_CASES = [
 CGA = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 170, 0), (170, 170, 170),
        (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
 COLOUR_CASES = [
-    ('colour paper and border', 'SCREEN 1\nBORDER 4\nPAPER 2\nINK 14\nCLS\nPRINT "HI"\nPRINT SCRW;SCRH\n',
+    ('colour paper and border', 'BORDER 4\nPAPER 2\nINK 14\nCLS\nPRINT "HI"\nPRINT SCRW;SCRH\n',
      ['<COLOUR SCREEN>\nREADY.\nPRINT "HI"\nHI\nREADY.\nPRINT SCRW;SCRH\n3224\nREADY.'], [((128, 100), 2), ((128, -1), 4), ((0, 0), 2)]),
-    ('colour line and ink', 'SCREEN 1\nPAPER 0\nCLS\nINK 12\nLINE 0,100,255,100\nINK 11\nPIXEL 40,150\n',
+    ('colour line and ink', 'PAPER 0\nCLS\nINK 12\nLINE 0,100,255,100\nINK 11\nPIXEL 40,150\n',
      [], [((0, 100), 12), ((200, 100), 12), ((255, 100), 12), ((128, 99), 0), ((40, 150), 11), ((41, 150), 0)]),
-    ('colour print in a program', '10 SCREEN 1:PAPER 1:INK 15:CLS\n20 LOCATE 10,3\n30 PRINT "OK"\n40 SCREEN 0\n50 PRINT "DONE"\nRUN\n',
-     ['DONE\nREADY.', '<COLOUR SCREEN>' + '\n' * 11 + '   OK'], [((24, 80), 1), ((25, 81), 15)]),
+    ('colour print in a program', '10 PAPER 1:INK 15:CLS\n20 LOCATE 10,3\n30 PRINT "OK"\n50 PRINT "DONE"\nRUN\n',
+     ['<COLOUR SCREEN>' + '\n' * 11 + '   OK\nDONE\nREADY.'], [((24, 80), 1), ((25, 81), 15)]),
     ('colour demo', open(os.path.join(os.path.dirname(EMU), '..', '..', 'programs', 'RAINBOW.BAS')).read() + 'RUN\n',
-     ['SEE THE COLOUR SCREEN'], [((8, 16), 0), ((128, -1), 1)]),
-    # SCREEN 1 moves the console: what is typed, LIST, errors and READY. are on the card
-    ('colour console', 'SCREEN 1\n10 PRINT "HELLO"\nLIST\nRUN\nPRINT 1/0\nPRINT "A LONG LINE THAT GOES PAST THE 32 COLUMNS"\n',
-     ['THE CONSOLE IS\nON THE COLOUR SCREEN', '<COLOUR SCREEN>\nREADY.\n10 PRINT "HELLO"\nLIST\n10 PRINT "HELLO"\nREADY.\nRUN\nHELLO\nREADY.\n'
+     ['16 COLOURS, TWO IN EVERY CELL', 'THE MAIN COMPUTER DREW THIS'], [((8, 16), 0), ((128, -1), 1)], 30),   # it waits for a key
+    # With the card fitted it is the display from power-on: what is typed, LIST, errors and
+    # READY. are on the card, and TVout is never started
+    ('colour console', '10 PRINT "HELLO"\nLIST\nRUN\nPRINT 1/0\nPRINT "A LONG LINE THAT GOES PAST THE 32 COLUMNS"\n',
+     ['<no screen>', '\nREADY.\n10 PRINT "HELLO"\nLIST\n10 PRINT "HELLO"\nREADY.\nRUN\nHELLO\nREADY.\n'
       'PRINT 1/0\nDIVISION BY ZERO\nREADY.\nPRINT "A LONG LINE THAT GOES PAS\nT THE 32 COLUMNS"\nA LONG LINE THAT GOES PAST THE 3\n2 COLUMNS\nREADY.'], []),
-    ('colour line editor', 'SCREEN 1\n@key 10 PRINT "HELO"\n@left 3\n@key L\n@enter\n@key 20 REM ABCX\n@bs 1\n@enter\n'
+    ('colour line editor', '@key 10 PRINT "HELO"\n@left 3\n@key L\n@enter\n@key 20 REM ABCX\n@bs 1\n@enter\n'
      '@up\n@bs 3\n@key DEF\n@enter\nEDIT 10\n@key !\n@enter\nLIST\n',
      ['LIST\n10 PRINT "HELLO"!\n20 REM DEF\nREADY.'], []),
-    ('colour scrolling', 'SCREEN 1\nFOR I=1 TO 30:PRINT I:NEXT\n@wait 1500\n10 PRINT "A LINE OF TEXT TO MAKE IT WRAP OVER THE END OF THE ROW HERE"\nLIST\n',
+    ('colour scrolling', 'FOR I=1 TO 30:PRINT I:NEXT\n@wait 1500\n10 PRINT "A LINE OF TEXT TO MAKE IT WRAP OVER THE END OF THE ROW HERE"\nLIST\n',
      ['29\n30\nREADY.\n10 PRINT "A LINE OF TEXT TO MAKE\n IT WRAP OVER THE END OF THE ROW\n HERE"\nLIST\n10 PRINT "A LINE OF TEXT TO MAKE\n IT WRAP OVER THE END OF THE ROW\n HERE"\nREADY.'], []),
-    ('colour from power-on', 'SETTINGS\nssssss \x1b\n@wait 300\nBYE\nPRINT "HI"\n',   # SETTINGS COLOUR ON, then a warm start
-     ['<COLOUR SCREEN>\n ** AVR BASIC COMPUTER', 'READY.\nPRINT "HI"\nHI\nREADY.'], [((128, 180), 1), ((128, -1), 1), ((0, 0), 1)]),
-    ('colour back to the tv', 'SCREEN 1\nSCREEN 0\nPRINT "ON THE TV"\nINK 99\n',
-     ['ON THE TV\nREADY.', 'INK 99\nVALUE OUT OF RANGE'], []),
+    ('colour from power-on', 'PRINT "HI"\nBYE\nPRINT "HO"\n',   # white on blue; BYE stays on the card
+     ['<COLOUR SCREEN>\n ** AVR BASIC COMPUTER', 'READY.\nPRINT "HO"\nHO\nREADY.'], [((128, 180), 1), ((128, -1), 1), ((0, 0), 1)]),
+    # POINT asks the card (READ) and waits for its answer; SPRITE is drawn by the card. The
+    # lines are short: on the card each key can wait 12 ms for the picture, and the typist
+    # types far faster than a person, so a long line would overflow the keyboard's buffer.
+    ('colour point and sprite', 'PAPER 0:INK 15:CLS\nPIXEL 240,180\nSDEF 1,255,129,129,129,129,129,129,255\n'
+     'SPRITE 1,200,150\nA=POINT(240,180):B=POINT(241,180)\nC=POINT(207,157):D=POINT(201,151)\n'
+     'PRINT A;"/";B;"/";C;"/";D;"/";POINT(300,10)\nSPRITE 1,200,150,2\nPRINT POINT(207,157)\n',   # 22 rows: no scrolling
+     ['\n1/0/1/0/0\nREADY.', 'PRINT POINT(207,157)\n0\nREADY.'],
+     [((240, 180), 15), ((241, 180), 0), ((200, 150), 0), ((207, 157), 0)]),
+    # The full-screen tools draw on the console's screen: here the card's 32 x 24
+    ('colour help', 'HELP\n@key sss\n@wait 1000\n',
+     ['<COLOUR SCREEN>\n== VARIABLES & I/O ========\n',
+      'RESTORE  RESET DATA POINTER\nSPC/S:NEXT  W:PREV  ESC:EXIT\nPAGE 4 OF 6'], [], 15),
+    ('colour settings', 'SETTINGS\n@key ss\n@wait 500\n',
+     ['<COLOUR SCREEN>\n    SETTINGS\n', '\n> CURSOR:  UNDER\n', '\nA/D:NUDGE  ESC:SAVE&EXIT'], [], 15),
+    ('colour demos scroll', 'DEMOS\n@key ' + 's' * 23 + '\n@wait 2000\n',   # 21 rows of the 25
+     ['<COLOUR SCREEN>\n  BUILT-IN DEMOS\nW/S:MOVE  ENTER:RUN  ESC:EXIT\n------------------------------\n  KALEIDOSCOPE\n',
+      '\n> ARTILLERY\n'], [], 25),
+    ('colour wordpro', 'WORDPRO\n@key The quick brown fox jumps over the lazy dog and runs off.\n@wait 1000\n',
+     ['\nTHE QUICK BROWN FOX JUMPS OVER\nTHE LAZY DOG AND RUNS OFF.'], [], 20),
+    ('colour wordpro out', 'WORDPRO\n@key AB\n@esc\n@key q\n@key y\n@wait 500\nPRINT "BACK"\n',
+     ['<COLOUR SCREEN>\n', 'PRINT "BACK"\nBACK\nREADY.'], []),
+    # Back up past the top: the card scrolls its screen down (0x0E) and WORDPRO draws one row
+    ('colour wordpro scroll', 'WORDPRO\n' + ''.join('@key L%d\n@enter\n' % i for i in range(30)) + '@up\n' * 26 + '@wait 1500\n',
+     ['<COLOUR SCREEN>\n' + '?' * 32 + '\n?4\n' + ''.join('L%d\n' % i for i in range(5, 26)) + 'ESC:MENU'], [], 40),
+    ('colour sheet', 'SHEET\n@key 12\n@enter\n@key 30\n@enter\n@wait 1000\n',
+     ['<COLOUR SCREEN>\nA3'], [], 20),
+    ('colour sprite editor', 'SEDIT 1\n@key  d \n@wait 300\n@enter\nSPRITE 1,0,180\nPRINT POINT(0,180);POINT(1,180);POINT(2,180)\n',
+     ['POINT(2,180)\n110\nREADY.'], [((0, 180), 15), ((2, 180), 1)]),
+    ('colour logo at power-on', 'SETTINGS\nsssss \x1b\n@wait 300\n@reset\n@wait 10\n',   # LOGO on
+     ['<COLOUR SCREEN>\n', '      AVR BASIC COMPUTER      ', '         ATMEGA 1284P         ', '      * PRESS ANY KEY *       '],
+     [((100, 28), 11), ((100, 40), 15), ((100, 84), 15), ((100, 148), 11)], 9),
+    # A key held down at power-on: the TV is the display, and the card says so
+    ('colour key held at power-on', 'PRINT "ON THE TV"\nINK 3\nINK 99\n',
+     ['6799 BYTES FREE', 'ON THE TV\nREADY.', 'INK 3\nNO COLOUR CARD', 'INK 99\nVALUE OUT OF RANGE', 'THE TV IS THE DISPLAY'], [], None, ['--hold-key']),
+    # The card stops answering (pulled out): the TV takes over, and the line being typed comes too
+    ('colour card lost', 'PRINT "ON THE CARD"\n@colour out\n@wait 1000\nPRINT "NOW THE TV"\nINK 3\n',
+     ['COLOUR CARD LOST\nREADY.\nPRINT "NOW THE TV"\nNOW THE TV\nREADY.\nINK 3\nNO COLOUR CARD\nREADY.'], []),
+    # With the card as the display BASIC has the TV's picture memory too. When the card is lost
+    # the program moves up to make room for it: an array that would be in the way is cleared
+    ('colour memory', 'MEM\n10 PRINT "KEPT"\nDIM A(3500)\nA(3500)=7\nPRINT A(3500)\n@colour out\n@wait 1000\nLIST\nMEM\nPRINT A(3500)\n',
+     ['12624 BYTES FREE', 'COLOUR CARD LOST\nREADY.\nLIST\n10 PRINT "KEPT"\nREADY.\nMEM\n6787 BYTES FREE', 'PRINT A(3500)\nARRAY NOT DIMENSIONED'], []),
+    # the typed line comes across with the program
+    ('colour card lost mid-line', '10 PRINT "KEPT"\n@key PRINT "TYPED\n@colour out\n@wait 1000\n@key "\n@enter\nRUN\n',
+     ['COLOUR CARD LOST\nREADY.\nPRINT "TYPED"\nTYPED\nREADY.\nRUN\nKEPT\nREADY.'], []),
 ]
 
 
+# Every demo in DEMOS runs on the colour card for a while without an error, as on the TV
+for _i, _name in enumerate(cases.DEMO_NAMES):
+    _keys = ''.join(f'@key {"s" * min(5, _i - j)}\n@wait 300\n' for j in range(0, _i, 5))
+    COLOUR_CASES.append(('colour demo ' + _name.lower(), 'DEMOS\n' + _keys + '@enter\n' + cases._answers.get(_name, '@wait 3000\n') + '@esc\nLIST 10,10\n',
+                         ['\n' + '\n'.join(cases.DEMO_FIRST[_i][k:k + 32].rstrip() for k in range(0, len(cases.DEMO_FIRST[_i]), 32))],   # in 32 columns
+                         [], None, [], cases._not_break + ['<OOB']))
+
+
+# Every program in programs/ types in and runs on the colour card without an error, as cases.py
+# checks on the TV. The card's typist is slower, so each gets the time its typing takes.
+for _f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'programs', '*.BAS'))):
+    _src = open(_f).read()
+    if 'PAPER ' in _src: continue   # RAINBOW, for the card only, has a test of its own
+    COLOUR_CASES.append(('colour prog ' + os.path.basename(_f),
+                         _src.rstrip('\n') + '\nRUN\n' + ('@key x\n' if 'INKEY' in _src else '') + '@wait 2000\n@esc\n@esc\n@esc\nPRINT 4321\n',
+                         ['\n4321'], [], len(_src) * 3 // 100 + 40, [],
+                         [e for e in cases.ERRORS if not e.startswith('BREAK')] + ['<OOB']))
+
+
 def colour_check(case):
-    name, script, must, pixels = case
+    # A fifth field stops the run after that many emulated seconds, inside a full-screen
+    # tool, which waits for keys: the run would otherwise go on until BASIC's prompt.
+    name, script, must, pixels = case[:4]
+    stop = case[4] if len(case) > 4 else None
+    extra = case[5] if len(case) > 5 else []   # a sixth field: more emulator options
+    never = case[6] if len(case) > 6 else []   # a seventh: text that must not appear
     shot = os.path.join(run.BUILD if hasattr(run, 'BUILD') else os.path.dirname(EMU), f'colour-{abs(hash(name))}.bmp')
-    e = subprocess.run([EMU, '--headless', '--colour-shot', shot], input=script.encode(), capture_output=True,
-                       timeout=180).stdout.decode('latin1').replace('\r', '')
-    bad = [m for m in must if m not in e] + [n for n in ('<COLOUR CARD LOST', '<TIMEOUT>') if n in e]
+    e = subprocess.run([EMU, '--headless', '--colour-shot', shot] + (['--timeout', str(stop)] if stop else []) + extra,
+                       input=script.encode(), capture_output=True, timeout=180).stdout.decode('latin1').replace('\r', '')
+    bad = [m for m in must if m not in e] + [n for n in ('<COLOUR CARD LOST', '<TIMEOUT>') if n in e and not (stop and n == '<TIMEOUT>')]
+    bad += [n.strip() for n in never if n in e]
     if pixels:
         with open(shot, 'rb') as f:
             b = f.read()

@@ -124,7 +124,7 @@ t('inkey tab pages','10 K=INKEY(): IF K=0 THEN 10\n20 PRINT "K";K: IF K<>26 THEN
 t('esc stops inkey loop','10 K=INKEY(): IF K=0 THEN 10\n20 PRINT "GOT";K\nRUN\n@esc\nPRINT 77','BREAK IN 10',['GOT 27'])
 for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','programs','*.BAS'))):
     src = open(f).read()
-    colour = 'SCREEN 1' in src   # for the colour card, which the PC rig hasn't: emulator/check.py runs it
+    colour = 'PAPER ' in src   # for the colour card, which the PC rig hasn't: emulator/check.py runs it
     t('prog '+os.path.basename(f),src.rstrip('\n')+'\nRUN\n'+('@key x\n' if 'INKEY' in src else '')+'@esc\n@esc\n@esc\nPRINT 4321',
       ['NO COLOUR CARD IN', '4321'] if colour else '4321',
       [e for e in ERRORS if not (colour and e.startswith('NO COLOUR CARD'))]+['<OOB','<TIMEOUT>','<RC 3'])
@@ -238,7 +238,7 @@ t('wordpro save load', W+'@key SAVED TEXT\n@esc\n@key s\n@esc\n@key n\n@esc\n@ke
 t('wordpro slot', W+'@key SAVED TEXT\n@esc\n@key s\n@esc\n@key q\nELIST', '\n0: 16 BYTES DATA\n')
 t('wordpro asks', W+'@key X\n@esc\n@key q\n@key n\n@key Y', '\nXY\n', env=SCREEN)
 t('wordpro not a document', 'B=5: EWRITE 0,B\n'+W+'@esc\n@key l', 'NO DOCUMENT THERE', env=SCREEN)
-t('wordpro replace program', '10 PRINT 1\nESAVE\n'+W+'@key X\n@esc\n@key s', 'SLOT HOLDS A PROGRAM. REPLACE? Y/N', env=SCREEN)
+t('wordpro replace program', '10 PRINT 1\nESAVE\n'+W+'@key X\n@esc\n@key s', 'A PROGRAM IS THERE. REPLACE? Y/N', env=SCREEN)
 t('wordpro keeps program', '10 PRINT "KEPT"\n'+W+'@key HELLO\n@esc\n@key q\n@key y'+R, '\nKEPT\n')
 t('wordpro no memory', f'10 DIM A({2750 if FILEIO else 3300})\nRUN\n'+W, '\nOUT OF MEMORY\n')
 t('jukebox tunes', 'DEMOS\n@key '+'s'*15+'\n@enter\n@key 9\n@wait 2000\n',
@@ -281,11 +281,34 @@ t('sheet label', S+'@key 12 apples\n@down', '\n 1 12 APPLES\n', env=SCREEN)
 t('sheet save load', S+'@key 5\n@down\n@key =a1*2\n@down\n@esc\n@key s\n@esc\n@key n\n@esc\n@key l', '\n 1       5\n 2      10\n', env=SCREEN)
 t('sheet not a sheet', S+'@esc\n@key l', 'NO SHEET THERE', env=SCREEN)
 t('sheet keeps program', '10 PRINT "KEPT"\n'+S+'@key 1\n@down\n@esc\n@key q\n@key y'+R, '\nKEPT\n')
-# The colour card: none on the PC rig, so the commands that need it say so, and SCREEN 0
-# and the TV carry on
-t('colour no card', 'SCREEN 1\nINK 3\nBORDER 2\nPRINT "STILL ON TV"\nSCREEN 0',
-  ['NO COLOUR CARD\nREADY.\nINK 3\nNO COLOUR CARD\n', '\nSTILL ON TV\n'], ['SYNTAX'])
-t('colour ranges', 'SCREEN 2\nINK 16\nPAPER -1', 'VALUE OUT OF RANGE\nREADY.\nINK 16\nVALUE OUT OF RANGE\n')
-t('colour in a program', '10 SCREEN 1\n20 PRINT "NO"\nLIST'+R, ['10 SCREEN 1\n20 PRINT "NO"\n', 'NO COLOUR CARD IN 10\n'])
+# The colour card: none on the PC rig, so the TV is the display, the commands that need the
+# card say so, and the TV carries on. SCREEN is gone: the display is chosen at power-on.
+t('colour no card', 'INK 3\nBORDER 2\nPRINT "STILL ON TV"\nSCREEN 1',
+  ['INK 3\nNO COLOUR CARD\nREADY.\nBORDER 2\nNO COLOUR CARD\n', '\nSTILL ON TV\n', 'SCREEN 1\nUNKNOWN COMMAND'], ['SYNTAX'])
+t('colour ranges', 'INK 16\nPAPER -1', 'INK 16\nVALUE OUT OF RANGE\nREADY.\nPAPER -1\nVALUE OUT OF RANGE\n')
+t('colour in a program', '10 PAPER 1\n20 PRINT "NO"\nLIST'+R, ['10 PAPER 1\n20 PRINT "NO"\n', 'NO COLOUR CARD IN 10\n'])
 t('colour words', '10 INK 1:PAPER 2:BORDER 3:A=INKEY\nLIST', '10 INK 1:PAPER 2:BORDER 3:A=INKEY\n')
 t('colour screen size', 'PRINT SCRW;" ";SCRH', '\n34 28\n')
+t('screen size in pixels', 'PRINT PIXW();" ";PIXH;" ";PIXW()/SCRW()', '\n208 224 6\n')
+# The clock chip (Rev 2's DS1307). With none, as on the Rev 1 board, TIME$ and DATE$ are ""
+# and HOUR() and the rest -1, so a program can tell; TIME and DATE say so. RTC= gives the
+# PC rig (and emulator/check.py the emulator) a clock that starts at that time.
+CLK = {'RTC': '2026-12-29T10:00:00'}
+t('clock none', 'PRINT "[";TIME$;"][";DATE$;"]"\nPRINT HOUR();" ";YEAR()\nTIME 1,2\nDATE 1,1,2027',
+  ['\n[][]\n', '\n-1 -1\n', 'TIME 1,2\nNO CLOCK\n', 'DATE 1,1,2027\nNO CLOCK\n'])
+t('clock read', 'PRINT DATE$\nPRINT YEAR();" ";MONTH();" ";DAY();" ";HOUR()\nPRINT LEN(TIME$);" ";MID$(TIME$,3,1)',
+  ['\nTUE 29 DEC 2026\n', '\n2026 12 29 10\n', '\n8 :\n'], ERRORS, env=CLK)
+t('clock set', 'TIME 12,0,0\nDATE 28,2,2028\nPRINT DATE$;" ";HOUR()\nDATE 29,2,2028\nPRINT DATE$\nTIME 7,5\nPRINT LEFT$(TIME$,5)',
+  ['\nMON 28 FEB 2028 12\n', '\nTUE 29 FEB 2028\n', '\n07:05\n'], ERRORS, env=CLK)
+t('clock ranges', 'TIME 24,0\nTIME 0,60\nTIME -1,0\nTIME 1,2,60\nDATE 0,1,2027\nDATE 1,13,2027\nDATE 1,1,1999\nDATE 1,1,2100\nDATE 29,2,2027\nDATE 31,4,2027',
+  ['TIME 24,0\nVALUE OUT OF RANGE', 'TIME 0,60\nVALUE OUT OF RANGE', 'TIME -1,0\nVALUE OUT OF RANGE', 'TIME 1,2,60\nVALUE OUT OF RANGE',
+   'DATE 0,1,2027\nVALUE OUT OF RANGE', 'DATE 1,13,2027\nVALUE OUT OF RANGE', 'DATE 1,1,1999\nVALUE OUT OF RANGE',
+   'DATE 1,1,2100\nVALUE OUT OF RANGE', 'DATE 29,2,2027\nVALUE OUT OF RANGE', 'DATE 31,4,2027\nVALUE OUT OF RANGE'], 'NO CLOCK', env=CLK)
+t('clock syntax', 'TIME 1\nTIME 1,2,3,4\nDATE 1,2\nPRINT LEN(TIME$())', ['\n8\n', 'TIME 1\nSYNTAX ERROR', 'TIME 1,2,3,4\nSYNTAX ERROR', 'DATE 1,2\nSYNTAX ERROR'], env=CLK)
+t('clock words', '10 TIME 1,2:DATE 3,4,2027:A$=TIME$+DATE$:H=HOUR()+MINUTE()+SECOND()+DAY()+MONTH()+YEAR()\nLIST',
+  '\n10 TIME 1,2:DATE 3,4,2027:A$=TIME$+DATE$:H=HOUR()+MINUTE()+SECOND()+DAY()+MONTH()+YEAR()\n')
+t('clock in a program', '10 DATE 3,4,2027\n20 PRINT DATE$;" ";LEFT$(TIME$,2)'+R, '\nSAT 03 APR 2027 10\n', ERRORS, env=CLK)
+# CLOCK reads the chip, with no questions, and ticks along
+_i = DEMO_NAMES.index('CLOCK')
+t('demo clock chip', 'DEMOS\n' + ''.join(f'@key {"s" * min(5, _i - j)}\n@wait 300\n' for j in range(0, _i, 5)) + '@enter\n@wait 3000\n@esc\nLIST 10,10\n',
+  '\n' + DEMO_FIRST[_i] + '\n', _not_break + ['<RC', '<TIMEOUT>', '<OOB', 'HOUR (0-23)'], env=CLK)

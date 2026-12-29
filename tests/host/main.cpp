@@ -4,10 +4,28 @@
 #include "EEPROM.h"
 #include "SD.h"
 #include <iostream>
+#include "../../emulator/ds1307.h"
 extern TVout TV;
-volatile uint8_t DDRB,PORTB,PINB=255,DDRD,PORTD,PIND=255,TCCR2B,GPIOR0,GPIOR1,GPIOR2; volatile long remainingToneVsyncs;
+volatile uint8_t DDRB,PORTB,PINB=255,DDRD,PORTD,PIND=255,TCCR2B,GPIOR0,GPIOR1,GPIOR2; volatile uint8_t UCSR0A,UCSR0B,UDR0; volatile long remainingToneVsyncs;
 EEP EEPROM; SDC SD; std::map<std::string,std::string> sdf; bool sdok=false;
 static unsigned long T=0,D=0; static long out=0;
+// The clock chip: only with RTC=YYYY-MM-DDTHH:MM:SS, its time when the rig starts. It ticks with millis().
+volatile uint8_t TWSR=0xF8,TWBR,TWDR,DDRC,PORTC,PINC=255; TwiCr TWCR;
+static Ds1307 rtc; static bool rtc_in=false, twi_started=false; static int twi_mode=0;
+TwiCr &TwiCr::operator=(uint8_t x){
+ static bool init=false; if(!init){init=true; int y,mo,d,h,mi,s; const char*e=getenv("RTC");
+  if(e&&sscanf(e,"%d-%d-%dT%d:%d:%d",&y,&mo,&d,&h,&mi,&s)==6){rtc_in=true;rtc.set(y,mo,d,h,mi,s);} }
+ v=x&0x7F; rtc.now=T/1000.0;
+ if(!(x&_BV(TWEN))){twi_started=false;twi_mode=0;return *this;}
+ if(!(x&_BV(TWINT)))return *this;
+ if(x&_BV(TWSTO)){ if(twi_started&&rtc_in)rtc.stop(); twi_started=false; twi_mode=0; v&=~_BV(TWSTO); if(!(x&_BV(TWSTA)))return *this; }
+ uint8_t st;
+ if(x&_BV(TWSTA)){ st=twi_started?0x10:0x08; twi_started=true; twi_mode=3; }
+ else if(twi_mode==3){ bool ack=rtc_in&&rtc.addr(TWDR); if(TWDR&1){st=ack?0x40:0x48;twi_mode=ack?2:0;} else {st=ack?0x18:0x20;twi_mode=ack?1:0;} }
+ else if(twi_mode==1) st=rtc_in&&rtc.write(TWDR)?0x28:0x30;
+ else if(twi_mode==2){ bool ack=x&_BV(TWEA); TWDR=rtc_in?rtc.read():0xFF; st=ack?0x50:0x58; }
+ else return *this;
+ TWSR=(TWSR&3)|st; v|=0x80; return *this; }
 std::deque<std::string> steps; std::string cur; static long miss=0;
 unsigned long millis(){return T++;} void delay(unsigned long n){if(n>1000000){printf("<HANG delay %lu>",n);exit(3);}T+=n;}
 void pinMode(int p,int m){if(getenv("PIN"))printf("<pin %d %d>",p,m);} int digitalRead(int){return 0;} void digitalWrite(int,int){} void analogWrite(int,int){} int analogRead(int){return 0;}

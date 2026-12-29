@@ -26,7 +26,7 @@ Open `AVR_BASIC_COMPUTER_REV2.kicad_pro` in KiCad 9. When the board opens, press
 |---|---|---|---|
 | Sound | LM386 amplifier, volume knob at the front edge, plug for an 8 Ω speaker. PD7's square wave goes through a low-pass filter first. A sound board on the bus can feed the same amplifier | PD7 | Yes: `TONE` plays through the speaker |
 | Joystick | Atari-style DE-9 (male), with pull-ups. Its flange sits 1.2 mm past the board edge, against the inside of the case wall, with the shell through the wall | PA0-PA6 | Yes: `DREAD(24)` to `DREAD(30)` read up, down, left, right, fire, fire 2 and pin 5 (0 when pressed) |
-| Clock | DS1307 with a 32.768 kHz crystal and a CR2032, so it keeps time while off | I2C on PC0/PC1, 1 Hz tick on PC2 | Needs firmware: `TIME`/`DATE` |
+| Clock | DS1307 with a 32.768 kHz crystal and a CR2032, so it keeps time while off | I2C on PC0/PC1, 1 Hz tick on PC2 | `TIME`, `DATE`, `TIME$`, `DATE$`, `HOUR()`... in BASIC; emulated |
 | Serial | 6-pin FTDI header for a 5 V FTDI cable (the USB chip is in the cable). DTR resets the chip for a bootloader | USART1, PD2/PD3 | Needs firmware: a UART1 bootloader, or loading programs from the PC |
 | System bus | 2×10 header for the sound and video chips of Stages 2 and 3: SPI with two chip selects, an interrupt line, I2C, reset, audio back to the amplifier, two spare pins, power. An expansion card plugs straight onto it and stands on four posts over the board (see below) | PB1-PB3, PB5-PB7, PC0/PC1, PC3, PD6 | Ready for the next boards |
 | User port | 8-pin right-angle header at the back edge, with the pins nothing else uses | PA7, PC4-PC7 | Yes, from BASIC |

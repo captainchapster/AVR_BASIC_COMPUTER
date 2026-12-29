@@ -1,20 +1,18 @@
-// The colour video card (hardware/rev2/cards/colour_video) on the system bus: SCREEN 1
-// moves the console to it (what is typed, the line editor, PRINT, LIST, errors, CLS and
-// LOCATE), with PIXEL, LINE, BOX, CIRCLE and PLOT, and INK, PAPER and BORDER set its colours.
-// The full-screen tools (WORDPRO, SHEET, HELP, SETTINGS, DEMOS, the sprite editor) and
-// sprites stay on the TV.
+// The colour video card (hardware/rev2/cards/colour_video) on the system bus. If it is
+// there at power-on it is the display, and TVout is never started: the console, the
+// drawing and the full-screen tools all go to it (display.ino sends each to the screen in
+// use), and INK, PAPER and BORDER set its colours. A key held down at power-on starts on
+// the TV instead. If the card stops answering, the TV takes over.
 // Part of AVR_BASIC_COMPUTER: the Arduino tools join every .ino file onto the
 // main one, so the interpreter's variables and functions are all in scope.
 //
-// The card listens on SPI while BUS_CS1 (PB1) is low, and never answers. It may take a
+// The card listens on SPI while BUS_CS1 (PB1) is low, and answers only READ. It may take a
 // byte only while BUS_GPIO1 (PD6) is high: it drops it while it draws the picture (12 ms of
 // each 20 ms frame) and when its buffer is nearly full. It pulls BUS_IRQ (PB2) low for two
 // lines at the start of every frame, which is how it is found. What it does with the
 // bytes is listed at the top of its firmware (colour_video.ino): characters and line
-// endings are drawn at its own text cursor, and commands are 0x10 to 0x1C.
-// Its state is kept in GPIOR0 (COL_FITTED, COL_SCREEN), so it takes no RAM. On SCREEN 1,
-// g_cur_x and g_cur_y hold the card's cursor as a column (0-32; at 32 the next character
-// wraps) and a row (0-23), where on the TV they are pixels.
+// endings are drawn at its own text cursor, and commands are 0x10 to 0x1E.
+// Its state is kept in GPIOR0 (COL_FITTED, COL_SCREEN), so it takes no RAM.
 
 // Look for the card: BUS_IRQ goes low once a frame, so within 25 ms if it is there.
 static bool col_find(void)
@@ -38,23 +36,24 @@ static bool col_fitted(void)
   return (GPIOR0 & COL_FITTED) || col_find();
 }
 
-// Send a byte, when the card is ready for it. If it isn't for 30 ms (it never waits more
-// than 13), it has gone: forget it, and go back to the TV.
-static void col_byte(uint8_t b)
+// Send a byte, when the card is ready for it, and return the one it sent back: that means
+// something only while waiting for the answer to a READ. If the card isn't ready for 30 ms
+// (it never waits more than 13), it has gone: forget it, and go back to the TV.
+static uint8_t col_byte(uint8_t b)
 {
-  if (!(GPIOR0 & COL_FITTED)) return;
+  if (!(GPIOR0 & COL_FITTED)) return 0;
   if (!(PIND & _BV(PD6))) {
     unsigned long t0 = millis();
     while (!(PIND & _BV(PD6)))
       if (millis() - t0 > 30) {
-        if (GPIOR0 & COL_SCREEN) { TV.clear_screen(); g_cur_x = 0; g_cur_y = 0; }   // the console is back on the TV
-        GPIOR0 &= ~(COL_FITTED | COL_SCREEN);
-        return;
+        GPIOR0 &= ~COL_FITTED;   // if it was the display, the TV takes over at the prompt
+        return 0;
       }
   }
   PORTB &= ~_BV(PB1);
-  SPI.transfer(b);
+  b = SPI.transfer(b);
   PORTB |= _BV(PB1);
+  return b;
 }
 
 static void col_word(int v)   // a coordinate: low byte first
@@ -74,92 +73,101 @@ static int col_clip(long v)   // a coordinate for the card: 16 bits, and far eno
   return (int)constrain(v, -4096L, 4096L);
 }
 
-// The drawing statements come through these: to the card on SCREEN 1, else to the TV
-static void scr_pixel(int x, int y, char c)
+// Is the pixel at x, y (on the screen) set? The card answers a READ when it gets to it,
+// behind what it still has to draw, at the start of a line: 0xA1 for set, 0xA0 not. Ask for
+// it with 0 bytes, which it ignores, one a line (64 us); what comes back with any other byte
+// means nothing. A quarter of a second is far longer than it can take, even behind a full
+// buffer of circles.
+static bool col_read(int x, int y)
 {
-  if (!(GPIOR0 & COL_SCREEN)) { gfx_pixel(x, y, c); return; }
-  col_pen(c);
-  col_byte(0x14); col_word(x); col_word(y);
-}
-
-static void scr_line(long x0, long y0, long x1, long y1, char c)
-{
-  if (!(GPIOR0 & COL_SCREEN)) { gfx_line(x0, y0, x1, y1, c); return; }
-  col_pen(c);
-  col_byte(0x15); col_word(col_clip(x0)); col_word(col_clip(y0)); col_word(col_clip(x1)); col_word(col_clip(y1));
-}
-
-static void scr_circle(int x, int y, int r, char c)
-{
-  if (!(GPIOR0 & COL_SCREEN)) { gfx_circle(x, y, r, c); return; }
-  if (r < 0) return;
-  col_pen(c);
-  col_byte(0x16); col_word(col_clip(x)); col_word(col_clip(y)); col_word(col_clip(r));
-}
-
-// ---- The console on the card -------------------------------------------------
-// A character for the console on SCREEN 1. The card keeps its own cursor; this follows it.
-static void con_card_char(uint8_t c)
-{
-  if (c != NL && c != CR && c != '\b' && (c < 32 || c >= 128)) return;
-  col_byte(c);
-  if (!(GPIOR0 & COL_SCREEN)) return;   // it has gone
-  if (c == CR) g_cur_x = 0;
-  else if (c == '\b') { if (g_cur_x) g_cur_x--; }
-  else {
-    if (c == NL || g_cur_x > 31) { g_cur_x = 0; if (g_cur_y < 23) g_cur_y++; }
-    if (c != NL) g_cur_x++;
+  col_byte(0x1D); col_word(x); col_word(y);
+  unsigned long t0 = millis();
+  while ((GPIOR0 & COL_FITTED) && millis() - t0 < 250) {
+    delayMicroseconds(64);
+    uint8_t b = col_byte(0);
+    if ((b & 0xFE) == 0xA0) return b & 1;
   }
+  return false;
 }
 
-// How many characters fit on a line of the console
-static uint8_t con_cols(void)
+// At power-on: the card is the display if it is there. It may still be starting up, so
+// it is given a quarter of a second. Without it, the TV.
+static bool disp_start(void)
 {
-  return (GPIOR0 & COL_SCREEN) ? 32 : (uint8_t)(TV.hres() - 1) / FONT_W;
-}
-
-// SCREEN 1 (card) or SCREEN 0: move the console. The screen it moves to starts clear.
-static void con_screen(bool card)
-{
-  if (card == !!(GPIOR0 & COL_SCREEN)) return;
-  if (card) {
-    GPIOR0 |= COL_SCREEN;
-    col_byte(0x0C);   // clear, in its colours
-  }
-  else GPIOR0 &= ~COL_SCREEN;
-  tv_home();
-  g_cur_x = 0; g_cur_y = 0;
-}
-
-// At power-on and BYE: on the colour screen if SETTINGS says so and the card is there.
-// The card may still be starting up, so it is given a quarter of a second.
-static void con_start(void)
-{
-  if (!(g_settings.flags & SETTINGS_FLAG_COLOUR)) return;
   for (uint8_t n = 0; n < 10; n++)
     if (col_fitted()) {
+      GPIOR0 |= COL_SCREEN;
       col_byte(0x12); col_byte(1);    // a blue border
       col_byte(0x11); col_byte(1);    // white on blue
-      col_byte(0x10); col_byte(15);
-      con_screen(true);
-      return;
+      col_ink(15);
+      disp_clear();
+      return true;
     }
+  tv_start();
+  return false;
 }
 
-// Clear the TV, for a full-screen tool. On SCREEN 1 the console's cursor is the card's,
-// and is kept.
-static void tv_clear(void)
+// Start the TV as the display: at power-on, or when the card stops answering. The
+// keyboard's bytes are then taken in TVout's line interrupt, between its picture lines.
+static void tv_start(void)
 {
+  GPIOR0 &= ~COL_SCREEN;
+  g_cur_x = 0; g_cur_y = 0;
+  if (TV.screen) return;   // it is running already
+#ifdef __AVR__
+  // TV.begin() would take the picture from the heap. It goes at the bottom of program[]
+  // instead, under program_start, so that with the card as the display BASIC has it.
+  TV.screen = program;
+  render_setup(PAL, 208 / 8, 224, program);
+  TV.set_cursor(0, 0);
   TV.clear_screen();
-  if (!(GPIOR0 & COL_SCREEN)) { g_cur_x = 0; g_cur_y = 0; }
+#else
+  TV.begin(PAL, 208, 224);
+#endif
+  UCSR0B &= ~_BV(RXCIE0);   // the keyboard first: settings_apply() waits for frames
+  TV.set_hbi_hook(USART_recieve);
+  settings_apply();         // the font and the picture's position
 }
 
-// Clear the TV after a full-screen tool. On SCREEN 1 it says where the console is.
-static void tv_home(void)
+// The card was the display and has stopped answering, and BASIC is at its prompt: move
+// the program up, and the line being typed (len characters) with it, to make room for
+// the TV's picture at the bottom of memory, and start the TV. Arrays are cleared if
+// they are in the way; a program too big for the TV can't be kept. Returns the length
+// of the line that came across.
+static uint8_t tv_takeover(uint8_t len)
 {
-  tv_clear();
-  if (GPIOR0 & COL_SCREEN) {
-    TV.set_cursor(0, 0);
-    tv_print_pgm_upper(PSTR("SCREEN 1: THE CONSOLE IS\nON THE COLOUR SCREEN.\n\nSCREEN 0 BRINGS IT BACK."));
+  unsigned char *end = program_end + sizeof(LINENUM) + len + 1;
+  if (arrays_top - end < (int)TV_FB_SIZE) clear_arrays();
+  bool fits = arrays_top - end >= (int)TV_FB_SIZE;
+  if (fits) {
+    memmove(program + TV_FB_SIZE, program, end - program);
+    program_start += TV_FB_SIZE;
+    program_end += TV_FB_SIZE;
+  } else {
+    program_start = program + TV_FB_SIZE;
+    clear_program();
+    len = 0;
   }
+  data_ptr = NULL;
+  tv_start();
+  printmsg((const unsigned char *)PSTR("COLOUR CARD LOST"));
+  if (!fits) printmsg((const unsigned char *)PSTR("TOO BIG FOR THE TV: PROGRAM LOST"));
+  return len;
+}
+
+// With the card as the display: was a key held down at power-on, or pressed as the
+// banner came up? Then the TV is to be the display. Its repeats are let go by, so they
+// don't end up at the prompt.
+static bool key_held(void)
+{
+  bool seen = false;
+  unsigned long t0 = millis();
+  while (millis() - t0 < (seen ? 300 : 600))
+    if (keyboard.available()) { keyboard.read(); seen = true; t0 = millis(); }
+  return seen;
+}
+
+static void col_ink(uint8_t c)   // the card's ink colour, 0-15
+{
+  col_byte(0x10); col_byte(c);
 }

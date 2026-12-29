@@ -71,6 +71,10 @@ struct Card : ColourCard {
     uint64_t send_started = 0, send_done = 0;
     double send_ms = 0;
     std::vector<std::pair<int, int>> overrun_log;   // (line, cycle) of the first overruns
+    std::vector<uint8_t> answers;                   // READ's answers, as they came back
+    std::vector<size_t> wait_at;                    // after these bytes (a READ's last), send 0x00 until the answer
+    bool polling = false, is_poll = false;
+    long polls = 0;
     void host(Avr &a, int n) {
         bool rdy = a.pin_read(3) & 0x80;
         total_cycles += n;
@@ -81,11 +85,19 @@ struct Card : ColourCard {
         if (wait > 0) return;
         if (phase == 0) {                    // check BUS_GPIO1, then clock a byte out
             if (!rdy) return;
-            ss_low = true; cur = out[sent]; phase = 1; wait = 40;
+            is_poll = polling;
+            ss_low = true; cur = is_poll ? 0 : out[sent]; phase = 1; wait = 40;
+            uint8_t back = a.spi_slave_out;  // what the card shifts out meanwhile
+            a.spi_slave_out = cur;           // after it, the shift register holds what came in
+            a.spi_slave_busy = a.cyc + 40;
+            if (polling && (back & 0xFE) == 0xA0) { answers.push_back(back); polling = false; }
         } else {                             // the 8th bit is in
             if ((a.d[Avr::SPSR] & 0x80) && overrun_log.size() < 12) overrun_log.push_back({row, col_now(a, 0)});
             a.spi_slave_byte(cur);
-            sent++; phase = 0; wait = 20;    // the main computer's own time between bytes
+            phase = 0; wait = 20;            // the main computer's own time between bytes
+            if (is_poll) { polls++; wait = LINE; return; }   // an answer goes out only at a line start: one poll a line
+            sent++;
+            for (size_t w : wait_at) if (w == sent) polling = true;
             if (sent == out.size()) { send_done = a.cyc; send_ms = (send_done - send_started) / 20e3; }
         }
     }
@@ -169,6 +181,12 @@ static void demo_commands() {
     cmd({0x10, 15}); cmd({0x16}); w16(128); w16(132); w16(50);
     cmd({0x18, 26, 18, 6, 6, 0x60});   // a dark yellow block
     cmd({0x10, 10, 0x11, 6}); text(26, 20, "FILL");
+    // READ a pixel just set, and the one beside it, then send 0x00 until both answers are back
+    cmd({0x10, 15, 0x11, 0, 0x13, 1, 0x14}); w16(3); w16(10);
+    cmd({0x1D}); w16(3); w16(10); K.wait_at.push_back(K.out.size());
+    cmd({0x1D}); w16(4); w16(10); K.wait_at.push_back(K.out.size());
+    // a sprite: a ring, drawn in light cyan
+    cmd({0x10, 11, 0x1E}); w16(240); w16(8); cmd({1, 0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C});
 }
 
 static void histogram(const char *what, const std::map<int, long> &m) {
@@ -213,5 +231,8 @@ int main(int argc, char **argv) {
     if (K.send_ms > 0) printf(", %.1f ms to send them", K.send_ms);
     printf("\n");
     for (auto &o : K.overrun_log) printf("  overrun at line %d, cycle %d\n", o.first, o.second);
+    printf("READ answers:");
+    for (uint8_t v : K.answers) printf(" %02X", v);
+    printf(" (A1 then A0 expected) after %ld polls, %u SPDR write collisions\n", K.polls, A.spi_wcol);
     return 0;
 }

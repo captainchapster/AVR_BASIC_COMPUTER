@@ -56,8 +56,33 @@ static void write_file(const std::string &path, const void *buf, size_t n) {
     fclose(f);
     MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
 }
+// The clock chip's state, kept as its coin cell would: its time, against the PC's, and its RAM
+struct RtcSave { char magic[4]; double t, pc; uint8_t halted, h12, dow_off, pad; uint8_t ram[64]; };
+static double pc_seconds() {   // the PC's local time, in seconds from 2000-01-01
+    time_t t = time(nullptr);
+    struct tm lt = *localtime(&t);
+    return Ds1307::days_from_civil(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday) * 86400.0 + lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec;
+}
+static void load_rtc() {
+    RtcSave r = {};
+    M.rtc.now = M.rtc_now();
+    if (!read_file(saves_dir + "\\clock.bin", &r, sizeof r) || memcmp(r.magic, "RTC1", 4)) { M.rtc_from_pc(); return; }
+    M.rtc.t0 = r.halted ? r.t : r.t + (pc_seconds() - r.pc);
+    M.rtc.e0 = M.rtc.now;
+    M.rtc.halted = r.halted; M.rtc.h12 = r.h12; M.rtc.dow_off = r.dow_off;
+    memcpy(M.rtc.ram, r.ram, sizeof r.ram);
+}
 static void save_storage() {
     if (saves_dir.empty()) return;
+    if (M.rtc.dirty) {
+        RtcSave r = {{'R', 'T', 'C', '1'}};
+        M.rtc.now = M.rtc_now();
+        r.t = M.rtc.time(); r.pc = pc_seconds();
+        r.halted = M.rtc.halted; r.h12 = M.rtc.h12; r.dow_off = M.rtc.dow_off;
+        memcpy(r.ram, M.rtc.ram, sizeof r.ram);
+        write_file(saves_dir + "\\clock.bin", &r, sizeof r);
+        M.rtc.dirty = false;
+    }
     if (M.cpu.eeprom_dirty) { write_file(saves_dir + "\\eeprom.bin", M.cpu.eeprom, sizeof M.cpu.eeprom); M.cpu.eeprom_dirty = false; }
     if (M.card_dirty) { write_file(saves_dir + "\\memory-card.bin", M.card, sizeof M.card); M.card_dirty = false; }
 }
@@ -147,6 +172,8 @@ static int headless(const char *elf, double timeout_s, bool card, bool jumper, c
     if (!colour_shot.empty()) save_colour_bmp(colour_shot);
     if (timed_out) printf("<TIMEOUT>\n");
     if (M.col_lost) printf("<COLOUR CARD LOST %u BYTES>\n", M.col_lost);   // sent before it read the one before
+    if (M.col_lost && getenv("EMU_DEBUG"))
+        for (auto [t, pc] : M.col_lost_log) fprintf(stderr, "card lost a byte at its timer 1 count %d, pc %05X\n", t, pc);
     if (getenv("EMU_DEBUG")) fprintf(stderr, "typist %d kbq %d rx %d track_sp %04X track_pc %05X pc %05X sp %04X\n", (int)M.typist.size(), (int)M.kbq.size(), (int)M.cpu.rx.size(), M.cpu.track_sp, M.cpu.track_pc * 2, M.cpu.pc * 2, M.cpu.sp());
     if (M.audio_on)
         printf("<SOUND %.2f s loud, %.0f Hz>\n", snd_loud / (double)Machine::RATE,
@@ -285,9 +312,9 @@ static void paste(const std::string &text) {
 
 static void set_title() {
     char t[256];
-    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   F6 colour card: %s   Ctrl+V paste",
+    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   F7 clock: %s   F6 colour card: %s   Ctrl+V paste",
              turbo ? "no speed limit:" : "real speed:", speed_pct.load(), M.card_in ? "in" : "out", M.jumper ? "on" : "off",
-             !M.colour.loaded ? "not built" : M.colour_in ? "in" : "out");
+             M.rtc_in ? "in" : "out", !M.colour.loaded ? "not built" : M.colour_in ? "in" : "out");
     SetWindowTextA(hwnd, t);
 }
 
@@ -360,7 +387,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;   // Alt+F4 still closes
-        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8 || wp == VK_F6) {
+        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8 || wp == VK_F7 || wp == VK_F6) {
             if (!down || (lp & (1 << 30))) return 0;
             if (wp == VK_F12) turbo = !turbo;
             else {
@@ -368,6 +395,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (wp == VK_F11) { M.reset(); memset(held, 0, sizeof held); }
                 else if (wp == VK_F9) M.card_in = !M.card_in;
                 else if (wp == VK_F6) M.set_colour(!M.colour_in);
+                else if (wp == VK_F7) M.rtc_in = !M.rtc_in;
                 else M.jumper = !M.jumper;
             }
             set_title();
@@ -427,6 +455,8 @@ static int gui(const char *elf, const std::string &type_file, bool colour) {
     CreateDirectoryA(saves_dir.c_str(), nullptr);
     read_file(saves_dir + "\\eeprom.bin", M.cpu.eeprom, sizeof M.cpu.eeprom);
     read_file(saves_dir + "\\memory-card.bin", M.card, sizeof M.card);
+    M.rtc_in = true;   // the Rev 2 board's clock; F7 takes it out
+    load_rtc();
     M.audio_on = true;
     M.audio_out = audio_push;
     if (!type_file.empty()) {
@@ -461,7 +491,7 @@ static int gui(const char *elf, const std::string &type_file, bool colour) {
 int main(int argc, char **argv) {
     std::string elf = exe_dir() + "\\firmware.elf", type_file, shot;
     bool hl = false, card = false, jumper = false, colour = false;
-    std::string colour_shot;
+    std::string colour_shot, rtc;
     double timeout = 120;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -469,7 +499,9 @@ int main(int argc, char **argv) {
         else if (a == "--card") card = true;
         else if (a == "--jumper") jumper = true;
         else if (a == "--colour") colour = true;
+        else if (a == "--hold-key") M.hold_key = true;
         else if (a == "--colour-shot" && i + 1 < argc) colour_shot = argv[++i];
+        else if (a == "--rtc" && i + 1 < argc) rtc = argv[++i];
         else if (a == "--timeout" && i + 1 < argc) timeout = atof(argv[++i]);
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a.size() > 4 && _stricmp(a.c_str() + a.size() - 4, ".elf") == 0) elf = a;
@@ -481,6 +513,13 @@ int main(int argc, char **argv) {
             freopen("CONOUT$", "w", stdout);
             freopen("CONOUT$", "w", stderr);
             if (GetFileType(GetStdHandle(STD_INPUT_HANDLE)) == FILE_TYPE_UNKNOWN) freopen("CONIN$", "r", stdin);
+        }
+        if (!rtc.empty()) {   // the clock chip: "now" (the PC's time), or a time to start from
+            M.rtc_in = true;
+            int y, mo, d, h, mi, s;
+            if (rtc == "now") M.rtc_from_pc();
+            else if (sscanf(rtc.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6) M.rtc.set(y, mo, d, h, mi, s);
+            else { fprintf(stderr, "--rtc takes now or YYYY-MM-DDTHH:MM:SS\n"); return 2; }
         }
         return headless(elf.c_str(), timeout, card, jumper, shot, colour || !colour_shot.empty(), colour_shot);
     }

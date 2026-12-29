@@ -16,9 +16,9 @@ static short int sin_deg(short int d) {
 #define STACK_RESERVE 400
 #ifdef __AVR__
 static int stack_free(void) {
-    extern char *__brkval;   // top of the heap (the framebuffer lives there)
+    extern char *__brkval, __heap_start;   // the top of the heap, if anything was taken from it
     char here;
-    return &here - __brkval;
+    return &here - (__brkval ? __brkval : &__heap_start);
 }
 #endif
 
@@ -65,6 +65,11 @@ static bool str_term(unsigned char *dest) {
     scantable(strfunc_tab);
     unsigned char f = table_index;
     if(f == STRFUNC_UNKNOWN) { fail(ERR_FUNCTION); return false; }
+    if(f == STRFUNC_TIME || f == STRFUNC_DATE) {   // TIME$ and DATE$, with or without ()
+        if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+        clock_str(dest, f == STRFUNC_DATE);
+        return true;
+    }
     if(!expect('(')) return false;
 
     if(f == STRFUNC_CHR || f == STRFUNC_STR) {
@@ -282,11 +287,19 @@ static short int expr4(void)
     }
     if(f == FUNC_SCRW) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-      return (GPIOR0 & COL_SCREEN) ? 32 : (short int)(TV.hres() / FONT_W);
+      return disp_cols();
     }
     if(f == FUNC_SCRH) {
       if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
-      return (GPIOR0 & COL_SCREEN) ? 24 : (short int)(TV.vres() / FONT_H);
+      return disp_rows();
+    }
+    if(f == FUNC_PIXW || f == FUNC_PIXH) {   // in pixels: 208 x 224 on the TV, 256 x 192 on the card
+      if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+      return f == FUNC_PIXW ? disp_w() : disp_h();
+    }
+    if(f >= FUNC_HOUR && f <= FUNC_YEAR) {   // the clock chip: -1 without one
+      if(*txtpos == '(') { txtpos++; if(*txtpos == ')') txtpos++; }
+      return clock_value(f - FUNC_HOUR);
     }
 #ifdef ENABLE_EEPROM
     if(f == FUNC_ESIZE) {    // bytes in each EEPROM slot
@@ -302,8 +315,8 @@ static short int expr4(void)
       if(!expect(',')) goto expr4_error;
       short int y = expression();
       if(!expect(')')) goto expr4_error;
-      if(expression_error || x < 0 || y < 0 || x >= TV.hres() || y >= TV.vres()) return 0;
-      return TV.get_pixel(x, y) ? 1 : 0;
+      if(expression_error) return 0;
+      return scr_point(x, y);
     }
 
     // String argument, handled before the generic numeric-arg path
@@ -321,9 +334,9 @@ static short int expr4(void)
     switch(f)
     {
     case FUNC_PEEK:
-      if((unsigned short)a >= kRamSize) fail(ERR_VALUE);
+      if((unsigned short)a >= mem_size()) fail(ERR_VALUE);
       if(expression_error) return 0;
-      return program[a];
+      return program_start[a];
 
     case FUNC_ABS:
       if(a < 0)

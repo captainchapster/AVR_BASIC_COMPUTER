@@ -36,7 +36,7 @@ All features are toggled via `#define` near the top of `AVR_BASIC_COMPUTER.ino`.
 ## Memory
 
 On boot the interpreter prints `N bytes free` — this is the BASIC program space.  
-Current reading: **~6799 bytes free** (ATmega 1284p @ 16 MHz, 208×224 framebuffer, font6x8, ENABLE_TONES + 26 string vars on; 5699 with ENABLE_FILEIO). The framebuffer is locked at 26 bytes/row (208px) — 28+ bytes/row causes render_line3c to overrun the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay() timing.  
+Current reading: **~6799 bytes free** on the TV (ATmega 1284p @ 16 MHz, 208×224 framebuffer, font6x8, ENABLE_TONES + 26 string vars on; 5699 with ENABLE_FILEIO), and 12624 with the colour card as the display. The TV's picture (`TV_FB_SIZE`, 5825 bytes) is the bottom of `program[]`, under `program_start`, and is started with TVout's `render_setup()` instead of `TV.begin()`, which would take it from the heap. With the card TVout never runs and `program_start` is `program`; when the card is lost, `tv_takeover()` moves the program up at the prompt. The framebuffer is locked at 26 bytes/row (208px) — 28+ bytes/row causes render_line3c to overrun the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay() timing.  
 See the `kRamStaticUsage` comment in the sketch for recalibration instructions.
 
 ## Architecture
@@ -48,7 +48,9 @@ The sketch is split into `.ino` files. The Arduino tools join them into one file
 | `AVR_BASIC_COMPUTER.ino` | settings (`#define`s), keyword tables, error messages, globals, core helpers, and `loop()`: the interpreter itself |
 | `apps.ino` | the built-in `WORDPRO` and `SHEET` |
 | `boot.ino` | `setup()`, the boot screen and banner, SETTINGS load/save/apply |
-| `colour.ino` | the colour video card on the system bus: `SCREEN`, `INK`, `PAPER`, `BORDER`, the `scr_*` drawing, and the console on `SCREEN 1` (`con_*`; `g_cur_x`/`g_cur_y` then hold the card's column and row, not TV pixels) |
+| `clock.ino` | the Rev 2 board's DS1307 clock chip on I2C: `TIME`, `DATE`, `TIME$`, `DATE$`, `HOUR()`...`YEAR()`, with its own polled I2C driver (no RAM) |
+| `colour.ino` | the colour video card on the system bus: finding it, `col_byte()`, `col_read()` (POINT), and choosing the display at power-on: `disp_start()` makes the card the display if it answers (`COL_SCREEN` in GPIOR0) and TVout is never started; `tv_start()` starts TVout, with a key held at power-on or when the card is lost |
+| `display.ino` | one set of calls for the screen in use, the TV or the card: `disp_cols()`/`disp_rows()`, `disp_at()`, `disp_clear()`, `disp_scroll()`, `disp_flip()` (the cursor), `con_putc()` (the console), the `scr_*` drawing, and the full-screen tools' grid (`disp_tcols()`, `disp_put()`, `disp_block()`, `disp_text()`, `disp_page()`...). `g_cur_x`/`g_cur_y` are the console's column and row on both |
 | `editor.ino` | the cursor and the line editor `getln()` |
 | `expr.ino` | number and string expressions (`expression()`...`expr4()`, `str_expr()`, `str_term()`) |
 | `graphics.ino` | clipped pixel, line and circle drawing |
@@ -59,13 +61,14 @@ The sketch is split into `.ino` files. The Arduino tools join them into one file
 Rules for the files:
 - A prototype of every function goes in front of the first function in the main file, so functions can be called from any file. A struct used in a function's parameters must be declared before that point (`struct wp_t;`...).
 - A global variable, `#define` or table used in more than one file goes in the main file: the other files come after it, so what they define is visible only below it in the same file and in files later in the alphabet.
+- The demos (in the main file) and the programs in `programs/` run on the TV (208×224, 34×28 with the default font) and the colour card (256×192, 32×24): they take sizes from `SCRW()`, `SCRH()`, `PIXW()` and `PIXH()`, keep text to 32 columns, and `emulator/check.py` runs each on the card.
 - Keep text in flash (`PSTR`) and add no global variables: RAM belongs to `program[]`. The apps use the free BASIC memory (`program_end` to `arrays_top`) for their documents.
 
 ### Memory Layout (flat byte array `program[]`)
 ```
 [ Program lines ] [ Arrays / Sprites ] [ Strings A$–Z$ (26×33 bytes) ] [ Variables A–Z (26×2 bytes) ] [ Stack (FOR/GOSUB/WHILE frames) ]
 ```
-- `program_start`, `program_end`: bounds of stored BASIC program
+- `program_start`, `program_end`: bounds of stored BASIC program. On the TV, `program_start` is `program + TV_FB_SIZE`: the TV's picture is below it
 - `arrays_top`: high-water mark for array/sprite allocation (starts at `string_begin`, grows downward)
 - `string_begin`: 26 string variables A$–Z$, each 33 bytes (32 chars + null)
 - `variables_begin`: 26 signed 16-bit integer variables, indexed by letter
