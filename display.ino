@@ -11,6 +11,25 @@ static bool disp_card(void)
   return GPIOR0 & COL_SCREEN;
 }
 
+// The card is the display but has stopped answering: what is drawn goes nowhere until
+// BASIC is back at its prompt, where tv_takeover() makes room for the TV's picture.
+static bool disp_lost(void)
+{
+  return (GPIOR0 & (COL_SCREEN | COL_FITTED)) == COL_SCREEN;
+}
+
+// The bytes free for BASIC at power-on: on the TV its picture takes TV_FB_SIZE of them.
+static uint16_t basic_free(void)
+{
+  return kRamSize - (disp_card() ? 0 : TV_FB_SIZE) - STACK_SIZE - 27u*VAR_SIZE - 26u*STRING_SIZE;
+}
+
+// How far PEEK, POKE and DUMP reach: from the program's first byte to the top of memory.
+static uint16_t mem_size(void)
+{
+  return program + sizeof(program) - program_start;
+}
+
 // The text grid. On the TV a row is as wide as TVout lets it be: it wraps once a
 // character would start in the last FONT_W pixels.
 static uint8_t disp_cols(void)

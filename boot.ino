@@ -109,7 +109,7 @@ static void boot_splash_card() {
     col_ink(11);
     scr_line(8, 148, 247, 148, 1);
     col_ink(15);
-    uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u*VAR_SIZE - 26u*STRING_SIZE;
+    uint16_t free_bytes = basic_free();
     disp_text(disp_num(3, 19, free_bytes), 19, PSTR(" BYTES FREE"));
 #ifdef ENABLE_EEPROM
     if (use_ecard && CARD_LOST) disp_text(3, 20, PSTR("NO MEMORY CARD"));
@@ -178,7 +178,7 @@ static void boot_splash() {
     TV.printPGM(PSTR("ATMEGA 1284P"));
     TV.draw_line(8, 164, 199, 164, WHITE);
 
-    uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u*VAR_SIZE - 26u*STRING_SIZE;
+    uint16_t free_bytes = basic_free();
     TV.set_cursor(20, 170);
     TV.print((int)free_bytes);
     TV.printPGM(PSTR(" BYTES FREE"));
@@ -259,7 +259,7 @@ static void print_welcome_setup()
   line_terminator();
 
   // "16K RAM SYSTEM  5699 BYTES FREE", on two lines if it doesn't fit on one
-  uint16_t free_bytes = (uint16_t)kRamSize - STACK_SIZE - 27u*VAR_SIZE - 26u*STRING_SIZE;
+  uint16_t free_bytes = basic_free();
   uint8_t ram_len  = strlen_P((const char *)wl_ram);
   uint8_t free_len = num_digits(free_bytes) + strlen_P((const char *)wl_free);
   if (ram_len + 2 + free_len < cols) {

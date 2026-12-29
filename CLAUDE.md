@@ -36,7 +36,7 @@ All features are toggled via `#define` near the top of `AVR_BASIC_COMPUTER.ino`.
 ## Memory
 
 On boot the interpreter prints `N bytes free` — this is the BASIC program space.  
-Current reading: **~6799 bytes free** (ATmega 1284p @ 16 MHz, 208×224 framebuffer, font6x8, ENABLE_TONES + 26 string vars on; 5699 with ENABLE_FILEIO). The framebuffer is locked at 26 bytes/row (208px) — 28+ bytes/row causes render_line3c to overrun the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay() timing.  
+Current reading: **~6799 bytes free** on the TV (ATmega 1284p @ 16 MHz, 208×224 framebuffer, font6x8, ENABLE_TONES + 26 string vars on; 5699 with ENABLE_FILEIO), and 12624 with the colour card as the display. The TV's picture (`TV_FB_SIZE`, 5825 bytes) is the bottom of `program[]`, under `program_start`, and is started with TVout's `render_setup()` instead of `TV.begin()`, which would take it from the heap. With the card TVout never runs and `program_start` is `program`; when the card is lost, `tv_takeover()` moves the program up at the prompt. The framebuffer is locked at 26 bytes/row (208px) — 28+ bytes/row causes render_line3c to overrun the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay() timing.  
 See the `kRamStaticUsage` comment in the sketch for recalibration instructions.
 
 ## Architecture
@@ -67,7 +67,7 @@ Rules for the files:
 ```
 [ Program lines ] [ Arrays / Sprites ] [ Strings A$–Z$ (26×33 bytes) ] [ Variables A–Z (26×2 bytes) ] [ Stack (FOR/GOSUB/WHILE frames) ]
 ```
-- `program_start`, `program_end`: bounds of stored BASIC program
+- `program_start`, `program_end`: bounds of stored BASIC program. On the TV, `program_start` is `program + TV_FB_SIZE`: the TV's picture is below it
 - `arrays_top`: high-water mark for array/sprite allocation (starts at `string_begin`, grows downward)
 - `string_begin`: 26 string variables A$–Z$, each 33 bytes (32 chars + null)
 - `variables_begin`: 26 signed 16-bit integer variables, indexed by letter

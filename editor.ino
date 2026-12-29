@@ -73,17 +73,14 @@ static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len
   ln_col = g_cur_x;
   ln_y = g_cur_y;
   ln_draw(buf, 0, len, 0);
-  bool card = disp_card();
 
   while(1)
   {
     unsigned char c;
-    if(disp_card() != card) {   // the colour card stopped answering: the line again, on a clear TV
-      card = disp_card();
-      disp_clear();
-      disp_text(0, 0, PSTR("COLOUR CARD LOST"));
-      ln_col = 0; ln_y = 1;
-      ln_draw(buf, 0, len, 0);
+    if(disp_lost()) {   // the colour card stopped answering: the caller lets the TV take over
+      txtpos = buf + len;
+      *txtpos = NL;
+      return false;
     }
     ln_goto(pos);
 
@@ -91,7 +88,7 @@ static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len
       bool cur_on = true;     // visible straight away, so it can be followed while moving
       unsigned long blink_ms = millis();
       cursor_toggle();
-      while(!keyboard.available()) {
+      while(!keyboard.available() && !disp_lost()) {
         snd_check();
         if(blink_interval > 0 && millis() - blink_ms >= blink_interval) {
           blink_ms = millis();
@@ -100,6 +97,7 @@ static bool getln(char prompt, unsigned char *buf, bool allow_break, uint8_t len
         }
       }
       if(cur_on) cursor_toggle();
+      if(disp_lost()) continue;
     }
     // keys queued while a program ran come first, then the keyboard
     if(esc_pending) { esc_pending = false; c = KEY_ESC; }

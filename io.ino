@@ -113,6 +113,7 @@ static unsigned char breakcheck(void)
 {
   snd_check();
   kq_drain();
+  if (disp_lost()) return 1;   // the colour card stopped answering: stop for the TV to take over
   if (esc_pending) { esc_pending = false; return 1; }
   return 0;
 }

@@ -16,9 +16,9 @@ static short int sin_deg(short int d) {
 #define STACK_RESERVE 400
 #ifdef __AVR__
 static int stack_free(void) {
-    extern char *__brkval;   // top of the heap (the framebuffer lives there)
+    extern char *__brkval, __heap_start;   // the top of the heap, if anything was taken from it
     char here;
-    return &here - __brkval;
+    return &here - (__brkval ? __brkval : &__heap_start);
 }
 #endif
 
@@ -330,9 +330,9 @@ static short int expr4(void)
     switch(f)
     {
     case FUNC_PEEK:
-      if((unsigned short)a >= kRamSize) fail(ERR_VALUE);
+      if((unsigned short)a >= mem_size()) fail(ERR_VALUE);
       if(expression_error) return 0;
-      return program[a];
+      return program_start[a];
 
     case FUNC_ABS:
       if(a < 0)

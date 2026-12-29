@@ -84,7 +84,7 @@ Note: these controls shift the existing pixel area rather than enlarging it. The
 
 ## Memory Layout
 
-All BASIC state lives inside a single flat array `program[7761]`. Sections at the top are fixed in size; the middle is free space shared between program text (growing up) and arrays/sprites (growing down). `MEM` reports the current size of the free gap.
+All BASIC state lives inside a single flat array `program[13586]`. On the TV, its bottom 5825 bytes are the TV's picture, and BASIC starts above them; with the colour card as the display, TVout never runs and BASIC has all of it: 12624 bytes free instead of 6799. Sections at the top are fixed in size; the middle is free space shared between program text (growing up) and arrays/sprites (growing down). `MEM` reports the current size of the free gap.
 
 ```
   high address  ┌─────────────────────────────┐
@@ -96,9 +96,11 @@ All BASIC state lives inside a single flat array `program[7761]`. Sections at th
                 ├╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤  ← arrays_top
                 │  Arrays & sprites    ↓       │  each DIM/SDEF carves downward
                 │                             │
-                │       FREE  (~6799 B)        │  ← what MEM reports
-                │                             │
+                │  FREE (6799 B; 12624 B with   │  ← what MEM reports
+                │       the colour card)       │
                 │  Program text        ↑       │  stored BASIC lines, sorted by number
+                ├─────────────────────────────┤  ← program_start
+                │  The TV's picture  5825 B    │  only on the TV: 26 × 224 bytes, and one TVout's scroll clears
   low address   └─────────────────────────────┘  ← program[0]
 ```
 
@@ -110,7 +112,7 @@ All BASIC state lives inside a single flat array `program[7761]`. Sections at th
 
 **Stack overflow** (`NESTED TOO DEEP`) occurs if you exceed 5 simultaneously active `FOR`, `GOSUB`, or `WHILE` frames.
 
-> `program[7761]` is itself carved from the ATmega 1284p's 16 KB SRAM. The remaining ~10 KB is consumed by the TVout framebuffer (~5.5 KB, heap-allocated at boot), the C call stack, the SD library's buffers when it is on, and other global state. See `kRamStaticUsage` in the sketch for recalibration instructions after adding libraries.
+> `program[13586]` is itself carved from the ATmega 1284p's 16 KB SRAM. The remaining ~3 KB is the C call stack, the SD library's buffers when it is on, and other global state. `PEEK`, `POKE` and `DUMP` count from the program's first byte, on either screen. See `kRamStaticUsage` in the sketch for recalibration instructions after adding libraries.
 
 ---
 
@@ -686,7 +688,7 @@ The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 b
 #### The display
 With the card fitted, its screen is the computer's display from power-on, white on blue: everything is on it, and the TV output is never started. What you type and the line editor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE`, `PLOT`, `SPRITE` and `POINT`, and `WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS`, the sprite editor and the logo screen. The screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour. A program can tell which screen it is on from `SCRW()`. Sprites are drawn in the ink colour. `POINT` asks the card and waits for its answer, usually under 20 ms.
 
-To use the TV with the card fitted, hold a key down while switching on: the card's screen says `THE TV IS THE DISPLAY`, and the computer starts on the TV as it would without the card. If the card stops answering (it is pulled out, or loses power), the TV takes over: it says `COLOUR CARD LOST`, and the line being typed comes across with it. A program that was running carries on, on the TV.
+To use the TV with the card fitted, hold a key down while switching on: the card's screen says `THE TV IS THE DISPLAY`, and the computer starts on the TV as it would without the card. If the card stops answering (it is pulled out, or loses power), a running program stops, and the TV takes over: it says `COLOUR CARD LOST`, and the program and the line being typed come across. The TV's picture needs 5825 bytes of BASIC's memory back, so arrays are cleared if they are in the way, and a program over the TV's 6799 bytes can't be kept: the TV then says `TOO BIG FOR THE TV: PROGRAM LOST`. In `WORDPRO`, `SHEET` and the other full-screen tools, the TV takes over once you leave the tool, and the document may not survive. With the card as the display BASIC has 12624 bytes free, as TVout's picture memory is not needed.
 
 ![The console on the colour screen](hardware/rev2/cards/colour_video/firmware/images/card_console.png)
 

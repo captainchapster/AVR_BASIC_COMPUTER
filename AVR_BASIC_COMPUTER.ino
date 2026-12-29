@@ -101,26 +101,29 @@ File fp;
 #endif
 
 // kRamSize: size of the program[] array that holds the BASIC program,
-// the software FOR/GOSUB stack, and the 26 variables.
+// the software FOR/GOSUB stack, and the 26 variables, and on the TV its picture:
+// TV_FB_SIZE bytes at the bottom of it, with program_start above them. With the
+// colour card as the display TVout never runs, and BASIC has those bytes too.
 //
 // IMPORTANT: kRamStaticUsage is NOT the "Global variables use X bytes" figure
 // from the Arduino compiler — that number already includes program[] itself.
 // kRamStaticUsage is simply: RAMEND - desired_program_array_size.
-// It is chosen so that the remaining SRAM comfortably fits the C call stack,
-// TVout's dynamically-allocated video buffer, and ISR stack frames.
+// It is chosen so that the remaining SRAM comfortably fits the C call stack
+// and ISR stack frames.
 //
 // To recalibrate after changing libraries:
 //   1. Boot and note the "N bytes free" BASIC message.
-//   2. free = kRamSize - STACK_SIZE - 27*VAR_SIZE - 26*STRING_SIZE - kRamFileIO (already baked in)
+//   2. free = kRamSize - TV_FB_SIZE - STACK_SIZE - 27*VAR_SIZE - 26*STRING_SIZE (on the TV)
 //   3. Adjust kRamStaticUsage until the reported free matches expectation.
 //
 // Current calibration (ATmega 1284p @ 16 MHz, 208x224 framebuffer, font6x8,
 //   ENABLE_TONES, 26 string vars; ENABLE_FILEIO on takes kRamFileIO more):
-//   TVout framebuffer: 26 bytes/row × 224 rows = 5824 bytes (heap-allocated).
+//   TVout framebuffer: 26 bytes/row × 224 rows = 5824 bytes, in program[] (TV_FB_SIZE).
 //   26 bytes/row (208px) is the hard limit at 16 MHz — 28+ bytes causes render_line3c to overrun
 //   the 1024-cycle Timer1 period, locking out Timer0 ISR and breaking millis()/delay().
-//   6799 bytes free without ENABLE_FILEIO, 5699 with it
-#define kRamStaticUsage 8838
+//   6799 bytes free without ENABLE_FILEIO, 5699 with it, on the TV;
+//   12624 and 11524 with the colour card as the display
+#define kRamStaticUsage 3013
 
 #ifdef ENABLE_FILEIO
 #define kRamFileIO 1100
@@ -135,6 +138,8 @@ File fp;
 #endif
 
 #define kRamSize (RAMEND - kRamStaticUsage - kRamFileIO - kRamTones)
+// The TV's picture, and the byte past it that TVout's scroll clears
+#define TV_FB_SIZE (26u * 224u + 1u)
 
 #ifdef ENABLE_FILEIO
 void cmd_Files(void);
@@ -1677,6 +1682,10 @@ static uint8_t col_byte(uint8_t b);
 static void col_word(int v);
 static bool col_read(int x, int y);
 static bool disp_card(void);
+static bool disp_lost(void);
+static uint16_t basic_free(void);
+static uint16_t mem_size(void);
+static uint8_t tv_takeover(uint8_t len);
 static uint8_t disp_cols(void);
 static uint8_t disp_rows(void);
 static int disp_w(void);
@@ -2213,7 +2222,7 @@ void loop()
   TV.noTone();
 #endif
 
-  program_start = program;
+  program_start = program + (disp_card() ? 0 : TV_FB_SIZE);   // on the TV, its picture is below
   program_end = program_start;
   sp1 = program+sizeof(program);  // Needed for printnum
   stack_limit = program+sizeof(program)-STACK_SIZE;
@@ -2231,6 +2240,7 @@ ready:
   printmsg(okmsg);
 
 prompt:
+  if(disp_lost()) { tv_takeover(0); goto ready; }   // the colour card stopped answering
   // Errors come straight here, so leave 'run' mode or the next direct command
   // would carry on running the failed program.
   current_line = 0;
@@ -2251,7 +2261,13 @@ prompt:
     goto warmstart;
   }
 
-  getln( 0, program_end+sizeof(LINENUM), false, edit_len );   // no prompt character: READY. is the prompt
+  if(!getln( 0, program_end+sizeof(LINENUM), false, edit_len )) {   // no prompt character: READY. is the prompt
+    // the colour card stopped answering: the TV takes over, with the line being typed
+    uint8_t n = 0;
+    while(program_end[sizeof(LINENUM) + n] != NL) n++;
+    edit_len = tv_takeover(n);
+    goto ready;
+  }
   edit_len = 0;
   toUppercaseBuffer();
   crunch(program_end+sizeof(LINENUM));
@@ -3354,7 +3370,7 @@ assignment:
 poke:
   {
     short int value;
-    unsigned short address;   // offset into program[], same as PEEK and DUMP
+    unsigned short address;   // offset from the program's start, same as PEEK and DUMP
 
     // Work out where to put it
     expression_error = 0;
@@ -3362,7 +3378,7 @@ poke:
     if(expression_error)
       goto qwhat;
     address = (unsigned short)value;
-    if(address >= kRamSize) FAIL(ERR_VALUE);
+    if(address >= mem_size()) FAIL(ERR_VALUE);
 
     // check for a comma
     ignore_blanks();
@@ -3377,7 +3393,7 @@ poke:
     if(expression_error)
       goto qwhat;
     if(!at_eol()) goto qwhat;
-    program[address] = (unsigned char)value;
+    program_start[address] = (unsigned char)value;
   }
   goto run_next_statement;
 
@@ -3493,7 +3509,7 @@ mem:
 dump:
   {
     // DUMP addr, count  — hex dump of program[] at byte offset addr for count bytes.
-    // Uses same addressing as PEEK: offset 0 = first byte of program[].
+    // Uses same addressing as PEEK: offset 0 = the program's first byte.
     expression_error = 0;
     unsigned int addr = (unsigned int)expression();
     if(expression_error) goto qwhat;
@@ -3506,8 +3522,8 @@ dump:
     if(expression_error || count == 0) FAIL(ERR_VALUE);
     if(!at_eol()) goto qwhat;
 
-    if(addr >= (unsigned int)kRamSize) goto run_next_statement;
-    if(addr + count > (unsigned int)kRamSize) count = kRamSize - addr;
+    if(addr >= mem_size()) goto run_next_statement;
+    if(addr + count > mem_size()) count = mem_size() - addr;
 
     line_terminator();
     for(unsigned int i = 0; i < count; i++) {
@@ -3518,7 +3534,7 @@ dump:
         outchar(':');
       }
       outchar(' ');
-      printHex2(program[addr + i]);
+      printHex2(program_start[addr + i]);
     }
     line_terminator();
   }

@@ -146,10 +146,17 @@ COLOUR_CASES = [
      [((100, 28), 11), ((100, 40), 15), ((100, 84), 15), ((100, 148), 11)], 9),
     # A key held down at power-on: the TV is the display, and the card says so
     ('colour key held at power-on', 'PRINT "ON THE TV"\nINK 3\nINK 99\n',
-     ['ON THE TV\nREADY.', 'INK 3\nNO COLOUR CARD', 'INK 99\nVALUE OUT OF RANGE', 'THE TV IS THE DISPLAY'], [], None, ['--hold-key']),
+     ['6799 BYTES FREE', 'ON THE TV\nREADY.', 'INK 3\nNO COLOUR CARD', 'INK 99\nVALUE OUT OF RANGE', 'THE TV IS THE DISPLAY'], [], None, ['--hold-key']),
     # The card stops answering (pulled out): the TV takes over, and the line being typed comes too
     ('colour card lost', 'PRINT "ON THE CARD"\n@colour out\n@wait 1000\nPRINT "NOW THE TV"\nINK 3\n',
-     ['COLOUR CARD LOST\nPRINT "NOW THE TV"\nNOW THE TV\nREADY.\nINK 3\nNO COLOUR CARD\nREADY.'], []),
+     ['COLOUR CARD LOST\nREADY.\nPRINT "NOW THE TV"\nNOW THE TV\nREADY.\nINK 3\nNO COLOUR CARD\nREADY.'], []),
+    # With the card as the display BASIC has the TV's picture memory too. When the card is lost
+    # the program moves up to make room for it: an array that would be in the way is cleared
+    ('colour memory', 'MEM\n10 PRINT "KEPT"\nDIM A(3500)\nA(3500)=7\nPRINT A(3500)\n@colour out\n@wait 1000\nLIST\nMEM\nPRINT A(3500)\n',
+     ['12624 BYTES FREE', 'COLOUR CARD LOST\nREADY.\nLIST\n10 PRINT "KEPT"\nREADY.\nMEM\n6787 BYTES FREE', 'PRINT A(3500)\nARRAY NOT DIMENSIONED'], []),
+    # the typed line comes across with the program
+    ('colour card lost mid-line', '10 PRINT "KEPT"\n@key PRINT "TYPED\n@colour out\n@wait 1000\n@key "\n@enter\nRUN\n',
+     ['COLOUR CARD LOST\nREADY.\nPRINT "TYPED"\nTYPED\nREADY.\nRUN\nKEPT\nREADY.'], []),
 ]
 
 

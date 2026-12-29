@@ -46,12 +46,7 @@ static uint8_t col_byte(uint8_t b)
     unsigned long t0 = millis();
     while (!(PIND & _BV(PD6)))
       if (millis() - t0 > 30) {
-        GPIOR0 &= ~COL_FITTED;
-        if (GPIOR0 & COL_SCREEN) {   // the console carries on on the TV, under a line that says why
-          tv_start();
-          disp_text(0, 0, PSTR("COLOUR CARD LOST"));
-          g_cur_y = 1;
-        }
+        GPIOR0 &= ~COL_FITTED;   // if it was the display, the TV takes over at the prompt
         return 0;
       }
   }
@@ -119,13 +114,45 @@ static void tv_start(void)
   GPIOR0 &= ~COL_SCREEN;
   g_cur_x = 0; g_cur_y = 0;
   if (TV.screen) return;   // it is running already
+#ifdef __AVR__
+  // TV.begin() would take the picture from the heap. It goes at the bottom of program[]
+  // instead, under program_start, so that with the card as the display BASIC has it.
+  TV.screen = program;
+  render_setup(PAL, 208 / 8, 224, program);
+  TV.set_cursor(0, 0);
+  TV.clear_screen();
+#else
   TV.begin(PAL, 208, 224);
-  // TVout's scroll clears one byte past the framebuffer. Park a dummy block there
-  // so it can't damage the heap header of an open SD file.
-  malloc(2);
+#endif
   UCSR0B &= ~_BV(RXCIE0);   // the keyboard first: settings_apply() waits for frames
   TV.set_hbi_hook(USART_recieve);
   settings_apply();         // the font and the picture's position
+}
+
+// The card was the display and has stopped answering, and BASIC is at its prompt: move
+// the program up, and the line being typed (len characters) with it, to make room for
+// the TV's picture at the bottom of memory, and start the TV. Arrays are cleared if
+// they are in the way; a program too big for the TV can't be kept. Returns the length
+// of the line that came across.
+static uint8_t tv_takeover(uint8_t len)
+{
+  unsigned char *end = program_end + sizeof(LINENUM) + len + 1;
+  if (arrays_top - end < (int)TV_FB_SIZE) clear_arrays();
+  bool fits = arrays_top - end >= (int)TV_FB_SIZE;
+  if (fits) {
+    memmove(program + TV_FB_SIZE, program, end - program);
+    program_start += TV_FB_SIZE;
+    program_end += TV_FB_SIZE;
+  } else {
+    program_start = program + TV_FB_SIZE;
+    clear_program();
+    len = 0;
+  }
+  data_ptr = NULL;
+  tv_start();
+  printmsg((const unsigned char *)PSTR("COLOUR CARD LOST"));
+  if (!fits) printmsg((const unsigned char *)PSTR("TOO BIG FOR THE TV: PROGRAM LOST"));
+  return len;
 }
 
 // With the card as the display: was a key held down at power-on, or pressed as the
