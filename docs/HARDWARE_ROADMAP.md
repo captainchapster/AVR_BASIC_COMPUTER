@@ -65,6 +65,8 @@ The firmware barely changes.
 
 ## Stage 2: the sound chip
 
+A draft of this card, for the Rev 2 system bus, is in [hardware/rev2/cards/sound](../hardware/rev2/cards/sound/README.md). It follows this plan with four voices (square, triangle, sawtooth and noise), ADSR envelopes, a 32-note queue per voice, and tunes played from text on the card (`PLAY`'s music macro language), mixed at 19.5 kHz into PWM. Rev 2's LM386 amplifier is already on the main board, so the card sends its sound there on BUS_AUDIO. It stacks on the colour card. BASIC has `SOUND`, `ENVELOPE`, `PLAY`, `QUIET` and `PLAYING()`. Its firmware is written and runs on the emulator. It isn't built yet.
+
 - An **ATmega328P** (DIP-28) acts as a 3–4 voice sound generator: square waves, noise and volume envelopes, similar to an AY-3-8910 or SID.
 - **Output:** PWM through an RC filter into an LM386 amplifier (DIP-8), driving a small speaker through a volume knob.
 - **BASIC:** new `SOUND` and `ENVELOPE` commands in the BBC Micro style. The CPU sends only a short command for each note.

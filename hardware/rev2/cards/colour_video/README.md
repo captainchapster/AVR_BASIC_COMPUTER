@@ -215,11 +215,12 @@ Don't plug a TV lead into the card with SW1 at VGA, or a monitor with SW1 at TV:
 ![The card's VGA socket coming through its cover](../../case/images/case_video_back.png)
 
 1. Screw the four 11 mm standoffs into H5-H8 from under the main board, if they aren't there already.
+   Mind J1's long pins: they stick out of the top of the card (they're for the sound card).
 2. Take off the hatch and the cover of the window in the back.
-3. Set SW1, behind the socket, to VGA or TV. Lower the card in back edge first, tilted, so the VGA socket goes into the window. Then lower the front, so that the socket underneath goes onto the system bus J10 and the holes onto the posts. Screw it down with four M3 × 6 mm screws.
+3. Set SW1, behind the socket, to VGA or TV. Lower the card in back edge first, tilted, so the VGA socket goes into the window. Then lower the front, so that the socket underneath goes onto the system bus J10 and the holes onto the posts. Screw it down with four M3 × 6 mm screws. (With the [sound card](../sound/README.md) on top, the screws are four 12 mm male-female standoffs instead.)
 4. Push the video card's cover ([`case/stl/video_cover.stl`](../../case/stl/video_cover.stl)) into the window from outside. Its opening fits round the socket's shell and its jack-screw posts. The plug's face stops on the posts, so it mates fully through the cover.
 
-**Programming the card:** a USBasp plugs onto J3 (ISP, front right) through the hatch. SW1 can be flicked through the hatch too. The video firmware is a separate sketch for the same MightyCore board package, set to 20 MHz (see [The firmware](#the-firmware)).
+**Programming the card:** a USBasp plugs onto J3 (ISP, front right) through the hatch. With the sound card stacked on top, J3 is under it: take the sound card off first (four screws). SW1 can be flicked through the hatch too. The video firmware is a separate sketch for the same MightyCore board package, set to 20 MHz (see [The firmware](#the-firmware)).
 
 ## Check before ordering
 
@@ -227,9 +228,10 @@ Don't plug a TV lead into the card with SW1 at VGA, or a monitor with SW1 at TV:
 2. **The VGA socket:** a right-angle DE-15 HD female, through-hole, with a housed body, 4-40 jack-screw posts and board locks. The footprint is KiCad's `DSUB-15-HD_Socket_Horizontal_P2.29x1.90mm_EdgePinOffset3.03mm_Housed_MountingHolesOffset4.94mm`, with its pads made 1.4 mm (from 1.6) so tracks fit between them: check the socket's datasheet against it, and that the board maker can do 0.2 mm tracks with 0.15 mm gaps (most can). Its board locks may stick out at most 5.4 mm under the card (they sit over the main board's user port and the gap beside the bus), and every other lead must be trimmed to 1.5 mm.
 3. **1.3 kΩ resistors (R4-R6)** are an E24 value. Use 1% resistors in all six DAC places: the colours come straight from their ratios.
 4. **The crystal:** 20 MHz in an HC49/4H (low-profile) case. The ATmega1284P is rated for 20 MHz at 5 V.
-5. **C7:** 10 µF, 5 mm across and no more than 11 mm tall. The card has 13 mm of room at the back.
+5. **C7:** a 10 µF 16 V radial ceramic, 2.5 mm pitch, no more than 6 mm tall (a TDK FG series part, or any 10 uF 16 V X5R or X7R radial MLCC). It was an electrolytic. The ceramic is low enough to fit under the [sound card](../sound/README.md) when that is stacked on top.
 6. **The sync level.** On VGA, R7 and R10 (100 Ω) give 5 V syncs, as a VGA card does. For a TV, the lead's 470 Ω gives about 0.6 V of sync into 75 Ω. Most SCART TVs are happy with 0.3-1 V. If the picture rolls, try 330 Ω or 680 Ω.
 7. **SW1:** a Würth WS-SLTV (450301014042), a vertical slide switch 10 × 2.5 mm, or any SPDT slide switch with three pins 2.54 mm apart in a line. Check which way is which with a meter: at TV, the middle pin must join the pin nearer the "TV" mark, which is GND.
+8. **J1, the bus socket, is a stacking header:** a 2×10 female header, 2.54 mm, 8.5 mm tall, with pins 10.5-11 mm long (sold as a '2x10 stacking header', as for Arduino shields: check the pin length). It's fitted from the underside like a plain socket, but its pins come 9-10 mm out of the top of the card, for the sound card to plug onto: the sound card's socket starts 3.5 mm above this card and takes up to 6.5 mm of pin. If you'll never fit the sound card, a plain 2×10 socket does too.
 
 ## Checked
 

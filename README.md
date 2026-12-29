@@ -124,7 +124,7 @@ All BASIC state lives inside a single flat array `program[13586]`. On the TV, it
 
 ## Emulator
 
-`python emulator/build.py --run` opens a Windows emulator of the whole computer. It runs the real firmware on an emulated ATmega1284p at the real machine's speed, with the screen in a window, your keyboard as the PS/2 keyboard, and the speaker through your sound card. `python emulator/check.py` runs the test scripts on the emulated chip. The colour video card is emulated too, as a second chip on the system bus, and its screen shows beside the main one (F6 takes it out, F5 flicks its VGA / TV switch). See [emulator/README.md](emulator/README.md).
+`python emulator/build.py --run` opens a Windows emulator of the whole computer. It runs the real firmware on an emulated ATmega1284p at the real machine's speed, with the screen in a window, your keyboard as the PS/2 keyboard, and the speaker through your sound card. `python emulator/check.py` runs the test scripts on the emulated chip. The colour video card is emulated too, as a second chip on the system bus, and its screen shows beside the main one (F6 takes it out, F5 flicks its VGA / TV switch), and so is the sound card, heard through your PC's sound (F4 takes it out). See [emulator/README.md](emulator/README.md).
 
 ---
 
@@ -754,6 +754,32 @@ Stop any currently playing tone.
 30 TONEW 523, 500     ' C5, half second
 40 NOTONE
 ```
+
+With the [sound card](hardware/rev2/cards/sound/README.md) fitted, `TONE`, `TONEW` and `NOTONE` play on its voice 0 instead of the buzzer.
+
+#### `SOUND voice, freq, duration [, volume]`
+Queue a note on one of the sound card's four voices (0-3): `freq` Hz (0-9000, 0 a rest) for `duration` ms, at `volume` 0-15 (default 12). It returns at once, and the note plays after the notes already queued on that voice, so a loop of `SOUND`s plays as a tune while the program carries on. Each voice holds 32 notes; when one is full, `SOUND` waits for room (Esc stops it). Without the card, `SOUND` plays on the buzzer, after the note before it.
+
+#### `ENVELOPE voice, wave, attack, decay, sustain, release`
+A voice's sound: `wave` 0 square, 1 triangle, 2 sawtooth, 3 noise; `attack`, `decay` and `release` in ms; `sustain` the level held, 0-15. Each voice starts as `ENVELOPE v,0,2,150,10,25`. Without the card it does nothing.
+
+#### `PLAY voice, text$`
+Play a tune written in the music macro language: `C D E F G A B` with `#`, `+` or `-` and a length (`C8`, `F#4.`), `R` a rest, `O0`-`O8`, `<` and `>` the octave, `L` the length of notes without one, `T` the tempo (32-255) and `V` the volume (0-15). The card plays it on its own while the program goes on. Each voice keeps its octave, length, tempo and volume from one `PLAY` to the next. Needs the card: `NO SOUND CARD` without it.
+
+#### `QUIET`
+Stop every voice and empty their queues. Esc and errors stop the sound too; a program that ends normally lets its tune finish.
+
+#### `PLAYING(voice)`
+1 while the voice is sounding or has notes queued, 0 when it is quiet. Without the card, `PLAYING(0)` is the buzzer, and the other voices are 0.
+
+```basic
+10 ENVELOPE 1,1,10,100,8,200
+20 PLAY 0,"T120 O4 L8 CDEFGAB>C"
+30 PLAY 1,"T120 O3 L2 C G E C"
+40 IF PLAYING(0) THEN 40
+```
+
+`programs/TRIO.BAS` plays a minuet on all four voices.
 
 ---
 

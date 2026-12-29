@@ -130,6 +130,9 @@ REPLACE_MODELS = getattr(design, 'REPLACE_MODELS', REPLACE_MODELS)
 CAPTIONS = getattr(design, 'CAPTIONS', CAPTIONS)
 FLIP = getattr(design, 'FLIP', set())
 CORNER = getattr(design, 'CORNER', 3.0)
+# A board that isn't a rectangle (the sound card, notched round the colour card's VGA socket):
+# its corners in order, x, y in mm; straight edges, each along x or along y
+OUTLINE = getattr(design, 'OUTLINE', None)
 REF_SIZE = getattr(design, 'REF_SIZE', None)       # mm: smaller reference text on a crowded board
 
 
@@ -181,11 +184,15 @@ def card_outline(board):
 
 
 def outline(board, r=CORNER):
-    """The board edge: a rectangle with rounded corners."""
+    """The board edge: a rectangle with rounded corners, or the design's OUTLINE."""
     def seg(x1, y1, x2, y2):
         s = pcbnew.PCB_SHAPE(board); s.SetShape(pcbnew.SHAPE_T_SEGMENT)
         s.SetStart(pcbnew.VECTOR2I(mm(x1), mm(y1))); s.SetEnd(pcbnew.VECTOR2I(mm(x2), mm(y2)))
         s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(mm(0.1)); board.Add(s)
+    if OUTLINE:
+        for (a, b) in zip(OUTLINE, OUTLINE[1:] + OUTLINE[:1]):
+            seg(a[0], a[1], b[0], b[1])
+        return
 
     def arc(cx, cy, sx, sy):
         s = pcbnew.PCB_SHAPE(board); s.SetShape(pcbnew.SHAPE_T_ARC)
@@ -304,8 +311,8 @@ def gnd_pour(board):
         z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
         z.SetThermalReliefGap(mm(0.4)); z.SetThermalReliefSpokeWidth(mm(0.5))
         o = z.Outline(); o.NewOutline()
-        for (x, y) in [(0.6, 0.6), (W - 0.6, 0.6), (W - 0.6, H - 0.6), (0.6, H - 0.6)]:
-            o.Append(mm(x), mm(y))
+        for (x, y) in OUTLINE or [(0.6, 0.6), (W - 0.6, 0.6), (W - 0.6, H - 0.6), (0.6, H - 0.6)]:
+            o.Append(mm(x), mm(y))     # (KiCad keeps the fill clear of the edge itself)
         board.Add(z)
     # Not filled here: the zone filler needs the KiCad application and crashes in a script.
     # KiCad fills them when the board is opened and B is pressed (Edit > Fill All Zones);
@@ -316,7 +323,11 @@ def edge_keepouts(board, w=0.6):
     """Strips along the edges with no tracks or vias, for Freerouting: it doesn't know KiCad's
     0.5 mm board-edge clearance. Taken off again once the tracks are in."""
     zones = []
-    for (x0, y0, x1, y1) in ((0, 0, W, w), (0, H - w, W, H), (0, 0, w, H), (W - w, 0, W, H)):
+    strips = ((0, 0, W, w), (0, H - w, W, H), (0, 0, w, H), (W - w, 0, W, H))
+    if OUTLINE:   # a strip w wide either side of each edge
+        strips = [(min(a[0], b[0]) - w, min(a[1], b[1]) - w, max(a[0], b[0]) + w, max(a[1], b[1]) + w)
+                  for (a, b) in zip(OUTLINE, OUTLINE[1:] + OUTLINE[:1])]
+    for (x0, y0, x1, y1) in strips:
         z = pcbnew.ZONE(board)
         z.SetIsRuleArea(True); z.SetDoNotAllowTracks(True); z.SetDoNotAllowVias(True)
         z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False); z.SetDoNotAllowCopperPour(False)

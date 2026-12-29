@@ -36,7 +36,9 @@ Open `AVR_BASIC_COMPUTER_REV2.kicad_pro` in KiCad 9. When the board opens, press
 
 A card is a 72 × 42 mm board that sits under the case's hatch, 11 mm above the main board. Four M3 posts (11 mm brass standoffs in H5-H8) hold it, and a 2×10 socket on its underside plugs onto the system bus J10. The outline is drawn on the main board's fab layer, with its front right corner marked on the silkscreen (the front left one is over the CPU). Anything a card needs to connect to goes at its back edge and comes out through a window in the back of the case, behind a printed cover with holes for it.
 
-The first card is the [colour video card](cards/colour_video/README.md): 256 × 192 pixels with two of 16 colours in each 8 × 8 cell, RGB out for a SCART TV.
+The first card is the [colour video card](cards/colour_video/README.md): 256 × 192 pixels with two of 16 colours in each 8 × 8 cell, out to a VGA monitor or a TV's RGB input.
+
+The second is the [sound card](cards/sound/README.md): four voices with envelopes, from an ATmega328P, out through the main board's amplifier on BUS_AUDIO. It **stacks on the colour card**: the colour card's bus socket is a stacking header whose long pins come up through it, the sound card's socket plugs onto them, and it stands on 12 mm male-female standoffs screwed into the colour card's holes. Its outline is cut away round the colour card's VGA socket. Either card also works alone on the posts. Two cards stacked need a taller case at the back (see the [case](case/README.md)).
 
 Measured from the card's back left corner, seen from above, with y towards the front (the card's corner is at (78, 1) on the main board):
 

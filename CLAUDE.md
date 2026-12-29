@@ -55,6 +55,7 @@ The sketch is split into `.ino` files. The Arduino tools join them into one file
 | `expr.ino` | number and string expressions (`expression()`...`expr4()`, `str_expr()`, `str_term()`) |
 | `graphics.ino` | clipped pixel, line and circle drawing |
 | `io.ino` | PS/2 keyboard, key queue, `inchar()`/`outchar()` |
+| `sound.ino` | the sound card on the system bus (SPI on BUS_CS2, ready on BUS_GPIO2): finding it at power-on (`SND_FITTED` in GPIOR0), `SOUND`, `ENVELOPE`, `PLAY`, `QUIET`, `PLAYING()`, and `TONE` routed to it; without the card `SOUND` and `PLAYING(0)` use the buzzer |
 | `storage.ino` | EEPROM slots, filenames, SD card |
 | `tokens.ino` | `crunch()`, `untoken()`, `tok_name()` |
 
