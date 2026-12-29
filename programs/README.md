@@ -8,7 +8,7 @@ Programs to load and run. The apps do something useful; the rest are games and s
 - **In the emulator:** `emulator\build\avremu.exe programs\CALC.BAS` types it in once the computer has started. You can also drop the file onto the window. Then type `RUN`.
 - Once a program is in, `ESAVE` keeps it in the EEPROM, so `ELOAD` brings it back without the card.
 
-Esc stops any program.
+Esc stops any program. They all work on the TV and on the colour card, sizing themselves to the screen with `SCRW()`, `SCRH()`, `PIXW()` and `PIXH()`, except RAINBOW, which is for the card.
 
 ## Apps
 

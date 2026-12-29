@@ -10,7 +10,7 @@ screens, so it also covers what the PC build can't: the real 16 KB of RAM and
 the chip's stack, the AVR compiler, interrupts and timing. Build first with
 python emulator/build.py.
 """
-import os, re, subprocess, sys
+import glob, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -166,6 +166,17 @@ for _i, _name in enumerate(cases.DEMO_NAMES):
     COLOUR_CASES.append(('colour demo ' + _name.lower(), 'DEMOS\n' + _keys + '@enter\n' + cases._answers.get(_name, '@wait 3000\n') + '@esc\nLIST 10,10\n',
                          ['\n' + '\n'.join(cases.DEMO_FIRST[_i][k:k + 32].rstrip() for k in range(0, len(cases.DEMO_FIRST[_i]), 32))],   # in 32 columns
                          [], None, [], cases._not_break + ['<OOB']))
+
+
+# Every program in programs/ types in and runs on the colour card without an error, as cases.py
+# checks on the TV. The card's typist is slower, so each gets the time its typing takes.
+for _f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'programs', '*.BAS'))):
+    _src = open(_f).read()
+    if 'PAPER ' in _src: continue   # RAINBOW, for the card only, has a test of its own
+    COLOUR_CASES.append(('colour prog ' + os.path.basename(_f),
+                         _src.rstrip('\n') + '\nRUN\n' + ('@key x\n' if 'INKEY' in _src else '') + '@wait 2000\n@esc\n@esc\n@esc\nPRINT 4321\n',
+                         ['\n4321'], [], len(_src) * 3 // 100 + 40, [],
+                         [e for e in cases.ERRORS if not e.startswith('BREAK')] + ['<OOB']))
 
 
 def colour_check(case):

@@ -61,6 +61,7 @@ The sketch is split into `.ino` files. The Arduino tools join them into one file
 Rules for the files:
 - A prototype of every function goes in front of the first function in the main file, so functions can be called from any file. A struct used in a function's parameters must be declared before that point (`struct wp_t;`...).
 - A global variable, `#define` or table used in more than one file goes in the main file: the other files come after it, so what they define is visible only below it in the same file and in files later in the alphabet.
+- The demos (in the main file) and the programs in `programs/` run on the TV (208×224, 34×28 with the default font) and the colour card (256×192, 32×24): they take sizes from `SCRW()`, `SCRH()`, `PIXW()` and `PIXH()`, keep text to 32 columns, and `emulator/check.py` runs each on the card.
 - Keep text in flash (`PSTR`) and add no global variables: RAM belongs to `program[]`. The apps use the free BASIC memory (`program_end` to `arrays_top`) for their documents.
 
 ### Memory Layout (flat byte array `program[]`)

@@ -45,7 +45,7 @@ The title bar shows the speed. 100% means the emulated chip runs exactly as fast
 python emulator/check.py
 ```
 
-This runs every script in `tests/cases.py` on the emulator and compares the final screen with the PC test rig (`tests/run.py`). The PC rig compiles the interpreter for Windows, so it can't show problems that only happen on the chip: running out of the 16 KB of RAM or the stack, AVR compiler behaviour, interrupts and timing. The check lists the cases that are expected to differ and why, and fails if any other case differs. Set `AVREMU` to the path of another `avremu.exe` to check with that build.
+This runs every script in `tests/cases.py` on the emulator and compares the final screen with the PC test rig (`tests/run.py`). The PC rig compiles the interpreter for Windows, so it can't show problems that only happen on the chip: running out of the 16 KB of RAM or the stack, AVR compiler behaviour, interrupts and timing. The check lists the cases that are expected to differ and why, and fails if any other case differs. It also has tests of its own for the colour card, read off the card's picture: the console and the tools on it, finding it at power-on and losing it, and every demo and every program in `programs/` run on it without an error. Set `AVREMU` to the path of another `avremu.exe` to check with that build.
 
 ## Speed check against the real board
 

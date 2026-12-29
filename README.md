@@ -471,6 +471,13 @@ Return the screen width (columns) and height (rows) in characters, calculated fr
 30 PRINT "HELLO"
 ```
 
+#### `PIXW()` / `PIXH()`
+The screen's width and height in pixels: 208 and 224 on the TV, 256 and 192 on the colour card. With them a program can draw to fit whichever screen it is on, and `PIXW()/SCRW()` is a character's width in pixels (6 on the TV with the default font, 8 on the card). The built-in demos and the programs in `programs/` all do this.
+```basic
+10 CLS: LINE 0,0,PIXW()-1,PIXH()-1: LINE PIXW()-1,0,0,PIXH()-1
+20 CIRCLE PIXW()/2,PIXH()/2,PIXH()/3
+```
+
 ---
 
 ### String Functions
@@ -591,7 +598,7 @@ RSEED AREAD(0)    ' seed from floating analogue pin
 
 ### Display  *(AVR only)*
 
-The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime. With the default 6×8 font: 34 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (207,223) bottom-right.
+The display size depends on the active font — use `SCRW()` and `SCRH()` to query columns and rows at runtime, and `PIXW()` and `PIXH()` for pixels. With the default 6×8 font: 34 columns × 28 rows. Pixel coordinates run from (0,0) top-left to (207,223) bottom-right; on the colour card (255,191).
 
 **Resolution limit:** 208px wide (26 bytes/row) is the maximum for correct timing at 16 MHz.
 
@@ -686,7 +693,7 @@ The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 b
 | 8 dark grey | 9 light blue | 10 light green | 11 light cyan | 12 light red | 13 light magenta | 14 yellow | 15 white |
 
 #### The display
-With the card fitted, its screen is the computer's display from power-on, white on blue: everything is on it, and the TV output is never started. What you type and the line editor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE`, `PLOT`, `SPRITE` and `POINT`, and `WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS`, the sprite editor and the logo screen. The screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour. A program can tell which screen it is on from `SCRW()`. Sprites are drawn in the ink colour. `POINT` asks the card and waits for its answer, usually under 20 ms.
+With the card fitted, its screen is the computer's display from power-on, white on blue: everything is on it, and the TV output is never started. What you type and the line editor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE`, `PLOT`, `SPRITE` and `POINT`, and `WORDPRO`, `SHEET`, `HELP`, `SETTINGS`, `DEMOS`, the sprite editor and the logo screen. The screen is 32 × 24 characters: `LOCATE` takes a row 0-23 and a column 0-31, `SCRW()` and `SCRH()` are 32 and 24, x is 0-255 and y 0-191, and `CLS` clears to the paper colour. A program can tell which screen it is on from `SCRW()`, and fit its drawing to it with `PIXW()` and `PIXH()`. Every demo in `DEMOS` and every program in `programs/` does, so they fill either screen. Sprites are drawn in the ink colour. `POINT` asks the card and waits for its answer, usually under 20 ms.
 
 To use the TV with the card fitted, hold a key down while switching on: the card's screen says `THE TV IS THE DISPLAY`, and the computer starts on the TV as it would without the card. If the card stops answering (it is pulled out, or loses power), a running program stops, and the TV takes over: it says `COLOUR CARD LOST`, and the program and the line being typed come across. The TV's picture needs 5825 bytes of BASIC's memory back, so arrays are cleared if they are in the way, and a program over the TV's 6799 bytes can't be kept: the TV then says `TOO BIG FOR THE TV: PROGRAM LOST`. In `WORDPRO`, `SHEET` and the other full-screen tools, the TV takes over once you leave the tool, and the document may not survive. With the card as the display BASIC has 12624 bytes free, as TVout's picture memory is not needed.
 
