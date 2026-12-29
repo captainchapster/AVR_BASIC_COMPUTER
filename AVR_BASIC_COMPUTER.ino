@@ -7,7 +7,7 @@
 // See CHANGELOG.md for full version history.
 ////////////////////////////////////////////////////////////////////////////////
 
-#define kVersion "v1.10"
+#define kVersion "v1.11"
 
 /*
 * Additional Libraries
