@@ -315,8 +315,14 @@ struct Machine : Board {
             static const int div[4] = {4, 16, 64, 128};
             int clk = div[a.d[Avr::SPCR] & 3] / ((a.d[Avr::SPSR] & 1) ? 2 : 1);
             colour_run();
-            col_spi.push_back({colour.cpu.cyc + (uint64_t)8 * clk * 5 / 4, out});
-            return 0xFF;   // the card never answers
+            uint64_t in_at = colour.cpu.cyc + (uint64_t)8 * clk * 5 / 4;
+            col_spi.push_back({in_at, out});
+            // What the card shifts out meanwhile: what its firmware wrote to SPDR, else the
+            // byte that came in before (the shift register's), as on the chip
+            uint8_t back = colour.cpu.spi_slave_out;
+            colour.cpu.spi_slave_out = out;
+            colour.cpu.spi_slave_busy = in_at;
+            return back;
         }
         if (!(a.d[Avr::SPCR] & 0x40) || !cs_low || !card_in) return 0xFF;
         return card_xfer(out);

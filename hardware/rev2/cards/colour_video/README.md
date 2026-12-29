@@ -74,11 +74,11 @@ I2C, BUS_CS2, BUS_GPIO2 and the audio line are left free for a sound card.
 
 The CPU is busy every cycle of the 192 picture lines, so the main computer can only send while the card draws the border or the vertical blank: the 120 lines outside the picture, about 7.7 ms of each 20 ms frame.
 
-- **BUS_GPIO1 high means ready.** The main computer checks it, and while it is high it sends one byte over SPI with BUS_CS1 low. Then it checks again before the next byte. The card drops BUS_GPIO1 100 cycles (5 µs) before each line ends, so a byte started in time always arrives before the card's next line needs the CPU. It also drops it during the picture lines, and when its 256-byte buffer holds 240 bytes. So the 16 bytes left over are room for a byte already on its way.
+- **BUS_GPIO1 high means ready.** The main computer checks it, and while it is high it sends one byte over SPI with BUS_CS1 low. Then it checks again before the next byte. The card drops BUS_GPIO1 136 cycles (7 µs) before each line ends, so a byte started in time always arrives before the card's next line needs the CPU. It also drops it during the picture lines, and when its 256-byte buffer holds 240 bytes. So the 16 bytes left over are room for a byte already on its way.
 - **BUS_IRQ** goes low for the first two lines of every frame (the vertical sync), so the main computer can time animation to the frame.
-- The card never drives MISO, so the bus's other SPI devices are left alone.
+- The card drives MISO only while BUS_CS1 is low (its SPI does that by itself), so the bus's other SPI devices are left alone. It has something to say only after a READ: see below.
 
-The bytes work like a terminal's. A character from 32 to 127 is drawn at the card's text cursor, in the current ink and paper, and moves the cursor on: to the next row at the right edge, scrolling everything up at the bottom. A few control codes move the cursor, and the drawing commands are 16 to 27, each followed by its arguments:
+The bytes work like a terminal's. A character from 32 to 127 is drawn at the card's text cursor, in the current ink and paper, and moves the cursor on: to the next row at the right edge, scrolling everything up at the bottom. A few control codes move the cursor, and the commands are 16 to 30, each followed by its arguments:
 
 | Byte | Command | Arguments | What it does |
 |---|---|---|---|
@@ -99,14 +99,18 @@ The bytes work like a terminal's. A character from 32 to 127 is drawn at the car
 | 26 | POKE | lo, hi, n, n bytes | Writes into the screen memory: addresses 0-6143 are the pixels (32 bytes a line, bit 7 on the left), 6144-6911 the colours (32 a row) |
 | 27 | TESTCARD | | Draws the start-up picture again |
 | 28 | FLIP | col, row, shape | Inverts a cell's pixels, for a cursor: shape 0 its bottom row, 1 all of it, 2 its left column. The same again puts it back |
+| 29 | READ | x, y | Asks whether a pixel is set. The answer comes back later, over MISO: see below |
+| 30 | SPRITE | x, y, mode, 8 bytes | An 8 × 8 picture, a byte a row with bit 7 on the left, drawn with its set bits in the current ink: mode 0 clears them, 1 sets, 2 flips. Any of it may be off the screen |
 
 Coordinates and the radius are 16 bits each, low byte first and signed, so a line may run off the screen: what is off it isn't drawn. Every other byte below 32 is ignored, and so is anything from 128 up.
+
+The answer to a READ is 0xA1 if the pixel is set and 0xA0 if it isn't or is off the screen. The card reaches the command in its turn, behind whatever it has still to draw, and puts the answer in its SPI register at the start of the next line, when no byte can be on its way. So after a READ the main computer sends 0 bytes, which the card ignores, about once a line (64 µs), and looks at what comes back with each: the first that is 0xA0 or 0xA1 is the answer. What comes back with any other byte means nothing, and may look like an answer. Only one READ may be waiting at a time.
 
 As on a ZX Spectrum, a cell has only two colours, so a line through a cell recolours everything already drawn in it. Clearing a pixel leaves its cell's colours as they were.
 
 ![The commands from the emulator's test](firmware/images/card_commands.png)
 
-This picture is what the emulator's test sends: text in 8 colours, 64 lines in 7 colours, a white circle and a FILLed block. The 980 bytes take 180 ms to arrive.
+This picture is what the emulator's test sends: text in 8 colours, 64 lines in 7 colours, a white circle, a FILLed block and a ring SPRITE at the top right, with two READs on the way, one of a pixel that is set and one of a pixel that isn't. The 1017 bytes take 276 ms to arrive, as a READ waits for its answer.
 
 ### From BASIC
 

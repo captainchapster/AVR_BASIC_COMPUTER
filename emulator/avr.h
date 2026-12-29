@@ -45,6 +45,8 @@ struct Avr {
 
     uint8_t spdr_in = 0xFF;
     uint8_t spi_slave_out = 0xFF;   // slave mode: the byte the chip will send back
+    uint64_t spi_slave_busy = 0;    // slave mode: a byte is shifting until this cycle; writing SPDR then collides (WCOL)
+    uint32_t spi_wcol = 0;          // slave mode: how many times that happened
     uint32_t spi_overruns = 0;      // slave mode: bytes that came in before the last one was read
     uint16_t last_io_read = 0;      // the last I/O register read (the machine around the chip clears it)
 
@@ -244,7 +246,7 @@ inline uint8_t Avr::io_rd(uint16_t a) {
     case TCNT1L: temp16 = t1cnt >> 8; return t1cnt & 0xFF;
     case ICR1L: temp16 = d[ICR1H]; return d[ICR1L];
     case TCNT1H: case ICR1H: return temp16;
-    case SPDR: d[SPSR] &= 0x7F; return spdr_in;
+    case SPDR: d[SPSR] &= 0x3F; return spdr_in;   // clears SPIF and WCOL
     case TWCR: case TWSR: case TWDR: twi_poll(); return d[a];
     case UCSR0A: return (rx.empty() ? 0 : 0x80) | (txc ? 0x40 : 0) | ((mspim() && tx_full) ? 0 : 0x20) | (rx_overrun ? 0x08 : 0) | (d[a] & 0x03);
     case UDR0: {
@@ -283,7 +285,10 @@ inline void Avr::io_wr(uint16_t a, uint8_t v) {
         return;
     }
     case SPDR:
-        if (!(d[SPCR] & 0x10)) { spi_slave_out = v; return; }   // slave: sent when the master clocks
+        if (!(d[SPCR] & 0x10)) {   // slave: sent when the master clocks, unless it is clocking now
+            if (cyc < spi_slave_busy) { d[SPSR] |= 0x40; spi_wcol++; } else spi_slave_out = v;
+            return;
+        }
         spdr_in = board ? board->spi(*this, v) : 0xFF;
         d[SPSR] |= 0x80;
         return;

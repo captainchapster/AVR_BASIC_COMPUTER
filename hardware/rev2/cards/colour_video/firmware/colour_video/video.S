@@ -237,7 +237,13 @@ TIMER1_OVF_vect:
     adiw r30, 32
     sts  vid_attr, r30
     sts  vid_attr + 1, r31
-6:  sbrc r25, F_NOT_READY      ; may the main computer send on this line?
+6:  lds  r24, spi_answer       ; an answer for the main computer (READ): BUS_GPIO1 has been
+    tst  r24                   ; low since the last line's end, so no byte is coming in that
+    breq 12f                   ; writing SPDR could collide with
+    out  IO(SPDR), r24
+    clr  r24
+    sts  spi_answer, r24
+12: sbrc r25, F_NOT_READY      ; may the main computer send on this line?
     rjmp 7f
     lds  r24, spi_head
     lds  r30, spi_tail
@@ -294,12 +300,14 @@ SPI_STC_vect:
     reti
 
 ; Timer 0 runs in step with timer 1 (160 counts of 8 cycles a line); its compare B comes
-; 100 cycles before each line ends and drops BUS_GPIO1, so that a byte the main computer
+; 136 cycles before each line ends and drops BUS_GPIO1, so that a byte the main computer
 ; starts then is in, and read, before the next line's interrupts. On a border line it then
 ; waits for the border's right edge, the same cycle as the picture's, and blanks: no colour
-; may reach the TV during the sync and the black level either side of it.
+; may reach the TV during the sync and the black level either side of it. The SPI interrupt
+; may be running when it comes, with the main computer sending as fast as it can, and
+; holds it off by up to about 50 cycles: the wait takes up to 63.
 ; BLANK_BASE: the lowest timer value (low byte) the read below can see.
-#define BLANK_BASE 166
+#define BLANK_BASE 134
 #ifndef BLANK_TRIM
 #define BLANK_TRIM 0
 #endif
@@ -317,7 +325,7 @@ TIMER0_COMPB_vect:
     push r31                   ; 2
     lds  r24, TCNT1L           ; 2  the later we got here, the fewer NOPs
     subi r24, BLANK_BASE       ; 1
-    andi r24, 31               ; 1  (0-31: the slide is longer than that)
+    andi r24, 63               ; 1  (0-63: the slide is longer than that)
     ldi  r30, pm_lo8(bslide)   ; 1
     ldi  r31, pm_hi8(bslide)   ; 1
     add  r30, r24              ; 1
@@ -325,7 +333,7 @@ TIMER0_COMPB_vect:
     adc  r31, r24              ; 1
     ijmp                       ; 2
 bslide:
-    NOPS 34 + BLANK_TRIM       ; entries up to 34 cycles late still blank on time
+    NOPS 66 + BLANK_TRIM       ; entries up to 66 cycles late still blank on time
     sbi  IO(PORTD), 6          ; blank, on the picture's last cycle
     ; A byte that came in while this waited (with interrupts off) is taken in now: the main
     ; computer may have one more on the way, sent as BUS_GPIO1 dropped, and that one would
