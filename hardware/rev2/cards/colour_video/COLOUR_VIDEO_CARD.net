@@ -1,7 +1,7 @@
 (export (version "E")
   (design
     (source "D:\\Programming\\AVR_BASIC_COMPUTER\\hardware\\rev2\\cards\\colour_video\\COLOUR_VIDEO_CARD.kicad_sch")
-    (date "2026-12-30T01:14:56+1100")
+    (date "2026-12-30T01:17:41+1100")
     (tool "Eeschema 9.0.7")
     (sheet (number "1") (name "/") (tstamps "/")
       (title_block

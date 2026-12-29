@@ -124,7 +124,7 @@ All BASIC state lives inside a single flat array `program[13586]`. On the TV, it
 
 ## Emulator
 
-`python emulator/build.py --run` opens a Windows emulator of the whole computer. It runs the real firmware on an emulated ATmega1284p at the real machine's speed, with the screen in a window, your keyboard as the PS/2 keyboard, and the speaker through your sound card. `python emulator/check.py` runs the test scripts on the emulated chip. The colour video card is emulated too, as a second chip on the system bus, and its TV shows beside the main one (F6 takes it out). See [emulator/README.md](emulator/README.md).
+`python emulator/build.py --run` opens a Windows emulator of the whole computer. It runs the real firmware on an emulated ATmega1284p at the real machine's speed, with the screen in a window, your keyboard as the PS/2 keyboard, and the speaker through your sound card. `python emulator/check.py` runs the test scripts on the emulated chip. The colour video card is emulated too, as a second chip on the system bus, and its screen shows beside the main one (F6 takes it out, F5 flicks its VGA / TV switch). See [emulator/README.md](emulator/README.md).
 
 ---
 
@@ -685,7 +685,7 @@ Open the interactive sprite bitmap editor for sprite `id`. Use WASD to move, Spa
 
 ### Colour  *(needs the colour video card)*
 
-The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 board's system bus and drives an RGB SCART TV of its own: 256 × 192 pixels, 16 colours (CGA's), and an ink and a paper colour for each 8 × 8 cell, as on a ZX Spectrum. Without the card `INK`, `PAPER` and `BORDER` stop with `NO COLOUR CARD`. In the emulator, F6 puts the card in or takes it out.
+The [colour video card](hardware/rev2/cards/colour_video) plugs onto the Rev 2 board's system bus and drives a VGA monitor of its own (640 × 480 at 60 Hz), or, with its switch at TV, a TV's RGB SCART input: 256 × 192 pixels, 16 colours (CGA's), and an ink and a paper colour for each 8 × 8 cell, as on a ZX Spectrum. Without the card `INK`, `PAPER` and `BORDER` stop with `NO COLOUR CARD`. In the emulator, F6 puts the card in or takes it out.
 
 | Colour | | | | | | | |
 |---|---|---|---|---|---|---|---|
@@ -697,7 +697,7 @@ With the card fitted, its screen is the computer's display from power-on, white 
 
 To use the TV with the card fitted, hold a key down while switching on: the card's screen says `THE TV IS THE DISPLAY`, and the computer starts on the TV as it would without the card. If the card stops answering (it is pulled out, or loses power), a running program stops, and the TV takes over: it says `COLOUR CARD LOST`, and the program and the line being typed come across. The TV's picture needs 5825 bytes of BASIC's memory back, so arrays are cleared if they are in the way, and a program over the TV's 6799 bytes can't be kept: the TV then says `TOO BIG FOR THE TV: PROGRAM LOST`. In `WORDPRO`, `SHEET` and the other full-screen tools, the TV takes over once you leave the tool, and the document may not survive. With the card as the display BASIC has 12624 bytes free, as TVout's picture memory is not needed.
 
-![The console on the colour screen](hardware/rev2/cards/colour_video/firmware/images/card_console.png)
+![The console on the colour screen](hardware/rev2/cards/colour_video/firmware/images/vga_card_console.png)
 
 #### `INK n` / `PAPER n`
 The colours (0-15) that the card's text and drawing use from now on. Drawing a pixel gives its whole 8 × 8 cell the current ink and paper, so two lines of different colours crossing in one cell share a colour, just as on a Spectrum.

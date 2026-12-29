@@ -163,9 +163,14 @@ PARTS = [
          (385, 185, 0), (154, 70, 90), {'1': 'JOY_UP', '2': 'JOY_DOWN', '3': 'JOY_LEFT', '4': 'JOY_RIGHT', '5': 'JOY_PIN5',
                                         '6': 'JOY_FIRE', '7': '+5V', '8': 'GND', '9': 'JOY_FIRE2', '0': 'GND'},
          'Atari-style joystick, DE-9 male'),
-    Part('RN1', 'Device:R_Network07', '7x10k', 'Resistor_THT:R_Array_SIP8',
-         (320, 190, 0), (126, 44, 90), {'1': '+5V', '2': 'JOY_UP', '3': 'JOY_DOWN', '4': 'JOY_LEFT', '5': 'JOY_RIGHT',
-                                        '6': 'JOY_FIRE', '7': 'JOY_FIRE2', '8': 'JOY_PIN5'}, 'Joystick pull-ups'),
+    # one 10k resistor each (a resistor network would be smaller, but these can't go in backwards)
+    R('R17', '10k', '+5V', 'JOY_UP', (322.58, 170.18), (110, 58.0), 'Joystick pull-up'),
+    R('R18', '10k', '+5V', 'JOY_DOWN', (322.58, 177.80), (110, 61.5), 'Joystick pull-up'),
+    R('R19', '10k', '+5V', 'JOY_LEFT', (322.58, 185.42), (110, 65.0), 'Joystick pull-up'),
+    R('R20', '10k', '+5V', 'JOY_RIGHT', (322.58, 193.04), (110, 68.5), 'Joystick pull-up'),
+    R('R21', '10k', '+5V', 'JOY_FIRE', (322.58, 200.66), (110, 72.0), 'Joystick pull-up'),
+    R('R22', '10k', '+5V', 'JOY_FIRE2', (322.58, 208.28), (110, 75.5), 'Joystick pull-up'),
+    R('R23', '10k', '+5V', 'JOY_PIN5', (322.58, 215.90), (110, 79.0), 'Joystick pull-up'),
 
     # ------------------------------------------------------------ expansion
     # The system bus for the sound and video chips of the later stages:
@@ -208,7 +213,7 @@ BLOCKS = [
     (12, 222, 140, 285, 'PC LINK', 'FTDI serial on USART1, ISP for flashing'),
     (275, 15, 407, 95, 'SOUND', 'PD7 + bus audio, volume, LM386, speaker'),
     (275, 98, 407, 150, 'CLOCK', 'DS1307 on I2C, coin cell backup'),
-    (275, 155, 407, 215, 'JOYSTICK', 'Atari DE-9 on PA0-PA6 (BASIC pins 24-30)'),
+    (275, 155, 407, 220, 'JOYSTICK', 'Atari DE-9 on PA0-PA6 (BASIC pins 24-30)'),
     (145, 168, 265, 270, 'EXPANSION', 'System bus for the sound/video chips; user port'),
 ]
 

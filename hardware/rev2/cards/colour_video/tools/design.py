@@ -199,6 +199,11 @@ REF_AT = {'U1': (7.62, 24.13), 'U2': (3.81, 11.43), 'U3': (3.81, 8.89),
           'C4': (4.8, 0), 'C5': (4.8, 0), 'J3': (6.0, 2.54), 'R10': (5.0, 0),
           'J2': (-17.215, -3.8)}   # (turned with it) right of the switch
 REF_SIZE = 0.8
+# Screws in the card's holes, into the posts under it (models in ../../3d, from tools/gen_3d.py)
+MODEL_DIR = '${KIPRJMOD}/../../3d/'
+EXTRA_MODELS = {h: [('M3_Screw_Card', (0, 0, 0))] for h in ('H1', 'H2', 'H3', 'H4')}
+EXTRA_MODELS['SW1'] = [('SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm', (0, 0, 0))]   # KiCad has none (gen_3d.py)
+REPLACE_MODELS = set()
 CHIP_MODELS = {DIP % (40, '15.24'): ('DIP-40_W15.24mm', 3.2), DIP % (20, '7.62'): ('DIP-20_W7.62mm', 3.2),
                DIP % (16, '7.62'): ('DIP-16_W7.62mm', 3.2)}
 CAPTIONS = [

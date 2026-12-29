@@ -1,7 +1,59 @@
 ** Drc report for AVR_BASIC_COMPUTER_REV2.kicad_pcb **
-** Created on 2026-12-29T18:19:03+1100 **
+** Created on 2026-12-30T00:24:53+1100 **
 
 ** Found 43 DRC violations **
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(-0.6500 mm, 68.8700 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(-0.6500 mm, 71.4100 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(-0.6500 mm, 73.9500 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(-0.6500 mm, 76.4900 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(-0.6500 mm, 79.0300 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(5.3500 mm, 69.7300 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(5.3500 mm, 72.2700 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(5.3500 mm, 74.8100 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(5.3500 mm, 77.3500 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(5.3500 mm, 79.8900 mm): Segment of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
+    @(5.3500 mm, 82.4300 mm): Rectangle of J7 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(157.0000 mm, 100.0000 mm): Segment on Edge.Cuts
+    @(19.3800 mm, 96.3200 mm): Segment of RV1 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(157.0000 mm, 100.0000 mm): Segment on Edge.Cuts
+    @(25.6200 mm, 96.3200 mm): Segment of RV1 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
     @(3.0000 mm, 0.0000 mm): Segment on Edge.Cuts
@@ -34,14 +86,6 @@
     Rule: board setup constraints silk; warning
     @(160.0000 mm, 3.0000 mm): Segment on Edge.Cuts
     @(160.9200 mm, 89.9450 mm): Segment of J4 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(157.0000 mm, 100.0000 mm): Segment on Edge.Cuts
-    @(19.3800 mm, 96.3200 mm): Segment of RV1 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(157.0000 mm, 100.0000 mm): Segment on Edge.Cuts
-    @(25.6200 mm, 96.3200 mm): Segment of RV1 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
     @(3.0000 mm, 0.0000 mm): Segment on Edge.Cuts
@@ -130,50 +174,6 @@
     Rule: board setup constraints silk; warning
     @(3.0000 mm, 0.0000 mm): Segment on Edge.Cuts
     @(88.5700 mm, 5.9500 mm): Rectangle of J11 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(-0.6500 mm, 68.8700 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(-0.6500 mm, 71.4100 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(-0.6500 mm, 73.9500 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(-0.6500 mm, 76.4900 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(-0.6500 mm, 79.0300 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(5.3500 mm, 69.7300 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(5.3500 mm, 72.2700 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(5.3500 mm, 74.8100 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(5.3500 mm, 77.3500 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(5.3500 mm, 79.8900 mm): Segment of J7 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(0.0000 mm, 97.0000 mm): Segment on Edge.Cuts
-    @(5.3500 mm, 82.4300 mm): Rectangle of J7 on F.Silkscreen
 
 ** Found 0 unconnected pads **
 

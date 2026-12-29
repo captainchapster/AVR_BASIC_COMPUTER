@@ -12,7 +12,7 @@ It hasn't been printed yet. Measure the few things under "Check before printing"
 
 ![An expansion card on its posts](images/case_card.png)
 
-![The colour video card's DE-9 through its cover](images/case_video_back.png)
+![The colour video card's VGA socket through its cover](images/case_video_back.png)
 
 ## Where everything is
 
@@ -33,7 +33,7 @@ It hasn't been printed yet. Measure the few things under "Check before printing"
 | `stl/plunger.stl` | The reset button's plunger | Flange down |
 | `stl/slot_cover.stl` | A plug for the card slot when no card is in | As exported |
 | `stl/card_cover.stl` | The cover for the expansion window in the back. A card with sockets of its own needs one with holes for them, made from `card_cover()` in `case.scad` | As exported, flange down |
-| `stl/video_cover.stl` | The window's cover for the [colour video card](../cards/colour_video/README.md), with the opening for its DE-9 and jack-screw posts | As exported, flange down |
+| `stl/video_cover.stl` | The window's cover for the [colour video card](../cards/colour_video/README.md), with the opening for its VGA socket and jack-screw posts | As exported, flange down |
 | `stl/speaker_ring.stl` | The ring that locks the speaker in | Flat |
 
 PLA or PETG, 0.2 mm layers, 3 walls and 20% infill all work. The lid needs a bed of at least 170 × 110 mm. A beige or cream filament gives the 80s look.

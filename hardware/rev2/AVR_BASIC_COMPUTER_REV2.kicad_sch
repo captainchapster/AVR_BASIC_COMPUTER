@@ -5371,560 +5371,6 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Device:R_Network07"
-			(pin_names
-				(offset 0)
-				(hide yes)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(property "Reference" "RN"
-				(at -10.16 0 90)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "R_Network07"
-				(at 10.16 0 90)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" "Resistor_THT:R_Array_SIP8"
-				(at 12.065 0 90)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "Datasheet" "http://www.vishay.com/docs/31509/csc.pdf"
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "Description" "7 resistor network, star topology, bussed resistors, small symbol"
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "ki_keywords" "R network star-topology"
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "ki_fp_filters" "R?Array?SIP*"
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(symbol "R_Network07_0_1"
-				(rectangle
-					(start -8.89 -3.175)
-					(end 8.89 3.175)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-				(rectangle
-					(start -8.382 1.524)
-					(end -6.858 -2.54)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(circle
-					(center -7.62 2.286)
-					(radius 0.254)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(polyline
-					(pts
-						(xy -7.62 1.524)
-						(xy -7.62 2.286)
-						(xy -5.08 2.286)
-						(xy -5.08 1.524)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy -7.62 -2.54)
-						(xy -7.62 -3.81)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start -5.842 1.524)
-					(end -4.318 -2.54)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(circle
-					(center -5.08 2.286)
-					(radius 0.254)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(polyline
-					(pts
-						(xy -5.08 1.524)
-						(xy -5.08 2.286)
-						(xy -2.54 2.286)
-						(xy -2.54 1.524)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy -5.08 -2.54)
-						(xy -5.08 -3.81)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start -3.302 1.524)
-					(end -1.778 -2.54)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(circle
-					(center -2.54 2.286)
-					(radius 0.254)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(polyline
-					(pts
-						(xy -2.54 1.524)
-						(xy -2.54 2.286)
-						(xy 0 2.286)
-						(xy 0 1.524)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy -2.54 -2.54)
-						(xy -2.54 -3.81)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start -0.762 1.524)
-					(end 0.762 -2.54)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(circle
-					(center 0 2.286)
-					(radius 0.254)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0 1.524)
-						(xy 0 2.286)
-						(xy 2.54 2.286)
-						(xy 2.54 1.524)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0 -2.54)
-						(xy 0 -3.81)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start 1.778 1.524)
-					(end 3.302 -2.54)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(circle
-					(center 2.54 2.286)
-					(radius 0.254)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(polyline
-					(pts
-						(xy 2.54 1.524)
-						(xy 2.54 2.286)
-						(xy 5.08 2.286)
-						(xy 5.08 1.524)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 2.54 -2.54)
-						(xy 2.54 -3.81)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start 4.318 1.524)
-					(end 5.842 -2.54)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(circle
-					(center 5.08 2.286)
-					(radius 0.254)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(polyline
-					(pts
-						(xy 5.08 1.524)
-						(xy 5.08 2.286)
-						(xy 7.62 2.286)
-						(xy 7.62 1.524)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 5.08 -2.54)
-						(xy 5.08 -3.81)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start 6.858 1.524)
-					(end 8.382 -2.54)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 7.62 -2.54)
-						(xy 7.62 -3.81)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-			)
-			(symbol "R_Network07_1_1"
-				(pin passive line
-					(at -7.62 5.08 270)
-					(length 2.54)
-					(name "common"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -7.62 -5.08 90)
-					(length 1.27)
-					(name "R1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -5.08 -5.08 90)
-					(length 1.27)
-					(name "R2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -2.54 -5.08 90)
-					(length 1.27)
-					(name "R3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 0 -5.08 90)
-					(length 1.27)
-					(name "R4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 2.54 -5.08 90)
-					(length 1.27)
-					(name "R5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 5.08 -5.08 90)
-					(length 1.27)
-					(name "R6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "7"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 7.62 -5.08 90)
-					(length 1.27)
-					(name "R7"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "8"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 		(symbol "Connector_Generic:Conn_02x10_Odd_Even"
 			(pin_names
 				(offset 1.016)
@@ -17973,41 +17419,32 @@
 		(uuid "a7e5923b-3f41-514f-ba78-985c5263c7aa")
 	)
 	(symbol
-		(lib_id "Device:R_Network07")
-		(at 320.04 190.5 0)
+		(lib_id "Device:R")
+		(at 322.58 170.18 90)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a74e64f5-00ac-52a8-ac1a-bbdee432967f")
-		(property "Reference" "RN1"
-			(at 309.88 190.5 0)
+		(uuid "060e1f0e-cbd0-5e9b-9c0c-21e89dcae32b")
+		(property "Reference" "R17"
+			(at 322.58 167.38 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Value" "7x10k"
-			(at 330.2 190.5 0)
+		(property "Value" "10k"
+			(at 322.58 172.98 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Footprint" "Resistor_THT:R_Array_SIP8"
-			(at 320.04 190.5 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "http://www.vishay.com/docs/31509/csc.pdf"
-			(at 320.04 190.5 0)
+		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+			(at 322.58 170.18 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18015,8 +17452,8 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "7 resistor network, star topology, bussed resistors, small symbol"
-			(at 320.04 190.5 0)
+		(property "Datasheet" "~"
+			(at 322.58 170.18 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18024,8 +17461,17 @@
 				(hide yes)
 			)
 		)
-		(property "Notes" "Joystick pull-ups"
-			(at 320.04 190.5 0)
+		(property "Description" "Resistor"
+			(at 322.58 170.18 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Notes" "Joystick pull-up"
+			(at 322.58 170.18 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18034,33 +17480,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "ca7b9ab4-2eb6-5561-81c6-6d1337a1b35b")
+			(uuid "d69966a3-0e6f-533e-8c18-39a25547b218")
 		)
 		(pin "2"
-			(uuid "44702495-07a6-5f4a-9a73-7c837aee32c3")
-		)
-		(pin "3"
-			(uuid "e92d69cb-5493-5b57-acec-e3c3b94c7071")
-		)
-		(pin "4"
-			(uuid "6c12ddea-dcd2-596c-9173-30f34ff647e0")
-		)
-		(pin "5"
-			(uuid "d61af828-c0d4-5049-9fb2-0d2b42ecaaa5")
-		)
-		(pin "6"
-			(uuid "85991fa0-4515-59b4-a90a-a9e7904e2e15")
-		)
-		(pin "7"
-			(uuid "3705accf-ddf0-55f4-960d-3299b175bf65")
-		)
-		(pin "8"
-			(uuid "7d589051-8bda-59c0-b9a4-285a59315d4f")
+			(uuid "73e640b6-0e27-5354-9101-fd56873e70b4")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "RN1")
+					(reference "R17")
 					(unit 1)
 				)
 			)
@@ -18068,18 +17496,18 @@
 	)
 	(wire
 		(pts
-			(xy 312.42 185.42)
-			(xy 312.42 182.88)
+			(xy 318.77 170.18)
+			(xy 316.23 170.18)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "b0721c32-fa9f-56bb-b519-b99c22063868")
+		(uuid "db072ba2-4332-5d0e-8adb-39517d141ae5")
 	)
 	(symbol
 		(lib_id "power:+5V")
-		(at 312.42 182.88 0)
+		(at 316.23 170.18 90)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
@@ -18087,7 +17515,7 @@
 		(dnp no)
 		(uuid "ce9b372b-bafd-5237-a1ab-58f0d3e90048")
 		(property "Reference" "#PWR056"
-			(at 312.42 182.88 0)
+			(at 316.23 170.18 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18096,7 +17524,7 @@
 			)
 		)
 		(property "Value" "+5V"
-			(at 312.42 179.48 0)
+			(at 311.255 170.18 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18104,7 +17532,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 312.42 182.88 0)
+			(at 316.23 170.18 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18113,7 +17541,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 312.42 182.88 0)
+			(at 316.23 170.18 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18122,7 +17550,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"+5V\""
-			(at 312.42 182.88 0)
+			(at 316.23 170.18 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18144,157 +17572,1069 @@
 	)
 	(wire
 		(pts
-			(xy 312.42 195.58)
-			(xy 312.42 200.66)
+			(xy 326.39 170.18)
+			(xy 328.93 170.18)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "8a224c8d-dea5-5fb3-b3b4-1254a7662d79")
+		(uuid "639b17c8-b1e6-55a3-ada3-c60390f64438")
 	)
 	(label "JOY_UP"
-		(at 312.42 200.66 270)
+		(at 328.93 170.18 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
-		(uuid "f680092d-28d5-55d6-802b-5f32ede372c6")
+		(uuid "9f4b6c56-ca78-50cb-8ea2-107c6815dc4f")
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 322.58 177.8 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "34144b1d-c084-5506-98a1-71d3b4f426b1")
+		(property "Reference" "R18"
+			(at 322.58 175 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 322.58 180.6 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+			(at 322.58 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 322.58 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 322.58 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Notes" "Joystick pull-up"
+			(at 322.58 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "59b42862-eefc-5c52-b5a2-638ce5721c91")
+		)
+		(pin "2"
+			(uuid "46023fd7-5cf6-5dc5-afa6-47b806f1d87d")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "R18")
+					(unit 1)
+				)
+			)
+		)
 	)
 	(wire
 		(pts
-			(xy 314.96 195.58)
-			(xy 314.96 200.66)
+			(xy 318.77 177.8)
+			(xy 316.23 177.8)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "41fa8429-d9b6-57c6-bf30-117fb511ad80")
+		(uuid "6ede764e-abfc-50ef-a8e4-88d0a13beb6d")
+	)
+	(symbol
+		(lib_id "power:+5V")
+		(at 316.23 177.8 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "15ff8398-d798-56db-affe-d8f09167cc79")
+		(property "Reference" "#PWR057"
+			(at 316.23 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+5V"
+			(at 311.255 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 316.23 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 316.23 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+5V\""
+			(at 316.23 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "12ce99b6-f31d-584a-bf37-0b888d68519e")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "#PWR057")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 326.39 177.8)
+			(xy 328.93 177.8)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9bfd7f69-1cdb-534a-b34d-975b36087b21")
 	)
 	(label "JOY_DOWN"
-		(at 314.96 200.66 270)
+		(at 328.93 177.8 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
-		(uuid "f9690d4f-b611-5c9e-8650-5aa5f76eb80d")
+		(uuid "3c339c01-dc0e-5088-9242-301a439a3653")
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 322.58 185.42 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "6ab0629e-db9a-5579-9ffb-d1277d9977ed")
+		(property "Reference" "R19"
+			(at 322.58 182.62 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 322.58 188.22 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+			(at 322.58 185.42 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 322.58 185.42 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 322.58 185.42 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Notes" "Joystick pull-up"
+			(at 322.58 185.42 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "788c4108-5342-56bb-b0e9-c19bc8f61606")
+		)
+		(pin "2"
+			(uuid "431be437-f84b-5ed3-92cb-1eb09c090a19")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "R19")
+					(unit 1)
+				)
+			)
+		)
 	)
 	(wire
 		(pts
-			(xy 317.5 195.58)
-			(xy 317.5 200.66)
+			(xy 318.77 185.42)
+			(xy 316.23 185.42)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "7d861270-d636-5e54-8270-4e5749784fa6")
+		(uuid "946facf1-e531-5526-87a8-bfff74d239cd")
+	)
+	(symbol
+		(lib_id "power:+5V")
+		(at 316.23 185.42 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "fee6718a-2aab-5e79-8fe0-5fd4e3fd0a2d")
+		(property "Reference" "#PWR058"
+			(at 316.23 185.42 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+5V"
+			(at 311.255 185.42 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 316.23 185.42 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 316.23 185.42 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+5V\""
+			(at 316.23 185.42 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "36057c36-2a32-5724-99bf-a5db9068e83d")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "#PWR058")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 326.39 185.42)
+			(xy 328.93 185.42)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d2772fe1-f543-51fa-bd9d-2a12a600c5e2")
 	)
 	(label "JOY_LEFT"
-		(at 317.5 200.66 270)
+		(at 328.93 185.42 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
-		(uuid "0614afcd-2b34-576f-aa01-0aee4d64be82")
+		(uuid "18e58099-e01d-5802-bb6b-3edd2d7c2df4")
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 322.58 193.04 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "f2abffc4-416e-589f-ad56-83f1d70dce1a")
+		(property "Reference" "R20"
+			(at 322.58 190.24 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 322.58 195.84 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+			(at 322.58 193.04 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 322.58 193.04 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 322.58 193.04 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Notes" "Joystick pull-up"
+			(at 322.58 193.04 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "221a8925-0306-539d-8537-886805d2e940")
+		)
+		(pin "2"
+			(uuid "95c42a6f-24ba-5a30-b4fa-ed8cf85acbfa")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "R20")
+					(unit 1)
+				)
+			)
+		)
 	)
 	(wire
 		(pts
-			(xy 320.04 195.58)
-			(xy 320.04 200.66)
+			(xy 318.77 193.04)
+			(xy 316.23 193.04)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "2a993e0c-b1cf-5a9e-866f-5c101ac42ed3")
+		(uuid "edec649f-9419-54c6-b5b7-efd42331ed10")
+	)
+	(symbol
+		(lib_id "power:+5V")
+		(at 316.23 193.04 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "6a0faff2-beb7-5f8d-b09c-45f2369f76c8")
+		(property "Reference" "#PWR059"
+			(at 316.23 193.04 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+5V"
+			(at 311.255 193.04 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 316.23 193.04 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 316.23 193.04 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+5V\""
+			(at 316.23 193.04 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "f0671d90-36b5-5186-b28d-17b0af037d81")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "#PWR059")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 326.39 193.04)
+			(xy 328.93 193.04)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f6b1a1e7-90f9-5866-9c9b-4ab3844d77de")
 	)
 	(label "JOY_RIGHT"
-		(at 320.04 200.66 270)
+		(at 328.93 193.04 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
-		(uuid "fd6b2562-06f3-5459-b4d0-c41def51e343")
+		(uuid "1b7bf1e7-48b8-560f-9463-5d0c75456365")
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 322.58 200.66 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "f4829524-2643-5c8e-9516-e67a8032c4d1")
+		(property "Reference" "R21"
+			(at 322.58 197.86 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 322.58 203.46 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+			(at 322.58 200.66 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 322.58 200.66 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 322.58 200.66 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Notes" "Joystick pull-up"
+			(at 322.58 200.66 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "f59e5455-eefa-5228-8d98-a3eca60bf74d")
+		)
+		(pin "2"
+			(uuid "855660b3-9920-5bea-911c-15020fda534d")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "R21")
+					(unit 1)
+				)
+			)
+		)
 	)
 	(wire
 		(pts
-			(xy 322.58 195.58)
-			(xy 322.58 200.66)
+			(xy 318.77 200.66)
+			(xy 316.23 200.66)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "57ef7c8b-da32-5b8e-abbb-bbb7a2a54e80")
+		(uuid "0b7cb7d8-1092-5b0f-a717-dd26b1b2499e")
+	)
+	(symbol
+		(lib_id "power:+5V")
+		(at 316.23 200.66 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "cc4229ae-749b-5a8d-95d3-2a274f7a9832")
+		(property "Reference" "#PWR060"
+			(at 316.23 200.66 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+5V"
+			(at 311.255 200.66 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 316.23 200.66 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 316.23 200.66 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+5V\""
+			(at 316.23 200.66 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "6decbdda-af48-5581-8e0b-4837a23e8962")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "#PWR060")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 326.39 200.66)
+			(xy 328.93 200.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "91214671-abd2-5031-affc-449ae102223d")
 	)
 	(label "JOY_FIRE"
-		(at 322.58 200.66 270)
+		(at 328.93 200.66 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
-		(uuid "1b6aaa2d-d478-5a21-a8de-b782cd2ca12a")
+		(uuid "46fe6e9a-3455-5fbb-9eea-fb339dfdc298")
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 322.58 208.28 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "30984a5f-2110-55be-8ef1-14e595828f78")
+		(property "Reference" "R22"
+			(at 322.58 205.48 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 322.58 211.08 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+			(at 322.58 208.28 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 322.58 208.28 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 322.58 208.28 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Notes" "Joystick pull-up"
+			(at 322.58 208.28 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "c63b490c-c570-5cbe-8196-579cb7f570cf")
+		)
+		(pin "2"
+			(uuid "984846a6-5efa-5b00-a7a8-57e49ef4cfa5")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "R22")
+					(unit 1)
+				)
+			)
+		)
 	)
 	(wire
 		(pts
-			(xy 325.12 195.58)
-			(xy 325.12 200.66)
+			(xy 318.77 208.28)
+			(xy 316.23 208.28)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "83464e2d-4cb4-56e9-ac38-32b29e3e3bc5")
+		(uuid "bc1c59b2-d47f-579b-b431-bb2bffa522fd")
+	)
+	(symbol
+		(lib_id "power:+5V")
+		(at 316.23 208.28 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "bc1d77e8-1f79-5f62-9f39-54bff6540737")
+		(property "Reference" "#PWR061"
+			(at 316.23 208.28 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+5V"
+			(at 311.255 208.28 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 316.23 208.28 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 316.23 208.28 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+5V\""
+			(at 316.23 208.28 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "5630eeee-df81-5cef-b4af-a4bd2f4f0b77")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "#PWR061")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 326.39 208.28)
+			(xy 328.93 208.28)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "468e2a40-9c30-5dcd-a9d5-eb94355b11ad")
 	)
 	(label "JOY_FIRE2"
-		(at 325.12 200.66 270)
+		(at 328.93 208.28 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
-		(uuid "0a15646d-3c93-546d-9bd0-9f3e34c24aa0")
+		(uuid "a3c4abb0-63e4-540f-a000-d85e4cfff830")
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 322.58 215.9 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "b13716c0-abea-5477-8664-c3c7d9b61a82")
+		(property "Reference" "R23"
+			(at 322.58 213.1 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 322.58 218.7 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+			(at 322.58 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 322.58 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 322.58 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Notes" "Joystick pull-up"
+			(at 322.58 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "f778da4c-36b9-56fd-81eb-bd2cd651329e")
+		)
+		(pin "2"
+			(uuid "70ffae62-aa32-5d73-bc96-a2a181ea4ebe")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "R23")
+					(unit 1)
+				)
+			)
+		)
 	)
 	(wire
 		(pts
-			(xy 327.66 195.58)
-			(xy 327.66 200.66)
+			(xy 318.77 215.9)
+			(xy 316.23 215.9)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "75fa1e5b-0edb-53ca-9c90-3d134a44b0c6")
+		(uuid "ce8ed1b8-1dc9-5df1-8d74-95fc5c357854")
+	)
+	(symbol
+		(lib_id "power:+5V")
+		(at 316.23 215.9 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "4e13d946-e7b0-55a3-8548-9b2093a9e957")
+		(property "Reference" "#PWR062"
+			(at 316.23 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+5V"
+			(at 311.255 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 316.23 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 316.23 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+5V\""
+			(at 316.23 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "4be99724-5b30-570c-8f86-0561bdd5f194")
+		)
+		(instances
+			(project "AVR_BASIC_COMPUTER_REV2"
+				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
+					(reference "#PWR062")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 326.39 215.9)
+			(xy 328.93 215.9)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "eea555f7-862f-5d31-b974-6c9b41a3feaa")
 	)
 	(label "JOY_PIN5"
-		(at 327.66 200.66 270)
+		(at 328.93 215.9 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
-		(uuid "a729b2fe-db10-54bb-85f8-586d493c94ce")
+		(uuid "c849c7d6-012a-5cc0-95f6-18771b12b483")
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_02x10_Odd_Even")
@@ -18445,8 +18785,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "15ff8398-d798-56db-affe-d8f09167cc79")
-		(property "Reference" "#PWR057"
+		(uuid "f2b98738-e492-5880-932f-86681c8d4ab1")
+		(property "Reference" "#PWR063"
 			(at 208.28 205.74 90)
 			(effects
 				(font
@@ -18491,12 +18831,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "12ce99b6-f31d-584a-bf37-0b888d68519e")
+			(uuid "6aa1ca48-6c9c-5f37-bb3d-7624ed194050")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR057")
+					(reference "#PWR063")
 					(unit 1)
 				)
 			)
@@ -18521,8 +18861,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "fee6718a-2aab-5e79-8fe0-5fd4e3fd0a2d")
-		(property "Reference" "#PWR058"
+		(uuid "46b0590e-9eff-5051-ae82-3e44095bb472")
+		(property "Reference" "#PWR064"
 			(at 226.06 205.74 90)
 			(effects
 				(font
@@ -18567,12 +18907,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "36057c36-2a32-5724-99bf-a5db9068e83d")
+			(uuid "3051f38b-1d04-5fef-8990-a16370fa0fed")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR058")
+					(reference "#PWR064")
 					(unit 1)
 				)
 			)
@@ -18663,8 +19003,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "6a0faff2-beb7-5f8d-b09c-45f2369f76c8")
-		(property "Reference" "#PWR059"
+		(uuid "0c1ad8ee-a1e5-58a5-a4dc-613284214f6a")
+		(property "Reference" "#PWR065"
 			(at 226.06 210.82 90)
 			(effects
 				(font
@@ -18709,12 +19049,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "f0671d90-36b5-5186-b28d-17b0af037d81")
+			(uuid "55fe9ff7-0236-501c-bcd8-808b1a9646a3")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR059")
+					(reference "#PWR065")
 					(unit 1)
 				)
 			)
@@ -18893,8 +19233,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "cc4229ae-749b-5a8d-95d3-2a274f7a9832")
-		(property "Reference" "#PWR060"
+		(uuid "4019eecb-3c6a-51df-8720-641f99cd2d00")
+		(property "Reference" "#PWR066"
 			(at 226.06 220.98 90)
 			(effects
 				(font
@@ -18939,12 +19279,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "6decbdda-af48-5581-8e0b-4837a23e8962")
+			(uuid "79f734d1-d079-59e8-ba4b-7c84119b3cd0")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR060")
+					(reference "#PWR066")
 					(unit 1)
 				)
 			)
@@ -19013,8 +19353,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "bc1d77e8-1f79-5f62-9f39-54bff6540737")
-		(property "Reference" "#PWR061"
+		(uuid "4c54bf38-fbe1-5297-97f7-431cb62c78c8")
+		(property "Reference" "#PWR067"
 			(at 208.28 226.06 90)
 			(effects
 				(font
@@ -19059,12 +19399,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "5630eeee-df81-5cef-b4af-a4bd2f4f0b77")
+			(uuid "c046b1e6-ef20-54dd-8c86-4deb17145436")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR061")
+					(reference "#PWR067")
 					(unit 1)
 				)
 			)
@@ -19089,8 +19429,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "4e13d946-e7b0-55a3-8548-9b2093a9e957")
-		(property "Reference" "#PWR062"
+		(uuid "3591f8be-f9cc-5660-99ad-3daa15b655d7")
+		(property "Reference" "#PWR068"
 			(at 226.06 226.06 90)
 			(effects
 				(font
@@ -19135,12 +19475,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "4be99724-5b30-570c-8f86-0561bdd5f194")
+			(uuid "e61bc5bc-d0da-57ba-b68b-2e3492a5d08c")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR062")
+					(reference "#PWR068")
 					(unit 1)
 				)
 			)
@@ -19276,8 +19616,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "f2b98738-e492-5880-932f-86681c8d4ab1")
-		(property "Reference" "#PWR063"
+		(uuid "c1a3ada3-13c7-59b1-8803-b2b2b653b6e0")
+		(property "Reference" "#PWR069"
 			(at 166.37 200.66 90)
 			(effects
 				(font
@@ -19322,12 +19662,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "6aa1ca48-6c9c-5f37-bb3d-7624ed194050")
+			(uuid "4de0e234-39f3-55d5-a17b-4c4151c50419")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR063")
+					(reference "#PWR069")
 					(unit 1)
 				)
 			)
@@ -19441,8 +19781,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "46b0590e-9eff-5051-ae82-3e44095bb472")
-		(property "Reference" "#PWR064"
+		(uuid "5ae2330b-b1d9-5111-8713-8afc48954eb9")
+		(property "Reference" "#PWR070"
 			(at 166.37 210.82 90)
 			(effects
 				(font
@@ -19487,12 +19827,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "3051f38b-1d04-5fef-8990-a16370fa0fed")
+			(uuid "9a3d3913-7498-5079-a50b-d6606e2e5092")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR064")
+					(reference "#PWR070")
 					(unit 1)
 				)
 			)
@@ -19606,8 +19946,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "0c1ad8ee-a1e5-58a5-a4dc-613284214f6a")
-		(property "Reference" "#PWR065"
+		(uuid "6e4d5e03-0d5a-59a3-a4a7-c36aa327c947")
+		(property "Reference" "#PWR071"
 			(at 166.37 220.98 90)
 			(effects
 				(font
@@ -19652,12 +19992,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "55fe9ff7-0236-501c-bcd8-808b1a9646a3")
+			(uuid "3a1c44a1-9ae7-5ac1-b7ee-f715ed2803b4")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR065")
+					(reference "#PWR071")
 					(unit 1)
 				)
 			)
@@ -19798,8 +20138,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "4019eecb-3c6a-51df-8720-641f99cd2d00")
-		(property "Reference" "#PWR066"
+		(uuid "d78d5bfe-7030-5000-adf2-894712b64db5")
+		(property "Reference" "#PWR072"
 			(at 208.28 246.38 90)
 			(effects
 				(font
@@ -19844,12 +20184,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "79f734d1-d079-59e8-ba4b-7c84119b3cd0")
+			(uuid "06a1abb3-4461-5e80-8f0a-956b5b9e5001")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR066")
+					(reference "#PWR072")
 					(unit 1)
 				)
 			)
@@ -19984,8 +20324,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "4c54bf38-fbe1-5297-97f7-431cb62c78c8")
-		(property "Reference" "#PWR067"
+		(uuid "f60d6b48-bfa8-569c-9ac2-09624c3af3d3")
+		(property "Reference" "#PWR073"
 			(at 208.28 261.62 270)
 			(effects
 				(font
@@ -20030,12 +20370,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "c046b1e6-ef20-54dd-8c86-4deb17145436")
+			(uuid "d51e4eb5-05e2-5190-9ff2-a5f0646abc63")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR067")
+					(reference "#PWR073")
 					(unit 1)
 				)
 			)
@@ -20671,8 +21011,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "3591f8be-f9cc-5660-99ad-3daa15b655d7")
-		(property "Reference" "#PWR068"
+		(uuid "5ea47133-b341-566d-b013-ae045f9e82f9")
+		(property "Reference" "#PWR074"
 			(at 109.22 25.4 0)
 			(effects
 				(font
@@ -20717,12 +21057,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "e61bc5bc-d0da-57ba-b68b-2e3492a5d08c")
+			(uuid "06c2ca4f-106b-5559-b6c8-3ed24b6d6534")
 		)
 		(instances
 			(project "AVR_BASIC_COMPUTER_REV2"
 				(path "/bad3bebb-311d-570c-a7c4-ec9b2b499e70"
-					(reference "#PWR068")
+					(reference "#PWR074")
 					(unit 1)
 				)
 			)
@@ -21200,7 +21540,7 @@
 	)
 	(rectangle
 		(start 275 155)
-		(end 407 215)
+		(end 407 220)
 		(stroke
 			(width 0.25)
 			(type dash)
