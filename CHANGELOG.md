@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.11 — 2026-12-29
 
 - **Colour, from the colour video card** (hardware/rev2/cards/colour_video): `SCREEN 1` moves the console to the card's screen, 32 × 24 characters: typing and the line editor, `PRINT`, `INPUT`, `LIST`, errors and `READY.`, with `CLS`, `LOCATE`, `PIXEL`, `LINE`, `BOX`, `CIRCLE` and `PLOT`. `INK`, `PAPER` and `BORDER` set its colours (0-15). `SCREEN 0` goes back to the TV. Without the card they stop with `NO COLOUR CARD`, and if the card stops answering the console comes back to the TV. `SETTINGS` has a new `COLOUR` item, to start on the colour screen when the card is there. The full-screen tools and sprites stay on the TV. It takes no RAM (the state is in GPIOR0) and 1.5 KB of flash. A new program, `programs/RAINBOW.BAS`, shows it off.
 - **The card's firmware** is in `hardware/rev2/cards/colour_video/firmware`. Its bytes work like a terminal's: characters and line endings are drawn at its own text cursor, and the commands are 0x10-0x1C, with 16-bit coordinates. 0x1C flips a cell for the cursor.
