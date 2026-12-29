@@ -47,6 +47,8 @@ From `resources/COMPUTER_SCHEMATIC.svg` and `resources/MEMORY_SCHEMATIC.svg`:
 
 ## Stage 1: rev 2, a better version of the same machine
 
+A draft of this board, in KiCad 9, is in [hardware/rev2](../hardware/rev2/README.md).
+
 The firmware barely changes.
 
 - **20 MHz crystal** instead of 16 MHz. The 1284p is rated for 20 MHz, and 25% more cycles per scan line could allow a wider screen (240–256 pixels). TVout's timing has to be reworked and tested first, so keep the board able to take a 16 MHz crystal until 20 MHz is proven.
@@ -76,6 +78,8 @@ The firmware barely changes.
 - The screen looks the same as now. The gain is memory and speed.
 
 ## Stage 4: colour
+
+A draft of this card, for the Rev 2 system bus, is in [hardware/rev2/cards/colour_video](../hardware/rev2/cards/colour_video/README.md). It follows this plan with 16 colours (CGA's palette) and RGB out for SCART. It isn't built yet, and its firmware isn't written.
 
 ### Spectrum-style attribute colour
 

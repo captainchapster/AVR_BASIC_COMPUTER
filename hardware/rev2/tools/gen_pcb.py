@@ -1,0 +1,358 @@
+"""Lay out the rev 2 board (KiCad 9) from design.py, with KiCad's own Python:
+
+    "C:\\Program Files\\KiCad\\9.0\\bin\\python.exe" gen_pcb.py [place|route]
+
+place: footprints, nets, outline, silkscreen; saves the .kicad_pcb unrouted.
+route: the same, then Freerouting routes it (through a Specctra .dsn/.ses),
+       and ground pours go on both layers.
+Each footprint is linked to its schematic symbol, so KiCad's "Update PCB
+from Schematic" and the design checks treat the two as one project.
+"""
+import os, subprocess, sys
+import pcbnew
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import design_path  # noqa: F401  (DESIGN=folder picks another design.py: an expansion card's)
+import design
+import gen_sch
+
+OUT = gen_sch.OUT
+PCB = os.path.join(OUT, gen_sch.PROJECT + '.kicad_pcb')
+FPDIR = r'C:\Program Files\KiCad\9.0\share\kicad\footprints'
+OWN_LIB = os.path.join(OUT, (design.OWN or '-') + '.pretty')
+import tempfile
+SP = tempfile.gettempdir()                                  # the Specctra .dsn/.ses files for Freerouting
+NETLIST = os.path.join(OUT, gen_sch.PROJECT + '.net')       # written by sch_all.sh
+# Java 25 and Freerouting 2.6: set JAVA and FREEROUTING_JAR to where they are
+JAVA = os.environ.get('JAVA', 'java')
+FREEROUTING = os.environ.get('FREEROUTING_JAR', 'freerouting.jar')
+
+mm = pcbnew.FromMM
+W, H = design.BOARD_W, design.BOARD_H
+
+# Where everything goes: ref -> (x, y, rotation), mm from the top-left corner, back edge at the top.
+# The CPU lies across the middle with pin 1 top right: PB (SPI, keyboard clock) top right, PD
+# (video, keyboard data, serial) top left, PD7 (sound) bottom left, PC (clock chip) bottom
+# middle, PA (joystick) bottom right. The connectors face the edges nearest their pins.
+PLACE = {
+    # back edge, left to right: power, keyboard, video, user port, ISP, system bus
+    'J1': (15, 13, 270), 'SW2': (28, 4, 180), 'D1': (22, 13, 0), 'U2': (19, 38, 0),
+    'C6': (5, 33, 0), 'C9': (7, 26, 0), 'C7': (5, 40, 0), 'C8': (24, 45, 0),
+    'J3': (43, 6, 0), 'R5': (34, 21, 0), 'R6': (34, 25, 0),
+    'J2': (61, 5, 0), 'R3': (70, 12, 0), 'R4': (70, 16, 0),
+    # (the user port and the ISP header are right-angle, so their plugs go in from behind the case;
+    # the expansion card sits over them, on posts H5-H8, plugged onto the system bus J10)
+    'J11': (89, 10.1, 90),
+    'J8': (115, 13.3, 90), 'R1': (90, 29, 0),
+    'J10': (136, 8, 0), 'R10': (118, 19, 0), 'R11': (118, 23, 0), 'R12': (118, 27, 0),
+    # the CPU and its crystal and capacitors
+    'U1': (100, 40, 270), 'Y1': (68, 33, 0), 'C1': (60, 30, 90), 'C2': (78, 30, 90),
+    'C3': (84, 34, 0), 'C4': (73, 59, 0), 'C5': (82, 59, 0),
+    # left edge: the serial header and its reset capacitor
+    'J7': (9.5, 82, 180), 'C10': (12, 92, 90),
+    # bottom left: sound, the volume knob through the front edge, the speaker plug
+    'U4': (32, 62, 270), 'R14': (34, 50, 0), 'R15': (34, 54, 0), 'C12': (47.5, 59, 90), 'C13': (37, 59, 0),
+    'C14': (30, 74, 0), 'C17': (22, 78, 0), 'C18': (16, 74, 0), 'C15': (16, 52, 0), 'R16': (13, 58, 0), 'C16': (14, 64, 0),
+    'RV1': (20, 92, 90), 'J9': (38, 95, 0),
+    # bottom middle: the clock chip, its crystal, coin cell and pull-ups
+    'U3': (70, 66, 270), 'Y2': (76, 67, 0), 'BT1': (52, 88, 0), 'R7': (82, 64, 0), 'R8': (82, 68, 0), 'R9': (82, 72, 0),
+    'C11': (84, 77, 0),
+    # bottom right: the memory card socket (right-angle, opening through the front edge) and its
+    # INT/CARD switch, reset button, power LED
+    'J5': (100, 89.6, 90), 'SW3': (86, 96, 0), 'R13': (100, 82, 0),
+    'SW1': (124, 92, 0), 'R2': (128, 84, 0), 'D2': (141, 95, 0),
+    # right edge: the joystick, its flange 1.2 mm past the board edge to sit against the case wall,
+    # with the shell through the wall; its pull-ups next to the PA pins
+    'J4': (153.2, 80, 90), 'RN1': (104, 62, 0),
+    'H1': (4, 4, 0), 'H2': (W - 4, 4, 0), 'H3': (4, H - 4, 0), 'H4': (W - 4, H - 4, 0),
+    'H5': (81.5, 4.5, 0), 'H6': (146.5, 4.5, 0), 'H7': (105.5, 39.5, 0), 'H8': (146.5, 39.5, 0),
+}
+
+# Reference text moved off pads: ref -> offset from the footprint origin (before rotation), mm
+REF_AT = {'C4': (2.5, 2.6), 'C5': (2.5, 2.6), 'C14': (1.0, 3.6), 'C12': (2.5, -2.6), 'C3': (2.5, -2.6),
+          'C8': (1.25, 4.6), 'D1': (5.08, 2.4), 'J2': (0, 8.5), 'J3': (-4.5, 8.0),
+          'C13': (2.5, 2.8), 'U2': (-3.0, 0), 'SW3': (2.0, -3.6), 'C15': (6.6, 0), 'J9': (-4.6, 0), 'U1': (7.62, 24.13)}
+REF_AT.update({p.ref: (5.08, 0) for p in design.PARTS if p.fp == design.R_AX})   # resistors: inside the body
+# Chips drawn in their sockets in the 3D view: footprint -> (model, height above the board)
+CHIP_MODELS = {'Package_DIP:DIP-40_W15.24mm_Socket': ('DIP-40_W15.24mm', 3.2),
+               'Package_DIP:DIP-8_W7.62mm_Socket': ('DIP-8_W7.62mm', 3.2)}
+
+# Silkscreen captions: (text, x, y, size, layer)
+CAPTIONS = [
+    ('AVR BASIC COMPUTER', 122, 46, 2.5, 'F.SilkS'), ('REV 2.0 DRAFT  ' + design.DATE, 122, 50, 1.2, 'F.SilkS'),
+    ('9V DC (7.5-12V)', 15, 16.6, 1.0, 'F.SilkS'), ('POWER', 28, 9.0, 1.0, 'F.SilkS'), ('KEYBOARD', 43, 0.0, 0.0, None),
+    ('VIDEO', 61, 18.3, 1.0, 'F.SilkS'), ('USER PORT', 97.9, 13.4, 1.0, 'F.SilkS'), ('ISP', 120.1, 16.6, 1.0, 'F.SilkS'),
+    ('SYSTEM BUS', 129.5, 31.5, 1.0, 'F.SilkS'), ('EXPANSION CARD 72 x 42', 126, 41.6, 1.0, 'F.SilkS'), ('FTDI 5V', 5, 65.5, 1.0, 'F.SilkS'), ('VOLUME', 22, 84, 1.0, 'F.SilkS'),
+    ('SPEAKER', 39.25, 91.4, 1.0, 'F.SilkS'), ('MEMORY CARD', 106.35, 86.4, 1.0, 'F.SilkS'), ('CARD   INT', 88, 90.6, 0.8, 'F.SilkS'),
+    ('RESET', 127.25, 98.6, 1.0, 'F.SilkS'), ('JOYSTICK', 140, 56, 1.0, 'F.SilkS'), ('CLOCK', 66, 62.5, 1.0, 'F.SilkS'),
+    ('DRAFT: generated from tools/design.py', 122, 53.5, 0.8, 'B.SilkS'),
+    ('J2, J3 footprints: check the datasheets', 122, 55.5, 0.8, 'B.SilkS'),
+]
+
+
+def schematic_nets():
+    """(ref, pin) -> net name, from KiCad's netlist of the schematic (written by sch_all.sh)."""
+    import kisym
+    path = NETLIST
+    n = kisym.parse(open(path, encoding='utf-8').read())
+    out = {}
+    for net in kisym.find(kisym.first(n, 'nets'), 'net'):
+        name = kisym.first(net, 'name')[1]
+        for node in kisym.find(net, 'node'):
+            ref = kisym.first(node, 'ref')[1]
+            if not ref.startswith('#'):
+                out[(ref, kisym.first(node, 'pin')[1])] = name
+    for p in design.PARTS:
+        for pin, net in p.pins.items():
+            if out.get((p.ref, pin)) != kname(net):
+                sys.exit('netlist is out of date or disagrees: %s.%s %s / %s' % (p.ref, pin, net, out.get((p.ref, pin))))
+    return out
+
+
+# Another design (DESIGN=...) brings its own layout; FLIP: parts on the underside
+PLACE = getattr(design, 'PLACE', PLACE)
+REF_AT = getattr(design, 'REF_AT', REF_AT)
+CHIP_MODELS = getattr(design, 'CHIP_MODELS', CHIP_MODELS)
+CAPTIONS = getattr(design, 'CAPTIONS', CAPTIONS)
+FLIP = getattr(design, 'FLIP', set())
+CORNER = getattr(design, 'CORNER', 3.0)
+REF_SIZE = getattr(design, 'REF_SIZE', None)       # mm: smaller reference text on a crowded board
+
+
+def kname(net):
+    """The name KiCad gives a net from the schematic."""
+    return net if net in design.POWER_NETS else '/' + net
+
+
+def footprint(fpid):
+    lib, name = fpid.split(':')
+    path = OWN_LIB if lib == design.OWN else os.path.join(FPDIR, lib + '.pretty')
+    fp = pcbnew.FootprintLoad(path, name)
+    if fp is None:
+        sys.exit('footprint not found: ' + fpid)
+    fp.SetFPID(pcbnew.LIB_ID(lib, name))
+    return fp
+
+
+def text(board, s, x, y, size, layer):
+    t = pcbnew.PCB_TEXT(board)
+    t.SetText(s)
+    t.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
+    t.SetLayer({'F.SilkS': pcbnew.F_SilkS, 'B.SilkS': pcbnew.B_SilkS}[layer])
+    t.SetTextSize(pcbnew.VECTOR2I(mm(size), mm(size)))
+    t.SetTextThickness(mm(max(0.12, size * 0.15)))
+    if layer.startswith('B.'):
+        t.SetMirrored(True)
+    board.Add(t)
+
+
+# The expansion card: x0, y0, x1, y1 on the board (mm). It stands 11 mm above the board on M3
+# posts in H5-H8, its 2x10 socket underneath plugged onto J10. See case/README.md for its drawing.
+CARD = (78, 1, 150, 43)
+CARD = getattr(design, 'CARD_OUTLINE', CARD)     # None on a card itself
+
+
+def card_outline(board):
+    def seg(layer, x1, y1, x2, y2, w):
+        s = pcbnew.PCB_SHAPE(board); s.SetShape(pcbnew.SHAPE_T_SEGMENT)
+        s.SetStart(pcbnew.VECTOR2I(mm(x1), mm(y1))); s.SetEnd(pcbnew.VECTOR2I(mm(x2), mm(y2)))
+        s.SetLayer(layer); s.SetWidth(mm(w)); board.Add(s)
+    if not CARD:
+        return
+    x0, y0, x1, y1 = CARD
+    for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+        seg(pcbnew.F_Fab, a[0], a[1], b[0], b[1], 0.1)
+    for (cx, cy, dx, dy) in ((x1, y1, -1, -1),):        # the front right corner, on the silkscreen (the left one is over the CPU)
+        seg(pcbnew.F_SilkS, cx, cy, cx + 3 * dx, cy, 0.15); seg(pcbnew.F_SilkS, cx, cy, cx, cy + 3 * dy, 0.15)
+
+
+def outline(board, r=CORNER):
+    """The board edge: a rectangle with rounded corners."""
+    def seg(x1, y1, x2, y2):
+        s = pcbnew.PCB_SHAPE(board); s.SetShape(pcbnew.SHAPE_T_SEGMENT)
+        s.SetStart(pcbnew.VECTOR2I(mm(x1), mm(y1))); s.SetEnd(pcbnew.VECTOR2I(mm(x2), mm(y2)))
+        s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(mm(0.1)); board.Add(s)
+
+    def arc(cx, cy, sx, sy):
+        s = pcbnew.PCB_SHAPE(board); s.SetShape(pcbnew.SHAPE_T_ARC)
+        s.SetCenter(pcbnew.VECTOR2I(mm(cx), mm(cy))); s.SetStart(pcbnew.VECTOR2I(mm(sx), mm(sy)))
+        s.SetArcAngleAndEnd(pcbnew.EDA_ANGLE(90, pcbnew.DEGREES_T), True)
+        s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(mm(0.1)); board.Add(s)
+    seg(r, 0, W - r, 0); seg(W, r, W, H - r); seg(W - r, H, r, H); seg(0, H - r, 0, r)
+    arc(W - r, r, W - r, 0); arc(W - r, H - r, W, H - r); arc(r, H - r, r, H); arc(r, r, 0, r)
+
+
+def build():
+    board = pcbnew.CreateEmptyBoard()
+    board.SetCopperLayerCount(2)
+    ds = board.GetDesignSettings()
+    tb = board.GetTitleBlock()
+    tb.SetTitle(design.TITLE + ' - Rev ' + design.REV); tb.SetDate(design.DATE); tb.SetRevision(design.REV)
+    tb.SetCompany(getattr(design, 'COMPANY', 'All through-hole, all AVR'))
+
+    # Net classes: 0.3 mm signals, 0.8 mm for the power rails and the speaker output
+    ns = ds.m_NetSettings
+    dflt = ns.GetDefaultNetclass()
+    dflt.SetTrackWidth(mm(0.3)); dflt.SetClearance(mm(0.25)); dflt.SetViaDiameter(mm(0.8)); dflt.SetViaDrill(mm(0.4))
+    power = pcbnew.NETCLASS('Power')
+    power.SetTrackWidth(mm(0.8)); power.SetClearance(mm(0.25)); power.SetViaDiameter(mm(1.0)); power.SetViaDrill(mm(0.5))
+    ns.SetNetclass('Power', power)
+    for n in sorted(design.WIDE_NETS):
+        ns.SetNetclassPatternAssignment(kname(n), 'Power')
+
+    # Every pad's net as KiCad's netlist of the schematic names it (unconnected pins included),
+    # after checking that the netlist and design.py agree
+    pad_net = schematic_nets()
+    nets = {}
+    for name in sorted(set(pad_net.values())):
+        nets[name] = pcbnew.NETINFO_ITEM(board, name)
+        board.Add(nets[name])
+        if name in {kname(n) for n in design.WIDE_NETS}:
+            nets[name].SetNetClass(power)
+
+    for p in design.PARTS:
+        fp = footprint(p.fp)
+        fp.SetReference(p.ref)
+        fp.SetValue(p.value)
+        x, y, r = PLACE[p.ref]
+        fp.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
+        fp.SetOrientationDegrees(r)
+        fp.SetPath(pcbnew.KIID_PATH('/' + gen_sch.uid('sym', p.ref)))
+        if p.ref.startswith('H'):
+            fp.Reference().SetVisible(False)
+        if REF_SIZE:
+            fp.Reference().SetTextSize(pcbnew.VECTOR2I(mm(REF_SIZE), mm(REF_SIZE)))
+            fp.Reference().SetTextThickness(mm(0.12))
+        if p.ref in REF_AT:
+            dx, dy = REF_AT[p.ref]
+            fp.Reference().SetFPRelativePosition(pcbnew.VECTOR2I(mm(dx), mm(dy)))
+        if p.fp in CHIP_MODELS:
+            name, z = CHIP_MODELS[p.fp]
+            m = pcbnew.FP_3DMODEL()
+            m.m_Filename = '${KICAD9_3DMODEL_DIR}/Package_DIP.3dshapes/' + name + '.wrl'
+            m.m_Offset = pcbnew.VECTOR3D(0, 0, z)
+            fp.Models().push_back(m)
+        fp.SetSheetname('Root'); fp.SetSheetfile(gen_sch.PROJECT + '.kicad_sch')
+        board.Add(fp)
+        if p.ref in FLIP:                       # onto the underside, mirrored left to right about its origin
+            fp.Flip(fp.GetPosition(), pcbnew.FLIP_DIRECTION_LEFT_RIGHT)
+        numbers = {pad.GetNumber() for pad in fp.Pads()}
+        for num, net in p.pins.items():
+            if num not in numbers:
+                sys.exit('%s has no pad %s' % (p.ref, num))
+        for pad in fp.Pads():
+            # mounting pegs and shells (MP, SH, unnumbered) have no pin in the schematic and stay without a net
+            name = pad_net.get((p.ref, pad.GetNumber()))
+            if name:
+                pad.SetNet(nets[name])
+
+    outline(board)
+    card_outline(board)
+    for (s, x, y, size, layer) in CAPTIONS:
+        if layer:
+            text(board, s, x, y, size, layer)
+    return board
+
+
+def save(board):
+    board.Save(PCB)
+    return board
+
+
+def gnd_pour(board):
+    gnd = board.FindNet('GND')
+    for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+        z = pcbnew.ZONE(board)
+        z.SetLayer(layer); z.SetNet(gnd); z.SetZoneName('GND')
+        z.SetLocalClearance(mm(0.35)); z.SetMinThickness(mm(0.25))
+        z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
+        z.SetThermalReliefGap(mm(0.4)); z.SetThermalReliefSpokeWidth(mm(0.5))
+        o = z.Outline(); o.NewOutline()
+        for (x, y) in [(0.6, 0.6), (W - 0.6, 0.6), (W - 0.6, H - 0.6), (0.6, H - 0.6)]:
+            o.Append(mm(x), mm(y))
+        board.Add(z)
+    # Not filled here: the zone filler needs the KiCad application and crashes in a script.
+    # KiCad fills them when the board is opened and B is pressed (Edit > Fill All Zones);
+    # every connection, ground included, is already routed as tracks without them.
+
+
+def edge_keepouts(board, w=0.6):
+    """Strips along the edges with no tracks or vias, for Freerouting: it doesn't know KiCad's
+    0.5 mm board-edge clearance. Taken off again once the tracks are in."""
+    zones = []
+    for (x0, y0, x1, y1) in ((0, 0, W, w), (0, H - w, W, H), (0, 0, w, H), (W - w, 0, W, H)):
+        z = pcbnew.ZONE(board)
+        z.SetIsRuleArea(True); z.SetDoNotAllowTracks(True); z.SetDoNotAllowVias(True)
+        z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False); z.SetDoNotAllowCopperPour(False)
+        z.SetLayerSet(pcbnew.LSET.AllCuMask())
+        o = z.Outline(); o.NewOutline()
+        for (x, y) in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+            o.Append(mm(x), mm(y))
+        board.Add(z); zones.append(z)
+    return zones
+
+
+def route(board):
+    keepouts = edge_keepouts(board)
+    dsn = os.path.join(SP, gen_sch.PROJECT + '.dsn'); ses = os.path.join(SP, gen_sch.PROJECT + '.ses')
+    for f in (ses,):
+        if os.path.exists(f):
+            os.remove(f)
+    if not pcbnew.ExportSpecctraDSN(board, dsn):
+        sys.exit('DSN export failed')
+    for z in keepouts:
+        board.Remove(z)
+    print('routing with Freerouting...')
+    r = subprocess.run([JAVA, '-jar', FREEROUTING, '-de', dsn, '-do', ses, '-mp', '40', '-mt', '8'],
+                       capture_output=True, text=True, timeout=3000)
+    tail = (r.stdout + r.stderr).strip().splitlines()[-6:]
+    print('\n'.join(tail))
+    if not os.path.exists(ses):
+        sys.exit('Freerouting wrote no session file')
+    import_ses(board, ses)
+
+
+def import_ses(board, path):
+    """Put Freerouting's tracks and vias on the board. (pcbnew.ImportSpecctraSES needs the
+    KiCad application around it and crashes in a script, so this reads the session itself.)"""
+    import re, kisym
+    s = kisym.parse(open(path, encoding='utf-8').read())
+    routes = kisym.first(s, 'routes')
+    unit = 1e-4                                    # (resolution um 10): 0.1 um, in mm
+    res = kisym.first(routes, 'resolution')
+    if res and str(res[1]) == 'um':
+        unit = 1e-3 / float(res[2])
+    layers = {'F.Cu': pcbnew.F_Cu, 'B.Cu': pcbnew.B_Cu}
+    pt = lambda x, y: pcbnew.VECTOR2I(mm(float(x) * unit), mm(-float(y) * unit))
+    n_seg = n_via = 0
+    for net in kisym.find(kisym.first(routes, 'network_out'), 'net'):
+        ni = board.FindNet(str(net[1]))
+        if ni is None:
+            sys.exit('session has an unknown net ' + str(net[1]))
+        for w in kisym.find(net, 'wire'):
+            pth = kisym.first(w, 'path')
+            layer, width, xy = layers[str(pth[1])], float(pth[2]) * unit, pth[3:]
+            for i in range(0, len(xy) - 2, 2):
+                tr = pcbnew.PCB_TRACK(board)
+                tr.SetStart(pt(xy[i], xy[i + 1])); tr.SetEnd(pt(xy[i + 2], xy[i + 3]))
+                tr.SetWidth(mm(width)); tr.SetLayer(layer); tr.SetNet(ni)
+                board.Add(tr); n_seg += 1
+        for v in kisym.find(net, 'via'):
+            m = re.search(r'_(\d+):(\d+)_um', str(v[1]))
+            dia, drill = (int(m.group(1)) / 1000, int(m.group(2)) / 1000) if m else (0.8, 0.4)
+            via = pcbnew.PCB_VIA(board)
+            via.SetPosition(pt(v[2], v[3])); via.SetWidth(mm(dia)); via.SetDrill(mm(drill))
+            via.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu); via.SetNet(ni)
+            board.Add(via); n_via += 1
+    print('imported', n_seg, 'track segments and', n_via, 'vias')
+
+
+if __name__ == '__main__':
+    mode = sys.argv[1] if len(sys.argv) > 1 else 'place'
+    board = save(build())
+    if mode == 'route':
+        route(board)
+        gnd_pour(board)
+    board.Save(PCB)
+    print('wrote', PCB, len(board.GetFootprints()), 'footprints,', len(board.GetTracks()), 'tracks')
