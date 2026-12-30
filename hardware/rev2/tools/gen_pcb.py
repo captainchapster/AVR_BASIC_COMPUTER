@@ -114,7 +114,7 @@ CAPTIONS = [
     ('RESET', 127.25, 98.6, 1.0, 'F.SilkS'), ('POWER', 142.2, 91.0, 0.8, 'F.SilkS'),
     # what each group of parts is
     ('SOUND CHIP', 104.0, 19.8, 1.0, 'F.SilkS'), ('SOUND ISP', 86.8, 32.0, 0.8, 'F.SilkS'),
-    ('AMPLIFIER', 24.2, 56.8, 1.0, 'F.SilkS'), ('CLOCK', 66, 62.5, 1.0, 'F.SilkS'), ('JOYSTICK', 117.4, 58.6, 1.0, 'F.SilkS'),
+    ('AMPLIFIER', 24.2, 56.8, 1.0, 'F.SilkS'), ('CLOCK', 66, 62.5, 1.0, 'F.SilkS'), ('JOYSTICK', 150.4, 86.0, 1.0, 'F.SilkS', 90),
     ('DRAFT: generated from tools/design.py', 126, 74, 0.8, 'B.SilkS'),
     ]
 
@@ -166,13 +166,15 @@ def footprint(fpid):
     return fp
 
 
-def text(board, s, x, y, size, layer):
+def text(board, s, x, y, size, layer, angle=0):
     t = pcbnew.PCB_TEXT(board)
     t.SetText(s)
     t.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
     t.SetLayer({'F.SilkS': pcbnew.F_SilkS, 'B.SilkS': pcbnew.B_SilkS}[layer])
     t.SetTextSize(pcbnew.VECTOR2I(mm(size), mm(size)))
     t.SetTextThickness(mm(max(0.12, size * 0.15)))
+    if angle:
+        t.SetTextAngle(pcbnew.EDA_ANGLE(angle, pcbnew.DEGREES_T))
     if layer.startswith('B.'):
         t.SetMirrored(True)
     board.Add(t)
@@ -302,9 +304,9 @@ def build():
 
     outline(board)
     card_outline(board)
-    for (s, x, y, size, layer) in CAPTIONS:
+    for (s, x, y, size, layer, *angle) in CAPTIONS:
         if layer:
-            text(board, s, x, y, size, layer)
+            text(board, s, x, y, size, layer, *angle)
     return board
 
 

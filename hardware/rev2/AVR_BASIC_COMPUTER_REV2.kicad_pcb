@@ -27812,7 +27812,7 @@
 		)
 	)
 	(gr_text "JOYSTICK"
-		(at 117.4 58.6 0)
+		(at 150.4 86 90)
 		(layer "F.SilkS")
 		(uuid "f84ffb8b-14fc-408a-b23a-0e5287a0e69a")
 		(effects
