@@ -82,7 +82,7 @@ boolean use_ecard = false; // set at runtime: true = external SPI EEPROM, false 
 // The colour video card (colour.ino) keeps its state in GPIOR0 too
 #define COL_FITTED 0x02          // found on the system bus
 #define COL_SCREEN 0x04          // it is the display: chosen at power-on (TVout is then never started)
-// and so does the sound card (sound.ino)
+// and so does the sound chip (sound.ino)
 #define SND_FITTED 0x08          // found on the system bus at power-on
 // Slot layout: last 4 bytes of usable area = [magic][slot_count][0x00][0x00]
 // External usable area: 0..(8192-5), header at (8192-4)..(8192-1)
@@ -1867,7 +1867,7 @@ static const char err_msgs[] PROGMEM =
   "NO MEMORY CARD\0"
   "NO COLOUR CARD\0"
   "NO CLOCK\0"
-  "NO SOUND CARD\0";
+  "NO SOUND CHIP\0";
 static unsigned char *err_pos;   // where in the text the error was found
 
 // Record an error. The first one wins, as later ones are usually a consequence.
@@ -2690,7 +2690,7 @@ interperateAtTxtpos:
   case KW_PLAY:
   case KW_ENVELOPE:
   case KW_QUIET:
-    // the sound card (sound.ino); SOUND uses the speaker without it
+    // the sound chip (sound.ino); SOUND uses the speaker without it
     {
       bool brk;
       if(!sound_stmt(table_index, &brk)) goto qwhat;   // its own error, if it gave one, comes first
@@ -3757,7 +3757,7 @@ tonegen:
     if(expression_error)
       goto qwhat;
 
-    if(GPIOR0 & SND_FITTED) {   // the sound card's voice 0 (sound.ino)
+    if(GPIOR0 & SND_FITTED) {   // the sound chip's voice 0 (sound.ino)
       if(!snd_tone(freq > 0 && duration > 0 ? freq : 0, duration > 0 ? duration : 0)) goto do_break;
       if(alsoWait && duration > 0 && wait_ms(duration)) goto do_break;
       goto run_next_statement;
@@ -4310,7 +4310,7 @@ help_menu:
       "TONEW f,ms   play & wait\n"
       "NOTONE       stop tone\n"
       "\n"
-      "Sound card: 4 voices, v 0-3\n"
+      "Sound chip: 4 voices, v 0-3\n"
       "SOUND v,f,ms[,vol]  queue a\n"
       "  note: f 0 rest, vol 0-15\n"
       "PLAY v,A$  a tune in A$:\n"

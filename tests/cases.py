@@ -125,8 +125,8 @@ t('esc stops inkey loop','10 K=INKEY(): IF K=0 THEN 10\n20 PRINT "GOT";K\nRUN\n@
 for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','programs','*.BAS'))):
     src = open(f).read()
     colour = 'PAPER ' in src   # for the colour card, which the PC rig hasn't: emulator/check.py runs it
-    sound = re.search(r'PLAY \d,', src) is not None   # for the sound card, likewise
-    need = 'NO COLOUR CARD' if colour else 'NO SOUND CARD' if sound else None
+    sound = re.search(r'PLAY \d,', src) is not None   # for the sound chip, likewise
+    need = 'NO COLOUR CARD' if colour else 'NO SOUND CHIP' if sound else None
     t('prog '+os.path.basename(f),src.rstrip('\n')+'\nRUN\n'+('@key x\n' if 'INKEY' in src else '')+'@esc\n@esc\n@esc\nPRINT 4321',
       [need + ' IN', '4321'] if need else '4321',
       [e for e in ERRORS if not (need and e.startswith(need))]+['<OOB','<TIMEOUT>','<RC 3'])
@@ -315,13 +315,13 @@ _i = DEMO_NAMES.index('CLOCK')
 t('demo clock chip', 'DEMOS\n' + ''.join(f'@key {"s" * min(5, _i - j)}\n@wait 300\n' for j in range(0, _i, 5)) + '@enter\n@wait 3000\n@esc\nLIST 10,10\n',
   '\n' + DEMO_FIRST[_i] + '\n', _not_break + ['<RC', '<TIMEOUT>', '<OOB', 'HOUR (0-23)'], env=CLK)
 
-# The sound card. The PC rig has none, as the Rev 1 board: SOUND plays on the speaker, one
-# note after another, ENVELOPE does nothing, PLAY says NO SOUND CARD and PLAYING() is 0.
+# The sound chip. The PC rig has none, as the Rev 1 board: SOUND plays on the speaker, one
+# note after another, ENVELOPE does nothing, PLAY says NO SOUND CHIP and PLAYING() is 0.
 # emulator/check.py tests the card itself (SOUND_CASES).
 t('sound words', '10 SOUND 1,440,100,9:PLAY 0,"T120 CDE":ENVELOPE 2,1,5,6,7,8:QUIET:PRINT PLAYING(0)\nLIST',
   '\n10 SOUND 1,440,100,9:PLAY 0,"T120 CDE":ENVELOPE 2,1,5,6,7,8:QUIET:PRINT PLAYING(0)\n')
 t('sound none', 'SOUND 0,440,50\nSOUND 3,0,50\nENVELOPE 1,3,0,0,0,0\nPLAY 0,"C"\nPRINT PLAYING(0);PLAYING(3)\nQUIET\nPRINT "OK"',
-  ['PLAY 0,"C"\nNO SOUND CARD', '\n00\n', 'QUIET\nREADY.\nPRINT "OK"\nOK\n'], [e for e in ERRORS if not e.startswith('NO SOUND CARD')])
+  ['PLAY 0,"C"\nNO SOUND CHIP', '\n00\n', 'QUIET\nREADY.\nPRINT "OK"\nOK\n'], [e for e in ERRORS if not e.startswith('NO SOUND CHIP')])
 t('sound ranges', 'SOUND 4,1,1\nSOUND 0,-1,1\nSOUND 0,1,-1\nSOUND 0,1,1,16\nENVELOPE 0,0,0,0,16,0\nENVELOPE 0,4,0,0,0,0\nPLAY -1,"C"\nPRINT PLAYING(4)',
   ['SOUND 4,1,1\nVALUE OUT', 'SOUND 0,-1,1\nVALUE OUT', 'SOUND 0,1,-1\nVALUE OUT', 'SOUND 0,1,1,16\nVALUE OUT',
    'ENVELOPE 0,0,0,0,16,0\nVALUE OUT', 'ENVELOPE 0,4,0,0,0,0\nVALUE OUT', 'PLAY -1,"C"\nVALUE OUT', 'PRINT PLAYING(4)\nVALUE OUT'])

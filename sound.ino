@@ -1,37 +1,38 @@
-// The sound card (hardware/rev2/cards/sound) on the system bus: four voices, each with its
-// own wave, envelope and queue of notes, so music plays while the program carries on.
+// The sound chip (hardware/rev2/sound): a second AVR on the Rev 2 board, on the same SPI
+// as the system bus: four voices, each with its own wave, envelope and queue of notes, so
+// music plays while the program carries on.
 // SOUND queues a note, PLAY a tune in the music macro language, ENVELOPE sets how a voice
 // sounds, QUIET stops them all, and PLAYING(v) says whether voice v is still busy. With the
-// card, TONE, TONEW and NOTONE play on its voice 0. Without it TONE and SOUND use the
+// chip, TONE, TONEW and NOTONE play on its voice 0. Without it TONE and SOUND use the
 // speaker pin as before, one note at a time; ENVELOPE does nothing, and PLAY says NO
-// SOUND CARD.
+// SOUND CHIP.
 // Part of AVR_BASIC_COMPUTER: the Arduino tools join every .ino file onto the
 // main one, so the interpreter's variables and functions are all in scope.
 //
-// The card listens on SPI while BUS_CS2 (PB3) is low, and takes a byte only while
+// The chip listens on SPI while BUS_CS2 (PB3) is low, and takes a byte only while
 // BUS_GPIO2 (PC3) is high: it drops it when a voice's queue is full and its buffer fills
 // up behind it. With each byte it sends back its status: 0x40, plus a bit for each busy
 // voice (1 << v), plus 0x10 while it still has bytes to deal with. BUS_CS2 taken low and
 // high again with no byte is "stop", even while it waits. Its commands are listed at the
-// top of its firmware (sound_card.ino). Whether it is there is kept in GPIOR0 (SND_FITTED).
+// top of its firmware (sound_chip.ino). Whether it is there is kept in GPIOR0 (SND_FITTED).
 
 static uint8_t snd_xfer(uint8_t b)
 {
   PORTB &= ~_BV(PB3);
   b = SPI.transfer(b);
   PORTB |= _BV(PB3);
-  delayMicroseconds(4);      // the card takes 2 us to put a byte away
+  delayMicroseconds(4);      // the chip takes 2 us to put a byte away
   return b;
 }
 
-// Look for the card, at power-on: it answers a byte with its status. It starts as quickly
+// Look for the chip, at power-on: it answers a byte with its status. It starts as quickly
 // as the main chip, but is given 20 ms in case it is a little behind.
 static void snd_find(void)
 {
   PORTB |= _BV(PB3); DDRB |= _BV(PB3);    // BUS_CS2: high, an output
-  DDRC &= ~_BV(PC3); PORTC |= _BV(PC3);   // BUS_GPIO2: an input, pulled up (high with no card)
+  DDRC &= ~_BV(PC3); PORTC |= _BV(PC3);   // BUS_GPIO2: an input, pulled up (high with no chip)
   SPI.begin();
-  SPI.setClockDivider(SPI_CLOCK_DIV8);    // 2 MHz, as for the other cards
+  SPI.setClockDivider(SPI_CLOCK_DIV8);    // 2 MHz, as for the colour card
   for (uint8_t n = 0; n < 10; n++) {
     snd_xfer(0); snd_xfer(0);
     if ((snd_xfer(0) & 0xE0) == 0x40) {
@@ -44,8 +45,8 @@ static void snd_find(void)
   }
 }
 
-// Send a byte when the card is ready for it. It waits only while a queue is full, for as
-// long as it takes the notes in it to play; Esc stops that, and the card. False then.
+// Send a byte when the chip is ready for it. It waits only while a queue is full, for as
+// long as it takes the notes in it to play; Esc stops that, and the chip. False then.
 static bool snd_byte(uint8_t b)
 {
   while (!(PINC & _BV(PC3)))
@@ -59,14 +60,14 @@ static bool snd_word(uint16_t v)
   return snd_byte(v & 0xFF) && snd_byte(v >> 8);
 }
 
-// Stop: every voice silent, the card's queues and buffer emptied
+// Stop: every voice silent, the chip's queues and buffer emptied
 static void snd_stop(void)
 {
   if (GPIOR0 & SND_FITTED) {
     PORTB &= ~_BV(PB3);
     delayMicroseconds(10);
     PORTB |= _BV(PB3);
-    delay(1);                // the card takes this long to empty its buffer
+    delay(1);                // the chip takes this long to empty its buffer
   }
 #ifdef ENABLE_TONES
   TV.noTone();
@@ -79,7 +80,7 @@ static bool snd_note(uint8_t cmd, uint8_t v, uint16_t f, uint16_t ms, uint8_t vo
   return snd_byte(cmd) && snd_byte(v) && snd_word(f) && snd_word(ms) && snd_byte(vol);
 }
 
-// The card's status, up to date: what it sends back with a byte is what it was as the byte
+// The chip's status, up to date: what it sends back with a byte is what it was as the byte
 // before came in, so ask, give it time to catch up, and ask twice more
 static uint8_t snd_status(void)
 {
@@ -89,8 +90,8 @@ static uint8_t snd_status(void)
   return snd_xfer(0);
 }
 
-// PLAYING(v): 1 while voice v has a note sounding or waiting, or the card has bytes still to
-// deal with. Without the card: the speaker, for voice 0.
+// PLAYING(v): 1 while voice v has a note sounding or waiting, or the chip has bytes still to
+// deal with. Without the chip: the speaker, for voice 0.
 static short int snd_playing(short int v)
 {
   if (v < 0 || v > 3) { fail(ERR_VALUE); return 0; }
@@ -162,7 +163,7 @@ static bool sound_stmt(uint8_t kw, bool *brk)
     *brk = !snd_note(0x01, a[0], a[1], a[2], a[3]);
     return true;
   }
-  // The speaker: a note after the one before, as the card would play them
+  // The speaker: a note after the one before, as the chip would play them
 #ifdef ENABLE_TONES
   while (TCCR2B) if (breakcheck()) { TV.noTone(); *brk = true; return true; }
   if (a[1] && a[3]) snd_on(a[1], a[2]);
@@ -173,7 +174,7 @@ static bool sound_stmt(uint8_t kw, bool *brk)
   return true;
 }
 
-// TONE, TONEW and NOTONE with the card: its voice 0, at full volume. False if Esc was
+// TONE, TONEW and NOTONE with the chip: its voice 0, at full volume. False if Esc was
 // pressed while it waited.
 static bool snd_tone(uint16_t freq, uint16_t ms)
 {

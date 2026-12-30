@@ -1,9 +1,9 @@
-// The sound card (hardware/rev2/cards/sound): its ATmega328P at 20 MHz. The card's sound is
+// The sound chip (hardware/rev2/sound): its ATmega328P at 20 MHz. The chip's sound is
 // timer 0's PWM on OC0A (PD6), smoothed by two RC stages: here, the PWM's duty, 0-1, which is
 // the level the RC stages settle to. It is an SPI slave on its SS (PB2, BUS_CS2), and drives
 // BUS_GPIO2 (PD7) high when it is ready for a byte.
 //
-// Used by the main emulator (machine.h, the card on the system bus).
+// Used by the main emulator (machine.h: the chip on the main board, on the same SPI as the system bus).
 #pragma once
 #include "avr.h"
 #include <cstdio>
@@ -20,7 +20,7 @@ struct SoundCard : Board {
 
     SoundCard() { cpu.board = this; cpu.m328 = true; cpu.reset(); }
 
-    // Loads the card's firmware. Returns an error, or "".
+    // Loads the chip's firmware. Returns an error, or "".
     std::string load_elf(const char *path) {
         FILE *f = fopen(path, "rb");
         if (!f) return std::string("can't open ") + path;
@@ -49,7 +49,7 @@ struct SoundCard : Board {
 
     bool ready() { return cpu.d[Avr::PORTD] & cpu.d[Avr::DDRD] & 0x80; }   // BUS_GPIO2 (PD7)
 
-    // The level on the card's output, 0-1: the PWM's duty while timer 0 drives OC0A
+    // The level on the chip's output, 0-1: the PWM's duty while timer 0 drives OC0A
     double out() {
         if (!(cpu.d[Avr::DDRD] & 0x40)) return 0.5;
         if (((cpu.d[Avr::TCCR0A] >> 6) & 3) == 2 && (cpu.d[Avr::TCCR0B] & 7))
@@ -63,6 +63,6 @@ struct SoundCard : Board {
         driven = 0; return 0;
     }
     void pins_changed(Avr &, int) override {}
-    uint8_t spi(Avr &, uint8_t) override { return 0xFF; }   // the card is never a master
+    uint8_t spi(Avr &, uint8_t) override { return 0xFF; }   // the chip is never a master
     void tick(Avr &, int) override {}
 };

@@ -3,9 +3,8 @@
     the RCA video jack and the PS/2 socket (the project's own footprints, gen_fp.py),
     the Alps RK09K volume knob (KiCad has its footprint but not its model),
     the M3 screws in the mounting holes, the expansion card's 11 mm posts, the 7805's
-    screw and nut, the colour video card's VGA / TV switch (a Wurth WS-SLTV, whose
-    footprint KiCad has without a model) and its stacking header's long pins, and the 12 mm
-    posts the sound card stands on above it.
+    screw and nut, and the colour video card's VGA / TV switch (a Wurth WS-SLTV, whose
+    footprint KiCad has without a model).
 
 Needs CadQuery (pip install cadquery, Python 3.10-3.12): python gen_3d.py
 
@@ -133,27 +132,9 @@ def screws():
                               (screw_head(-1.6, up=False).union(cyl_z(0, 0, -1.7, 4.0, 3.0)), ZINC)])
     # the expansion card's own holes: a screw from above into the post under it
     save('M3_Screw_Card', [(screw_head(0).union(cyl_z(0, 0, -6.0, 0.1, 3.0)), ZINC)])
-    # a second card stacked on the first (the sound card on the colour card): a 12 mm male-female
-    # brass post under its hole, its thread down through the first card into the 11 mm post
-    save('M3_Standoff_12mm_MF', [(hex_z(0, 0, -1.6 - 12.0, -1.6, 5.5), BRASS),
-                                 (cyl_z(0, 0, -1.6 - 12.0 - 1.6 - 4.0, -1.6 - 12.0, 3.0), BRASS)])
     # the 7805's tab: a screw through it and the board, a nut underneath (the tab is 1.3 mm thick)
     nut = hex_z(0, 0, -1.6 - 2.4, -1.6, 5.5).cut(cyl_z(0, 0, -4.1, -1.5, 3.0))
     save('M3_Screw_Nut_TO220', [(screw_head(1.3).union(cyl_z(0, 0, -5.0, 1.4, 3.0)), ZINC), (nut, ZINC)])
-
-
-def stacking_pins():
-    """The colour card's bus socket as a stacking header: a 2x10 socket under the card, its pins
-    10.9 mm long, through the card and 9.3 mm out of its top for the sound card's socket. Only
-    the pins above the card: KiCad's own socket model draws the rest. The socket is on the
-    underside, so this is drawn as KiCad draws a model there: upside down (z down from the
-    underside, the card's top at z = -1.6), on the socket's own pin positions."""
-    pins = None
-    for i in range(20):
-        x, y = (0 if i % 2 == 0 else -2.54), -(i // 2) * 2.54
-        p = box(x - 0.32, x + 0.32, y - 0.32, y + 0.32, -1.6 - 9.3, -1.6).edges('<Z').chamfer(0.2)
-        pins = p if pins is None else pins.union(p)
-    save('PinSocket_2x10_Stacking_Pins', [(pins, cq.Color(0.83, 0.69, 0.22))])
 
 
 def slide_switch():
@@ -176,5 +157,4 @@ if __name__ == '__main__':
     mini_din()
     rk09k()
     screws()
-    stacking_pins()
     slide_switch()

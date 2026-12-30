@@ -755,10 +755,10 @@ Stop any currently playing tone.
 40 NOTONE
 ```
 
-With the [sound card](hardware/rev2/cards/sound/README.md) fitted, `TONE`, `TONEW` and `NOTONE` play on its voice 0 instead of the buzzer.
+With the Rev 2 board's [sound chip](hardware/rev2/sound/README.md), `TONE`, `TONEW` and `NOTONE` play on its voice 0 instead of the buzzer.
 
 #### `SOUND voice, freq, duration [, volume]`
-Queue a note on one of the sound card's four voices (0-3): `freq` Hz (0-9000, 0 a rest) for `duration` ms, at `volume` 0-15 (default 12). It returns at once, and the note plays after the notes already queued on that voice, so a loop of `SOUND`s plays as a tune while the program carries on. Each voice holds 32 notes; when one is full, `SOUND` waits for room (Esc stops it). Without the card, `SOUND` plays on the buzzer, after the note before it.
+Queue a note on one of the sound chip's four voices (0-3): `freq` Hz (0-9000, 0 a rest) for `duration` ms, at `volume` 0-15 (default 12). It returns at once, and the note plays after the notes already queued on that voice, so a loop of `SOUND`s plays as a tune while the program carries on. Each voice holds 32 notes; when one is full, `SOUND` waits for room (Esc stops it). Without the card, `SOUND` plays on the buzzer, after the note before it.
 
 #### `ENVELOPE voice, wave, attack, decay, sustain, release`
 A voice's sound: `wave` 0 square, 1 triangle, 2 sawtooth, 3 noise; `attack`, `decay` and `release` in ms; `sustain` the level held, 0-15. Each voice starts as `ENVELOPE v,0,2,150,10,25`. Without the card it does nothing.

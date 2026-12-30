@@ -14,12 +14,10 @@
 // (y = 100 - the board's y), z up from the bottom of the base.
 
 include <board.scad>
-include <sound_card.scad>
 
 PART = "assembly";
 EXPLODE = 0;
 VIDEO_CARD = false;   // show(): the colour video card on its posts, with its cover
-SOUND_CARD = false;   // show(): the sound card stacked on it
 SHOW_LID = true;    // "show" without the lid: the expansion card on its posts
 
 // ---------------------------------------------------------------- settings
@@ -27,8 +25,7 @@ WALL     = 2.2;     // wall and lid thickness
 GAP      = 1.2;     // board edge to the inside of the walls
 STANDOFF = 5.0;     // floor to the underside of the board
 FRONT_IN = 16.0;    // room above the board at the front ...
-BACK_IN  = 40.0;    // ... and at the back: the top slopes like a wedge, with room for two expansion
-                    // cards stacked (the colour card, the sound card on it): 27 was enough for one
+BACK_IN  = 27.0;    // ... and at the back: the top slopes like a wedge, with room for an expansion card
 BEVEL    = 6.0;     // the chamfer along the front top edge
 CORNER   = 4.0;     // radius of the case's corners, seen from above
 
@@ -55,10 +52,6 @@ SPEAKER_RIM = 1.8;  // thickness of the speaker's front rim: the retaining ring 
 CARD = [78, 1, 150, 43];
 CARD_LIFT = 11.0;
 CARD_T = 1.6;
-// The sound card (cards/sound), stacked on the colour card on 12 mm male-female posts: the
-// height of its underside above the board. Its outline and parts: sound_card.scad
-STACK_POST = 12.0;
-SOUND_LIFT = CARD_LIFT + CARD_T + STACK_POST;
 SCREW_PILOT = 2.6;  // lid bosses: 2.6 for M3 self-tapping screws, 4.0 for M3 heat-set inserts
 
 $fn = 48;
@@ -391,23 +384,6 @@ module card_model() {               // an expansion card, on its posts
     }
 }
 
-module sound_card_model() {         // the sound card on 12 mm posts over the colour card
-    z = BT_Z + SOUND_LIFT;
-    function at(x, y) = [CARD[0] + x, BH - (CARD[1] + y)];
-    color("#2f6a4a") translate([0, 0, z]) linear_extrude(CARD_T) polygon([for (q = SOUND_CARD_OUTLINE) at(q[0], q[1])]);
-    for (p = SOUND_CARD_PARTS) if (p[5] > 0 && p[0][0] != "H") {
-        b = p[4]; a = at(b[0], b[3]);
-        color(p[0][0] == "U" ? "#333333" : "#777777")
-            translate([a[0] + 0.4, a[1] + 0.4, z + CARD_T]) cube([b[2] - b[0] - 0.8, b[3] - b[1] - 0.8, p[5]]);
-    }
-    j = SOUND_CARD_PARTS[search(["J1"], SOUND_CARD_PARTS)[0]][4]; ja = at(j[0], j[3]);   // its socket, underneath
-    color("#222222") translate([ja[0] + 0.3, ja[1] + 0.3, z - 8.5]) cube([j[2] - j[0] - 0.6, j[3] - j[1] - 0.6, 8.5]);
-    for (r = ["H5", "H6", "H7", "H8"]) {
-        color("#c8a040") translate([px(r), py(r), BT_Z + CARD_LIFT + CARD_T]) cylinder(d = 5.5, h = STACK_POST, $fn = 6);
-        color("#bbbbbb") translate([px(r), py(r), z + CARD_T]) cylinder(d = 5.6, h = 2.1);
-    }
-}
-
 // ---------------------------------------------------------------- checks, printed to the console
 for (p = PARTS) if (p[5] > 0) {
     // the volume pot's outline includes its shaft, which goes through the front wall: its body
@@ -419,12 +395,6 @@ for (p = PARTS) if (p[5] > 0) {
 under = [for (p = PARTS) let(b = p[4], cx = (b[0] + b[2]) / 2, cy = BH - (b[1] + b[3]) / 2)
          if (norm([cx - SPEAKER_AT[0], cy - SPEAKER_AT[1]]) < SPEAKER_D / 2 + 3) p[5]];
 echo(str("speaker: ", zin(SPEAKER_AT[1]) - SPEAKER_H - BT_Z - max(under), " mm above the tallest part under it"));
-// the sound card's parts, each at its front edge (card coordinates: on the board at CARD[0], CARD[1])
-sound_room = [for (p = SOUND_CARD_PARTS) if (p[5] > 0)
-              [zin_real(BH - (CARD[1] + p[4][3])) - (BT_Z + SOUND_LIFT + CARD_T + p[5]), p[0]]];
-for (r = sound_room) if (r[0] < 1.0) echo(str("CHECK: sound card ", r[1], " is ", r[0], " mm under the top"));
-echo(str("sound card: ", min([for (r = sound_room) r[0]]), " mm under the top at the closest (",
-         sound_room[search(min([for (r = sound_room) r[0]]), sound_room, 1, 0)[0]][1], ")"));
 echo(str("expansion card: ", zin(BH - CARD[3]) - (BT_Z + CARD_LIFT + CARD_T), " mm for parts on it at its front edge, ",
          zin(BH - CARD[1]) - (BT_Z + CARD_LIFT + CARD_T), " at the back; window ", WINDOW_H, " mm tall"));
 echo(str("plunger length ", PL_TOP - PL_BOT, " mm; case ", X1 - X0, " x ", Y1 - Y0, " mm, ",
@@ -448,7 +418,6 @@ module show() {
         color(DARK) translate([pin_x("SW1"), pin_y("SW1"), PL_BOT - e * 40]) from_stl("plunger");
     }
     translate([0, 0, e * 50]) card_model();
-    if (SOUND_CARD) translate([0, 0, e * 65]) sound_card_model();
     if (SHOW_LID) color(DARK) translate([0, 0, e * 60]) on_top(SPEAKER_AT[0], SPEAKER_AT[1])
         translate([0, 0, -(WALL + SPEAKER_RIM + RING_T)]) rotate(-30) speaker_ring();
     color(DARK) translate([CARD[0] + 1, IY1 + e * 30, BT_Z + CARD_LIFT + CARD_T - 0.5])

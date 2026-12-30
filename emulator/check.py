@@ -190,7 +190,7 @@ for _f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__
                          [e for e in cases.ERRORS if not e.startswith('BREAK')] + ['<OOB']))
 
 
-# The sound card on the system bus (--sound), which only the emulator has: name, script, what
+# The sound chip on the system bus (--sound), which only the emulator has: name, script, what
 # the screen must show, and checks of what the speaker played, recorded as a WAV:
 #   ('notes', [f, ...])        the notes in this order, each held for 100 ms or more (3% out at most)
 #   ('starts', [f, ...], f2)   the notes start with these, and the last is f2
@@ -233,7 +233,7 @@ SOUND_CASES = [
     # (a statement that waits lets the typist type on, and the keyboard's queue holds 8 keys: so
     # a program, or a wait after it)
     ('sound without the card', '10 SOUND 0,440,300: SOUND 1,660,300\n20 ENVELOPE 0,1,1,1,1,1\nRUN\n@wait 800\nPLAY 0,"C"\nPRINT PLAYING(0)\n',
-     ['PLAY 0,"C"\nNO SOUND CARD', 'PRINT PLAYING(0)\n0\nREADY.'], [('notes', [440, 660])], []),
+     ['PLAY 0,"C"\nNO SOUND CHIP', 'PRINT PLAYING(0)\n0\nREADY.'], [('notes', [440, 660])], []),
 ]
 
 
@@ -274,7 +274,7 @@ def sound_check(case):
     wav = os.path.join(os.path.dirname(EMU), f'sound-{abs(hash(name))}.wav')
     e = subprocess.run([EMU, '--headless'] + opts, input=script.encode(), capture_output=True, timeout=180,
                        env=dict(os.environ, EMU_WAV=wav)).stdout.decode('latin1').replace('\r', '')
-    bad = [m for m in must if m not in e] + [n for n in ('<SOUND CARD LOST', '<TIMEOUT>') if n in e]
+    bad = [m for m in must if m not in e] + [n for n in ('<SOUND CHIP LOST', '<TIMEOUT>') if n in e]
     rate, x = wav_read(wav)
     os.remove(wav)
     win = wav_windows(x, rate)
@@ -404,7 +404,7 @@ def main():
     if colour:
         print(f'colour card: {len(colour) - len(colour_bad)} of {len(colour)} passed')
     if sound:
-        print(f'sound card: {len(sound) - len(sound_bad)} of {len(sound)} passed')
+        print(f'sound chip: {len(sound) - len(sound_bad)} of {len(sound)} passed')
     sys.exit(1 if bad or card_bad or colour_bad or sound_bad else 0)
 
 

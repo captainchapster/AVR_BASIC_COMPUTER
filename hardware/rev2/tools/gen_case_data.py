@@ -1,18 +1,12 @@
 """Write case/board.scad from the board: the outline, mounting holes, and every part's footprint
-outline and height, for the case to fit around. Run with KiCad's python: gen_case_data.py
-
-With DESIGN set to an expansion card's tools folder (as for gen_pcb.py), it writes that card's
-parts instead, in the card's own coordinates, to case/<project>.scad (the sound card's, for the
-case to check the room over it): a part on the card's underside gets height 0."""
+outline and height, for the case to fit around. Run with KiCad's python: gen_case_data.py"""
 import os, re, sys, gzip
 import pcbnew
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gen_sch
-import design
-CARD = bool(os.environ.get('DESIGN'))
-OUT = os.path.join(HERE, '..', 'case', (gen_sch.PROJECT.lower() + '.scad') if CARD else 'board.scad')
-NAME = gen_sch.PROJECT + '_' if CARD else ''         # SOUND_CARD_PARTS, or the board's PARTS
+PCB = os.path.join(HERE, '..', gen_sch.PROJECT + '.kicad_pcb')
+OUT = os.path.join(HERE, '..', 'case', 'board.scad')
 MODELS = r'C:\Program Files\KiCad\9.0\share\kicad\3dmodels'
 mm = pcbnew.ToMM
 
@@ -25,15 +19,6 @@ HEIGHT = {'J2': 11.0,     # RCA jack XD-RCA-103R, right angle
 # KiCad's models of the electrolytic capacitors are shorter than the parts sold: 6.3 x 11 mm and 5 x 11 mm
 for ref in ('C8', 'C9', 'C14', 'C15', 'C18'):
     HEIGHT[ref] = 11.5
-if CARD:
-    # a card: its screws' heads (STEP models), and the ceramic capacitors as tall as the parts sold
-    # (KiCad's disc models are lower): 3 mm discs 5 mm, the 10 uF one 6 mm
-    HEIGHT = {'H1': 2.1, 'H2': 2.1, 'H3': 2.1, 'H4': 2.1}
-    for p in design.PARTS:
-        if p.fp.startswith('Capacitor_THT:C_Disc'):
-            HEIGHT[p.ref] = 6.0 if 'D5.0' in p.fp else 5.0
-        if p.fp.startswith('Package_DIP:') and not p.fp.endswith('_Socket'):
-            HEIGHT[p.ref] = 4.6            # a chip soldered in: the datasheet's most, seating plane to top
 
 
 def model_top(path):
@@ -62,11 +47,9 @@ def main():
     rows = []
     for fp in board.GetFootprints():
         ref = fp.GetReference()
-        cy = fp.GetCourtyard(pcbnew.B_CrtYd if fp.IsFlipped() else pcbnew.F_CrtYd)
+        cy = fp.GetCourtyard(pcbnew.F_CrtYd)
         bb = cy.BBox() if cy.OutlineCount() else fp.GetBoundingBox(False)
         h = HEIGHT.get(ref)
-        if fp.IsFlipped():
-            h = 0
         if h is None:
             tops = []
             for m in fp.Models():
@@ -84,18 +67,12 @@ def main():
         f.write('// Board coordinates: mm, x to the right, y from the back edge to the front.\n')
         f.write('// Each part: [ref, x, y, rotation, [x0, y0, x1, y1] courtyard, height above the board,\n')
         f.write('//             [x, y] centre of its pins]\n')
-        if CARD:
-            f.write('// The card %s, its outline (x, y corners)\n' % gen_sch.PROJECT)
-            f.write('%sOUTLINE = [%s];\n' % (NAME, ', '.join('[%g, %g]' % xy for xy in getattr(design, 'OUTLINE', None) or
-                    [(0, 0), (design.BOARD_W, 0), (design.BOARD_W, design.BOARD_H), (0, design.BOARD_H)])))
-        else:
-            f.write('BOARD = [160, 100, 1.6];\n')
-        f.write('%sPARTS = [\n' % NAME)
+        f.write('BOARD = [160, 100, 1.6];\n')
+        f.write('PARTS = [\n')
         for r in rows:
             f.write('  ["%s", %.2f, %.2f, %g, [%.2f, %.2f, %.2f, %.2f], %.2f, [%.2f, %.2f]],\n' % r)
         f.write('];\n')
-        if not CARD:
-            f.write('function part(ref) = PARTS[search([ref], PARTS)[0]];\n')
+        f.write('function part(ref) = PARTS[search([ref], PARTS)[0]];\n')
     for r in rows:
         print('%-4s at %6.1f %6.1f r%-4g box %6.1f..%6.1f x %6.1f..%6.1f  h %4.1f  pins %6.1f %6.1f' % (r[0], r[1], r[2], r[3], r[4], r[6], r[5], r[7], r[8], r[9], r[10]))
     print('wrote', OUT)

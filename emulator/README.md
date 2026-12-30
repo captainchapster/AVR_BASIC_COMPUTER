@@ -25,7 +25,7 @@ To type a program in when the computer has started, give its file name: `avremu.
 | **F8** | The MEM_SELECT jumper on or off. On, pin 9 stays high with the card out, as on the board: the card commands then say `NO MEMORY CARD`. Off, a pulled-out card means the internal EEPROM is used |
 | **F7** | Put the Rev 2 board's clock chip in or take it out. Out, as on the Rev 1 board, `TIME` and `DATE` say `NO CLOCK` |
 | **F6** | Put the colour video card in or take it out. In, its screen shows beside the main one; out, the main TV takes over as the display, and `INK`, `PAPER` and `BORDER` say `NO COLOUR CARD`. Putting it back in restarts it, as power to a card would; the computer uses it again from its next power-on |
-| **F4** | Put the sound card in or take it out. In, `SOUND`, `PLAY` and `ENVELOPE` play its four voices, and `TONE` goes to it; out, they play on the buzzer, and `PLAY` says `NO SOUND CARD`. As with the colour card, the computer uses it again from its next power-on |
+| **F4** | Put the sound chip in or take it out. In, `SOUND`, `PLAY` and `ENVELOPE` play its four voices, and `TONE` goes to it; out, they play on the buzzer, and `PLAY` says `NO SOUND CHIP`. As with the colour card, the computer uses it again from its next power-on |
 | **F5** | Flick the colour card's VGA / TV switch. The card changes over within a few frames, and its screen beside the main one shows what a VGA monitor or a TV would. The title bar says which |
 | **Ctrl+V** | Type the clipboard in, waiting for BASIC to be ready before each line |
 
@@ -39,7 +39,7 @@ The title bar shows the speed. 100% means the emulated chip runs exactly as fast
 - **Storage:** the internal 4 KB EEPROM and the 8 KB memory card, including their write times. Both are kept in `emulator/saves/` between runs.
 - **The clock chip:** the Rev 2 board's DS1307 on the chip's I2C unit (TWI), with its 1 Hz output on PC2. In the window it is in, and starts at the PC's time; a time BASIC sets is kept in `emulator/saves/clock.bin`, against the PC's clock, as its coin cell would keep it. In headless runs it is out unless `--rtc now` or `--rtc 2026-12-29T10:00:00` is given. The TWI unit is polled only: its interrupt isn't modelled.
 - **The colour video card** (`hardware/rev2/cards/colour_video`), on the system bus: a second ATmega1284P at 20 MHz running the card's own firmware (`emulator/build/card.elf`, which `build.py` builds), five of its cycles to four of the main chip's. Its SPI, BUS_GPIO1 and BUS_IRQ are wired to the main chip, and each byte reaches it when its eighth bit would. Its picture is what its pins put out, cycle by cycle, through the colour latch, the ink/paper switch and the resistor DAC: a VGA monitor's 640 × 480 with its switch at VGA (the default), or a TV's 4:3 with it at TV (`--card-tv` in headless runs). A saved VGA picture is 256 × 480, a pixel a column and a line a row; a TV one 520 × 576. It is in from the start if `card.elf` is there; F6 takes it out. In headless runs it is out unless `--colour` (or `--colour-shot file.bmp`, which saves its picture) is given. Headless runs print its screen as text after the TV's, under `<COLOUR SCREEN>`. A byte the card has no time to read before the next one comes is reported as `<COLOUR CARD LOST n BYTES>` (with `EMU_DEBUG` set, the card's timer count and PC when it happened). With the card in, the headless typist types a key every 25 ms, not every 2: on the colour screen a key can wait 12 ms for the card's picture, so keys typed faster than any person types would fill the keyboard's buffer. With both chips, the emulator needs about twice the PC it did.
-- **The sound card** (`hardware/rev2/cards/sound`), on the system bus: an ATmega328P at 20 MHz running the card's firmware (`emulator/build/sound.elf`, which `build.py` builds), five of its cycles to four of the main chip's, with BUS_CS2 on its SS (and its pin-change interrupt, for the stop pulse) and BUS_GPIO2 from its PD7. Its PWM pin is averaged over each sample, smoothed by a low-pass filter standing in for the card's RC stages and the main board's C12, and mixed with the buzzer's pin into the PC's sound. It is in from the start in the window, if `sound.elf` is there; in headless runs only with `--sound`. `EMU_WAV=file.wav` saves what a headless run played. The chip runs as an ATmega328P: its 2 KB of RAM and its interrupt vectors, with pin-change interrupts on port B.
+- **The sound chip** (`hardware/rev2/sound`), on the Rev 2 board: an ATmega328P at 20 MHz running its firmware (`emulator/build/sound.elf`, which `build.py` builds), five of its cycles to four of the main chip's, with BUS_CS2 on its SS (and its pin-change interrupt, for the stop pulse) and BUS_GPIO2 from its PD7. Its PWM pin is averaged over each sample, smoothed by a low-pass filter standing in for the card's RC stages and the main board's C12, and mixed with the buzzer's pin into the PC's sound. It is in from the start in the window, if `sound.elf` is there; in headless runs only with `--sound`. `EMU_WAV=file.wav` saves what a headless run played. The chip runs as an ATmega328P: its 2 KB of RAM and its interrupt vectors, with pin-change interrupts on port B.
 - **Not emulated:** the SD card. `SAVE`, `LOAD` and `FILES` report `SD CARD NOT READY`.
 
 ## Checking the firmware on the emulated chip
@@ -79,7 +79,7 @@ These environment variables help with debugging the firmware:
 |---|---|
 | `EMU_STATS=1` | Emulated time and speed |
 | `EMU_SOUND=1` | How long the speaker played, and at what frequency |
-| `EMU_WAV=file.wav` | What a headless run played (the buzzer and the sound card), as a WAV file |
+| `EMU_WAV=file.wav` | What a headless run played (the buzzer and the sound chip), as a WAV file |
 | `EMU_TONES=1` | Each tone: when it started, how long it lasted, and its frequency |
 | `EMU_MUTE=1` | Nothing: the window runs with the sound off |
 | `EMU_SNAPS=1` | The screen after each script line |
@@ -98,8 +98,8 @@ avr-nm -S emulator/build/firmware.elf
 |---|---|
 | `avr.h` | The ATmega1284p: the instruction set, ports, timers 0–2 (with timer 1's buffered compare registers), USART0 (also as an SPI master, cycle by cycle), SPI (master, 8 SPI clocks a byte, and slave, with write collisions), EEPROM, ADC and interrupts |
 | `cardemu.cpp` | The colour video card (`hardware/rev2/cards/colour_video`): a second chip, wired to the card's latch and switch, drawn to pictures with timing checks. `python hardware/rev2/cards/colour_video/firmware/run.py` builds and runs it |
-| `soundcard.h` | The sound card: the ATmega328P with its firmware, its ready line and its PWM output |
-| `soundemu.cpp` | A bench for the sound card alone: four voices and a long tune sent at the main computer's top speed, checking the card's time, lost bytes and the stop. `python hardware/rev2/cards/sound/firmware/run.py` builds and runs it |
+| `soundcard.h` | The sound chip: the ATmega328P with its firmware, its ready line and its PWM output |
+| `soundemu.cpp` | A bench for the sound chip alone: four voices and a long tune sent at the main computer's top speed, checking the chip's time, lost bytes and the stop. `python hardware/rev2/sound/firmware/run.py` builds and runs it |
 | `machine.h` | The board: loading the firmware, the PS/2 keyboard, the memory card, the speaker, reading the screen, and typing text in |
 | `main.cpp` | The Windows program: the window, sound output, the speed limit, and headless mode |
 | `build.py` | Builds the firmware and the emulator |

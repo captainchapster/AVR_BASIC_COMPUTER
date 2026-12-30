@@ -333,7 +333,7 @@ static short int expr4(void)
     txtpos++;
     switch(f)
     {
-    case FUNC_PLAYING:       // 1 while the sound card's voice a is busy (sound.ino)
+    case FUNC_PLAYING:       // 1 while the sound chip's voice a is busy (sound.ino)
       return snd_playing(a);
 
     case FUNC_PEEK:

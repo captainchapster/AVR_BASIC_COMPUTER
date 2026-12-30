@@ -14,17 +14,24 @@ today's firmware unchanged:
 The new parts use pins nothing uses yet: USART1 (PD2/PD3) for the PC serial
 link, I2C (PC0/PC1) for the clock chip, PA0-PA6 for the joystick (readable
 from BASIC today as pins 24-30), PB1-PB3 for the expansion bus.
+
+The sound chip U5 (an ATmega328P with its own firmware, hardware/rev2/sound) is on the
+SPI with BUS_CS2 (PB3) as its select and BUS_GPIO2 (PC3) as its ready line, the same
+lines the system bus carries, so a card must leave those two alone.
 """
 
 TITLE = 'AVR BASIC Computer'
 REV = '2.0 draft'
-DATE = '2026-12-29'
+DATE = '2026-12-30'
 BOARD_W, BOARD_H = 160.0, 100.0
+COMMENTS = ['Runs the current firmware unchanged: every rev 1 pin is where it was',
+            'New: sound chip, LM386 speaker amp, DS1307 clock, joystick, FTDI serial, system bus']
 
 # Footprints used more than once
 R_AX = 'Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal'
 C_DISC = 'Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm'
 C_FILM = 'Capacitor_THT:C_Rect_L7.2mm_W3.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2'
+DIP = 'Package_DIP:DIP-%d_W%smm_Socket'
 CP_5 = 'Capacitor_THT:CP_Radial_D5.0mm_P2.00mm'
 CP_63 = 'Capacitor_THT:CP_Radial_D6.3mm_P2.50mm'
 OWN = 'AVR_BASIC_COMPUTER'        # the project's own footprint library (hardware/rev2/AVR_BASIC_COMPUTER.pretty)
@@ -87,7 +94,7 @@ PARTS = [
     C('C3', '100n', '+5V', 'GND', (165, 50), (88, 64), desc='Decoupling at VCC'),
     C('C4', '100n', '+5V', 'GND', (165, 60), (88, 30), desc='Decoupling at AVCC'),
     C('C5', '100n', 'AREF', 'GND', (165, 145), (80, 30)),
-    R('R1', '10k', '+5V', 'RESET', (165, 78), (118, 64)),
+    R('R1', '10k', 'RESET', '+5V', (165, 78), (118, 64)),
     Part('SW1', 'Switch:SW_Push', 'RESET', 'Button_Switch_THT:SW_PUSH_6mm',
          (165, 90, 0), (134, 90, 0), {'1': 'RESET', '2': 'GND'}, 'Reset button'),
 
@@ -124,10 +131,13 @@ PARTS = [
                                        '8': 'GND', '9': 'MISO', '10': 'GND'}, 'USBasp programming header, as rev 1'),
 
     # ---------------------------------------------------------------- sound
-    # PD7's square wave (and a sound board's output from the bus) mixed,
-    # softened by a low-pass filter, volume knob, LM386 to a speaker
-    R('R14', '100k', 'SOUND', 'AUDIO_MIX', (297, 32), (36, 63)),
-    R('R15', '100k', 'BUS_AUDIO', 'AUDIO_MIX', (297, 42), (36, 68)),
+    # PD7's square wave, the sound chip and a card's sound from the bus, mixed and
+    # softened by a low-pass filter; volume knob, LM386 to a speaker
+    R('R14', '100k', 'AUDIO_MIX', 'SOUND', (297, 32), (36, 63)),
+    R('R15', '100k', 'AUDIO_MIX', 'BUS_AUDIO', (297, 42), (36, 68)),
+    R('R26', '100k', 'AUDIO_MIX', 'SND_AUD', (297, 52), None, 'The sound chip into the mixer'),
+    R('R25', '1k', 'SND_AUD', 'SND_PWM', (297, 67), None, "Smooths the sound chip's 78 kHz PWM: 16 kHz low-pass with C23"),
+    C('C23', '10n', 'SND_AUD', 'GND', (297, 82), None),
     C('C12', '1n', 'AUDIO_MIX', 'GND', (328, 55), (36, 73), desc='Low-pass filter, takes the edge off the square wave'),
     C('C13', '1u', 'AUDIO_MIX', 'VOL_TOP', (334, 32), (36, 79), C_FILM),
     Part('RV1', 'Device:R_Potentiometer', '10k log', 'Potentiometer_THT:Potentiometer_Alps_RK09K_Single_Horizontal',
@@ -160,33 +170,55 @@ PARTS = [
     # ------------------------------------------------------------- joystick
     # Atari-style DE-9: the pins pull up to +5 V and the stick pulls them to GND
     Part('J4', 'Connector:DE9_Pins_MountingHoles', 'JOYSTICK', 'Connector_Dsub:DSUB-9_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset4.94mm_Housed_MountingHolesOffset4.94mm',
-         (385, 185, 0), (154, 70, 90), {'1': 'JOY_UP', '2': 'JOY_DOWN', '3': 'JOY_LEFT', '4': 'JOY_RIGHT', '5': 'JOY_PIN5',
+         (385, 182, 0), (154, 70, 90), {'1': 'JOY_UP', '2': 'JOY_DOWN', '3': 'JOY_LEFT', '4': 'JOY_RIGHT', '5': 'JOY_PIN5',
                                         '6': 'JOY_FIRE', '7': '+5V', '8': 'GND', '9': 'JOY_FIRE2', '0': 'GND'},
          'Atari-style joystick, DE-9 male'),
     # one 10k resistor each (a resistor network would be smaller, but these can't go in backwards)
-    R('R17', '10k', '+5V', 'JOY_UP', (322.58, 170.18), (110, 58.0), 'Joystick pull-up'),
-    R('R18', '10k', '+5V', 'JOY_DOWN', (322.58, 177.80), (110, 61.5), 'Joystick pull-up'),
-    R('R19', '10k', '+5V', 'JOY_LEFT', (322.58, 185.42), (110, 65.0), 'Joystick pull-up'),
-    R('R20', '10k', '+5V', 'JOY_RIGHT', (322.58, 193.04), (110, 68.5), 'Joystick pull-up'),
-    R('R21', '10k', '+5V', 'JOY_FIRE', (322.58, 200.66), (110, 72.0), 'Joystick pull-up'),
-    R('R22', '10k', '+5V', 'JOY_FIRE2', (322.58, 208.28), (110, 75.5), 'Joystick pull-up'),
-    R('R23', '10k', '+5V', 'JOY_PIN5', (322.58, 215.90), (110, 79.0), 'Joystick pull-up'),
+    R('R17', '10k', '+5V', 'JOY_UP', (297, 172.72), (110, 58.0), 'Joystick pull-up'),
+    R('R18', '10k', '+5V', 'JOY_DOWN', (297, 180.34), (110, 61.5), 'Joystick pull-up'),
+    R('R19', '10k', '+5V', 'JOY_LEFT', (297, 187.96), (110, 65.0), 'Joystick pull-up'),
+    R('R20', '10k', '+5V', 'JOY_RIGHT', (297, 195.58), (110, 68.5), 'Joystick pull-up'),
+    R('R21', '10k', '+5V', 'JOY_FIRE', (337, 172.72), (110, 72.0), 'Joystick pull-up'),
+    R('R22', '10k', '+5V', 'JOY_FIRE2', (337, 180.34), (110, 75.5), 'Joystick pull-up'),
+    R('R23', '10k', '+5V', 'JOY_PIN5', (337, 187.96), (110, 79.0), 'Joystick pull-up'),
 
     # ------------------------------------------------------------ expansion
     # The system bus for the sound and video chips of the later stages:
     # SPI with two chip selects, an interrupt line, I2C, reset, audio back in
     Part('J10', 'Connector_Generic:Conn_02x10_Odd_Even', 'SYSTEM BUS', 'Connector_PinHeader_2.54mm:PinHeader_2x10_P2.54mm_Vertical',
-         (215, 215, 0), (151, 24, 0), {
+         (345, 228, 0), (151, 24, 0), {
              '1': '+5V', '2': 'GND', '3': 'MOSI', '4': 'MISO', '5': 'SCK', '6': 'GND', '7': 'BUS_CS1', '8': 'BUS_CS2',
              '9': 'BUS_IRQ', '10': 'RESET', '11': 'SDA', '12': 'SCL', '13': 'BUS_AUDIO', '14': 'GND',
              '15': 'BUS_GPIO1', '16': 'BUS_GPIO2', '17': '+5V', '18': 'GND', '19': '+5V', '20': 'GND'},
-         'Expansion bus for the sound and video chips'),
-    R('R10', '10k', '+5V', 'BUS_CS1', (172, 200), (138, 36)),
-    R('R11', '10k', '+5V', 'BUS_CS2', (172, 210), (138, 41)),
-    R('R12', '10k', '+5V', 'BUS_IRQ', (172, 220), (138, 46)),
+         'Expansion bus for cards. BUS_CS2 and BUS_GPIO2 are the sound chip\'s: a card must not use them'),
+    R('R10', '10k', '+5V', 'BUS_CS1', (292, 221), (138, 36)),
+    R('R11', '10k', '+5V', 'BUS_CS2', (292, 231), (138, 41)),
+    R('R12', '10k', '+5V', 'BUS_IRQ', (292, 241), (138, 46)),
     Part('J11', 'Connector_Generic:Conn_01x08', 'USER PORT', 'Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Horizontal',
-         (215, 255, 0), (88, 4, 90), {'1': '+5V', '2': 'USER_PA7', '3': 'USER_PC4', '4': 'USER_PC5', '5': 'USER_PC6',
+         (390, 228, 0), (88, 4, 90), {'1': '+5V', '2': 'USER_PA7', '3': 'USER_PC4', '4': 'USER_PC5', '5': 'USER_PC6',
                                        '6': 'USER_PC7', '7': 'GND', '8': 'GND'}, 'Spare pins for your own projects'),
+
+    # ----------------------------------------------------------- sound chip
+    # A second AVR, a slave on the SPI: four voices mixed into PWM on PD6. It has its own
+    # ISP header J12; D3 holds the main CPU in reset while J12 is used, so only one chip is
+    # ever on the SPI, and a main reset leaves the sound chip running.
+    Part('U5', 'MCU_Microchip_ATmega:ATmega328P-P', 'ATmega328P-PU', DIP % (28, '7.62'), (230, 224, 0), None, {
+        '7': '+5V', '20': '+5V', '8': 'GND', '22': 'GND', '1': 'SND_RST', '9': 'SND_X1', '10': 'SND_X2',
+        '16': 'BUS_CS2', '17': 'MOSI', '18': 'MISO', '19': 'SCK', '12': 'SND_PWM', '13': 'BUS_GPIO2'},
+        'Sound chip, in a socket: 20 MHz; fuses lfuse F7, hfuse D9, efuse FD (see hardware/rev2/sound)'),
+    Part('Y3', 'Device:Crystal', '20MHz', 'Crystal:Crystal_HC49-4H_Vertical', (192, 218, 90), None,
+         {'1': 'SND_X1', '2': 'SND_X2'}, '20 MHz, low-profile HC49/4H: it is under the expansion card'),
+    C('C19', '22p', 'GND', 'SND_X1', (160, 224), None),
+    C('C20', '22p', 'SND_X2', 'GND', (160, 238), None),
+    C('C21', '100n', '+5V', 'GND', (160, 200), None, desc='Decoupling at VCC'),
+    C('C22', '100n', '+5V', 'GND', (160, 212), None, desc='Decoupling at AVCC'),
+    R('R24', '10k', '+5V', 'SND_RST', (160, 186), None, 'Sound chip reset pull-up'),
+    Part('D3', 'Diode:1N4148', '1N4148', 'Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal',
+         (192, 186, 180), None, {'1': 'SND_RST', '2': 'RESET'},
+         'Programming the sound chip (SND_RST low) also holds the main CPU in reset'),
+    Part('J12', 'Connector:AVR-ISP-6', 'SOUND ISP', 'Connector_PinHeader_2.54mm:PinHeader_2x03_P2.54mm_Vertical',
+         (187, 255, 0), None, {'1': 'MISO', '2': '+5V', '3': 'SCK', '4': 'MOSI', '5': 'SND_RST', '6': 'GND'},
+         "The sound chip's ISP header, for a USBasp: flashes its firmware once, at build time"),
 
     # ----------------------------------------------------------- mechanical
     Part('H1', 'Mechanical:MountingHole', 'M3', 'MountingHole:MountingHole_3.2mm_M3', (160, 280, 0), (4, 4, 0), {}),
@@ -211,10 +243,11 @@ BLOCKS = [
     (12, 125, 140, 160, 'KEYBOARD', 'PS/2, USART0 in synchronous mode'),
     (12, 165, 140, 215, 'STORAGE', 'Memory card or SD module, as rev 1'),
     (12, 222, 140, 285, 'PC LINK', 'FTDI serial on USART1, ISP for flashing'),
-    (275, 15, 407, 95, 'SOUND', 'PD7 + bus audio, volume, LM386, speaker'),
+    (275, 15, 407, 95, 'SOUND', 'PD7, the sound chip and bus audio mixed; volume, LM386'),
     (275, 98, 407, 150, 'CLOCK', 'DS1307 on I2C, coin cell backup'),
-    (275, 155, 407, 220, 'JOYSTICK', 'Atari DE-9 on PA0-PA6 (BASIC pins 24-30)'),
-    (145, 168, 265, 270, 'EXPANSION', 'System bus for the sound/video chips; user port'),
+    (275, 155, 407, 202, 'JOYSTICK', 'Atari DE-9 on PA0-PA6 (BASIC pins 24-30)'),
+    (275, 205, 407, 250, 'EXPANSION', 'System bus for the expansion cards; user port'),
+    (145, 166, 265, 272, 'SOUND CHIP', 'ATmega328P at 20 MHz: four voices, PWM on PD6'),
 ]
 
 # Longer wires for some pins, to clear the text beside them: (part, pin) -> mm

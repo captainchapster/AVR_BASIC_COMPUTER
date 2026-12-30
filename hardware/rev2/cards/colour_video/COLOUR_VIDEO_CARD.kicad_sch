@@ -2770,6 +2770,169 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Device:C_Polarized"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0.254)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "C"
+				(at 0.635 2.54 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Value" "C_Polarized"
+				(at 0.635 -2.54 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Footprint" ""
+				(at 0.9652 -3.81 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Polarized capacitor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "cap capacitor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "CP_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "C_Polarized_0_1"
+				(rectangle
+					(start -2.286 0.508)
+					(end 2.286 1.016)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy -1.778 2.286)
+						(xy -0.762 2.286)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy -1.27 2.794)
+						(xy -1.27 1.778)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(rectangle
+					(start 2.286 -0.508)
+					(end -2.286 -1.016)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type outline)
+					)
+				)
+			)
+			(symbol "C_Polarized_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 2.794)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 2.794)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "74xx:74LS574"
 			(pin_names
 				(offset 1.016)
@@ -4455,7 +4618,7 @@
 				(hide yes)
 			)
 		)
-		(property "Notes" "2x10 stacking header (female, 8.5 mm tall, 10.5-11 mm pins), fitted from the UNDERSIDE: plugs onto J10 of the main board; its pins out of the top take the sound card"
+		(property "Notes" "2x10 female socket, 8.5 mm tall, fitted on the UNDERSIDE: plugs onto J10 of the main board"
 			(at 45.72 60.96 0)
 			(effects
 				(font
@@ -7843,8 +8006,8 @@
 		)
 	)
 	(symbol
-		(lib_id "Device:C")
-		(at 99.06 40.64 90)
+		(lib_id "Device:C_Polarized")
+		(at 99.06 40.64 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -7852,23 +8015,25 @@
 		(dnp no)
 		(uuid "053baa74-7aea-5937-b705-c319858be9ea")
 		(property "Reference" "C7"
-			(at 99.06 37.84 90)
+			(at 99.695 38.1 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
 		(property "Value" "10u"
-			(at 99.06 43.44 90)
+			(at 99.695 43.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm"
-			(at 99.06 40.64 90)
+		(property "Footprint" "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm"
+			(at 99.06 40.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7877,7 +8042,7 @@
 			)
 		)
 		(property "Datasheet" "~"
-			(at 99.06 40.64 90)
+			(at 99.06 40.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7885,8 +8050,8 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
-			(at 99.06 40.64 90)
+		(property "Description" "Polarized capacitor"
+			(at 99.06 40.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7894,8 +8059,8 @@
 				(hide yes)
 			)
 		)
-		(property "Notes" "10 uF 16 V radial ceramic, at most 6 mm tall (a TDK FG series part, or any 10 uF 16 V X5R or X7R radial MLCC): fits under the sound card"
-			(at 99.06 40.64 90)
+		(property "Notes" "10 uF 16 V or more, 5 mm across, at most 11 mm tall"
+			(at 99.06 40.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7920,18 +8085,18 @@
 	)
 	(wire
 		(pts
-			(xy 95.25 40.64)
-			(xy 92.71 40.64)
+			(xy 99.06 36.83)
+			(xy 99.06 34.29)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "a26c0ca6-f8ac-547e-bb6b-9296566ab21a")
+		(uuid "7ca6fc59-0d97-5774-84cb-5be0f6d82c3b")
 	)
 	(symbol
 		(lib_id "power:+5V")
-		(at 92.71 40.64 90)
+		(at 99.06 34.29 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
@@ -7939,7 +8104,7 @@
 		(dnp no)
 		(uuid "f06797fc-a699-5026-a722-c7aec96315a5")
 		(property "Reference" "#PWR019"
-			(at 92.71 40.64 90)
+			(at 99.06 34.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7948,7 +8113,7 @@
 			)
 		)
 		(property "Value" "+5V"
-			(at 87.735 40.64 90)
+			(at 99.06 30.89 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7956,7 +8121,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 92.71 40.64 90)
+			(at 99.06 34.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7965,7 +8130,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 92.71 40.64 90)
+			(at 99.06 34.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7974,7 +8139,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"+5V\""
-			(at 92.71 40.64 90)
+			(at 99.06 34.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7996,18 +8161,18 @@
 	)
 	(wire
 		(pts
-			(xy 102.87 40.64)
-			(xy 105.41 40.64)
+			(xy 99.06 44.45)
+			(xy 99.06 46.99)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "4313dace-3c98-5911-b543-a018c38d4a4c")
+		(uuid "932a0f3e-8dc1-51df-a9dc-5eba5e9deb80")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 105.41 40.64 90)
+		(at 99.06 46.99 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
@@ -8015,7 +8180,7 @@
 		(dnp no)
 		(uuid "52583561-a361-5516-b096-385203b4f17a")
 		(property "Reference" "#PWR020"
-			(at 105.41 40.64 90)
+			(at 99.06 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8024,7 +8189,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 110.385 40.64 90)
+			(at 99.06 50.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8032,7 +8197,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 105.41 40.64 90)
+			(at 99.06 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8041,7 +8206,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 105.41 40.64 90)
+			(at 99.06 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8050,7 +8215,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 105.41 40.64 90)
+			(at 99.06 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)

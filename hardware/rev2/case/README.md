@@ -1,6 +1,6 @@
 # Rev 2 case: draft
 
-A 3D-printed case for the [Rev 2 board](../README.md): a low wedge, like the home computers of the 80s, 167 × 107 mm, 27 mm high at the front and 51 mm at the back. The keyboard is a separate PS/2 keyboard, so the case only has to hold the board.
+A 3D-printed case for the [Rev 2 board](../README.md): a low wedge, like the home computers of the 80s, 167 × 107 mm, 27 mm high at the front and 38 mm at the back. The keyboard is a separate PS/2 keyboard, so the case only has to hold the board.
 
 It hasn't been printed yet. Measure the few things under "Check before printing" first.
 
@@ -14,13 +14,11 @@ It hasn't been printed yet. Measure the few things under "Check before printing"
 
 ![The colour video card's VGA socket through its cover](images/case_video_back.png)
 
-![The sound card stacked on the colour card](images/case_sound_card.png)
-
 ## Where everything is
 
 - **Front:** the volume knob, the memory card slot with its CARD / INT switch beside it, and the power light. The front labels are on the chamfer along the top edge.
 - **Top:** a recessed reset button, sunk into the top so it's hard to press by accident; the speaker grille; and the name badge with its stripes.
-- **The expansion hatch**, at the back of the top. It lifts off to fit an expansion card: the card goes in through it, plugs onto the system bus and screws to four posts (see the [board's README](../README.md#expansion-cards) for a card's size). A card's own sockets come out through the EXPANSION window in the back, which has a cover when no card is fitted. There is room for two cards stacked: the [sound card](../cards/sound/README.md) on the colour video card, on 12 mm posts. The back is 40 mm high inside for them (`BACK_IN`; it was 27 mm with room for one), and the case checks every part on the sound card against the sloping top: the closest, the front screw heads, have 1.3 mm.
+- **The expansion hatch**, at the back of the top. It lifts off to fit an expansion card: the card goes in through it, plugs onto the system bus and screws to four posts (see the [board's README](../README.md#expansion-cards) for a card's size). A card's own sockets come out through the EXPANSION window in the back, which has a cover when no card is fitted.
 - **Back:** power in (9 V), the power switch, the keyboard, the video, and under the expansion window the ISP header (the USBasp plugs in here, with the case closed) and the user port.
 - **Sides:** the joystick on the right, and the FTDI serial cable on the left.
 - **Vents** over and under the regulator, and under the CPU.

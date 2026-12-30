@@ -1,18 +1,18 @@
-// The sound card's firmware: an ATmega328P at 20 MHz as a four-voice sound chip.
+// The sound chip's firmware: an ATmega328P at 20 MHz as a four-voice sound chip.
 //
 // Each voice plays a square, triangle, sawtooth or noise wave, with its own volume and
 // envelope (attack, decay, sustain, release), and a queue of up to 32 notes, so a tune
 // plays on its own while the main computer carries on. The four voices are added up
-// 19531 times a second (every 1024 cycles) into an 8-bit PWM on OC0A (PD6), 78 kHz; two RC
-// stages on the card smooth it, and it goes to the main board's amplifier on BUS_AUDIO.
+// 19531 times a second (every 1024 cycles) into an 8-bit PWM on OC0A (PD6), 78 kHz; an RC
+// stage on the board smooths it, and it goes into the amplifier's mixer (R25, C23, R26).
 //
-// The main computer talks to it on SPI while BUS_CS2 is low (the card's SS, PB2). The card
+// The main computer talks to it on SPI while BUS_CS2 is low (the chip's SS, PB2). The chip
 // may take a byte only while BUS_GPIO2 (its PD7) is high: it drops it when its 256-byte
 // buffer is three-quarters full, which happens only when a voice's queue is full and the
-// card waits for a note to finish. BUS_CS2 taken low and high again with no byte sent is
-// "stop": the card empties its buffer, forgets the command it was reading and goes quiet,
+// chip waits for a note to finish. BUS_CS2 taken low and high again with no byte sent is
+// "stop": the chip empties its buffer, forgets the command it was reading and goes quiet,
 // even while it is waiting for room in a queue (BASIC's QUIET, and Esc). With every byte
-// the card sends back its status:
+// the chip sends back its status:
 //   0x40, plus 1 << v for each voice v that is sounding or has notes queued, plus 0x10 if
 //   it is still waiting to put bytes it has into a full queue.
 // The commands (v is the voice, 0-3; words are low byte first; times are milliseconds):

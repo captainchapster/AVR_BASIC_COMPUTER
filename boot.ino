@@ -283,7 +283,7 @@ static void boot_beep()
 {
 #ifdef ENABLE_TONES
   if (g_settings.flags & SETTINGS_FLAG_BOOT_BEEP) {
-    if (GPIOR0 & SND_FITTED) { snd_tone(880, 120); return; }   // the sound card times it itself
+    if (GPIOR0 & SND_FITTED) { snd_tone(880, 120); return; }   // the sound chip times it itself
     // One short chirp, like the BBC Micro. It is timed here: nothing stops a tone
     // during start-up, and on the colour card TVout's frame count isn't there either
     snd_on(880, 120);
@@ -300,7 +300,7 @@ void setup()
   // Video comes on first, so the banner is on screen within a moment of power-on: the
   // colour card's if it is there, or the TV's (TVout is started only then)
   bool card = disp_start();
-  snd_find();                // the sound card, if it is there
+  snd_find();                // the sound chip, if it is there
 #ifdef ENABLE_EEPROM
   pinMode(9, INPUT);
   refresh_ecard();           // before the splash, which shows the EEPROM size

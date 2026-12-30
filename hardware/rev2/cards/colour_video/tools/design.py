@@ -69,14 +69,13 @@ PAPER_ = ['PAPER_B', 'PAPER_G', 'PAPER_R', 'PAPER_I']  # U2 Q4-Q7
 PARTS = [
     # ------------------------------------------------------------- system bus
     # The same pin numbers as the main board's J10. The socket is on the underside, so it is
-    # mirrored there and lands pin for pin on J10's header. It is a stacking header: its pins
-    # are long enough to come up through the card, and the sound card plugs onto them.
+    # mirrored there and lands pin for pin on J10's header.
     Part('J1', 'Connector_Generic:Conn_02x10_Odd_Even', 'SYSTEM BUS',
          'Connector_PinSocket_2.54mm:PinSocket_2x10_P2.54mm_Vertical', (45, 60, 0), None, {
              '1': '+5V', '2': 'GND', '3': 'MOSI', '4': 'MISO', '5': 'SCK', '6': 'GND', '7': 'BUS_CS1',
              '9': 'BUS_IRQ', '10': 'RESET', '14': 'GND', '15': 'BUS_GPIO1',
              '17': '+5V', '18': 'GND', '19': '+5V', '20': 'GND'},
-         '2x10 stacking header (female, 8.5 mm tall, 10.5-11 mm pins), fitted from the UNDERSIDE: plugs onto J10 of the main board; its pins out of the top take the sound card'),
+         '2x10 female socket, 8.5 mm tall, fitted on the UNDERSIDE: plugs onto J10 of the main board'),
 
     # ------------------------------------------------------- reset and ISP
     R('R9', '10k', '+5V', 'CARD_RST', (50, 118), 'Card reset pull-up'),
@@ -107,9 +106,8 @@ PARTS = [
     C('C2', '22p', 'XTAL2', 'GND', (100, 145)),
     C('C3', '100n', '+5V', 'GND', (100, 55), 'Decoupling at VCC'),
     C('C4', '100n', '+5V', 'GND', (100, 68), 'Decoupling at AVCC'),
-    Part('C7', 'Device:C', '10u', 'Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm', (100, 40, 90), None,
-         {'1': '+5V', '2': 'GND'}, '10 uF 16 V radial ceramic, at most 6 mm tall (a TDK FG series part, or any 10 uF 16 V X5R or X7R radial MLCC): fits under the sound card',
-         ),
+    Part('C7', 'Device:C_Polarized', '10u', 'Capacitor_THT:CP_Radial_D5.0mm_P2.00mm', (100, 40, 0), None,
+         {'1': '+5V', '2': 'GND'}, '10 uF 16 V or more, 5 mm across, at most 11 mm tall'),
 
     # ------------------------------------------------------- colour latch and mux
     Part('U2', '74xx:74LS574', '74HC574', DIP % (20, '7.62'), (205, 57, 0), None, {
@@ -204,7 +202,6 @@ REF_SIZE = 0.8
 # Screws in the card's holes, into the posts under it (models in ../../3d, from tools/gen_3d.py)
 MODEL_DIR = '${KIPRJMOD}/../../3d/'
 EXTRA_MODELS = {h: [('M3_Screw_Card', (0, 0, 0))] for h in ('H1', 'H2', 'H3', 'H4')}
-EXTRA_MODELS['J1'] = [('PinSocket_2x10_Stacking_Pins', (0, 0, 0))]     # the stacking header's pins out of the top
 EXTRA_MODELS['SW1'] = [('SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm', (0, 0, 0))]   # KiCad has none (gen_3d.py)
 REPLACE_MODELS = set()
 CHIP_MODELS = {DIP % (40, '15.24'): ('DIP-40_W15.24mm', 3.2), DIP % (20, '7.62'): ('DIP-20_W7.62mm', 3.2),

@@ -1,5 +1,5 @@
 // ATmega1284p emulator: the CPU and the parts of the chip the BASIC computer uses.
-// With m328 set it is an ATmega328P (the sound card's): the same peripherals at the same
+// With m328 set it is an ATmega328P (the sound chip's): the same peripherals at the same
 // addresses, without port A, with 2 KB of RAM and its own interrupt vector numbers.
 //
 // Every instruction is counted in clock cycles, so timers, interrupts and

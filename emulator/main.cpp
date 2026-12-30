@@ -1,6 +1,6 @@
 // AVR BASIC Computer emulator for Windows. Runs the real firmware (.elf) on an
 // emulated ATmega1284p at 16 MHz, with the screen in a window, the PC keyboard
-// as a PS/2 keyboard, and the speaker through the sound card.
+// as a PS/2 keyboard, and the speaker through the sound chip.
 //
 //   avremu [firmware.elf]                 open the window
 //   avremu --headless [firmware.elf] < script
@@ -9,14 +9,14 @@
 //                                         (card.elf, next to avremu.exe); in the window it is
 //                                         in from the start, if card.elf is there
 //   --colour-shot file.bmp                headless: the colour card's picture at the end
-//   --sound                               with the sound card on the system bus (sound.elf,
+//   --sound                               with the sound chip on the system bus (sound.elf,
 //                                         next to avremu.exe); in the window it is in from
 //                                         the start, if sound.elf is there
 //   EMU_WAV=file.wav                      headless: what the speaker played, as a WAV file
 //
 // Keys: F12 speed limit on/off, F11 reset, F9 insert/remove the memory card,
 // F8 the MEM_SELECT jumper (pin 9 high even with the card out), F6 the colour card
-// in/out (its screen then shows beside the TV's), F5 its VGA / TV switch, F4 the sound card
+// in/out (its screen then shows beside the TV's), F5 its VGA / TV switch, F4 the sound chip
 // in/out, Ctrl+V paste text (or drop a .bas file).
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -200,7 +200,7 @@ static int headless(const char *elf, double timeout_s, bool card, bool jumper, c
     if (!colour_shot.empty()) save_colour_bmp(colour_shot);
     if (timed_out) printf("<TIMEOUT>\n");
     if (M.col_lost) printf("<COLOUR CARD LOST %u BYTES>\n", M.col_lost);   // sent before it read the one before
-    if (M.snd_lost) printf("<SOUND CARD LOST %u BYTES>\n", M.snd_lost);
+    if (M.snd_lost) printf("<SOUND CHIP LOST %u BYTES>\n", M.snd_lost);
     if (wav_on) save_wav(getenv("EMU_WAV"));
     if (M.col_lost && getenv("EMU_DEBUG"))
         for (auto [t, pc] : M.col_lost_log) fprintf(stderr, "card lost a byte at its timer 1 count %d, pc %05X\n", t, pc);
@@ -342,7 +342,7 @@ static void paste(const std::string &text) {
 
 static void set_title() {
     char t[256];
-    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   F7 clock: %s   F6 colour card: %s   F5 its switch: %s   F4 sound card: %s   Ctrl+V paste",
+    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   F7 clock: %s   F6 colour card: %s   F5 its switch: %s   F4 sound chip: %s   Ctrl+V paste",
              turbo ? "no speed limit:" : "real speed:", speed_pct.load(), M.card_in ? "in" : "out", M.jumper ? "on" : "off",
              M.rtc_in ? "in" : "out", !M.colour.loaded ? "not built" : M.colour_in ? "in" : "out",
              M.colour.vga ? "VGA" : "TV", !M.sound.loaded ? "not built" : M.sound_in ? "in" : "out");
@@ -417,7 +417,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP: set_title(); return 0;
     case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
-        if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;   // Alt+F4 still closes (F4 alone: the sound card)
+        if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;   // Alt+F4 still closes (F4 alone: the sound chip)
         if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8 || wp == VK_F7 || wp == VK_F6 || wp == VK_F5 || wp == VK_F4) {
             if (!down || (lp & (1 << 30))) return 0;
             if (wp == VK_F12) turbo = !turbo;

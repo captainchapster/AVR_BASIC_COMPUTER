@@ -6,7 +6,7 @@
 The firmware is compiled from AVR_BASIC_COMPUTER.ino with arduino-cli, exactly
 as for the real board, so the emulator always runs the current sketch. So is the
 colour video card's (hardware/rev2/cards/colour_video/firmware), into card.elf, and the
-sound card's (hardware/rev2/cards/sound/firmware), into sound.elf.
+sound chip's (hardware/rev2/sound/firmware), into sound.elf.
 """
 import argparse, glob, os, shutil, subprocess, sys
 
@@ -80,15 +80,15 @@ def build_card():
     shutil.copyfile(card.firmware(), os.path.join(BUILD, 'card.elf'))
 
 
-SOUND_FIRMWARE = os.path.join(ROOT, 'hardware', 'rev2', 'cards', 'sound', 'firmware')
+SOUND_FIRMWARE = os.path.join(ROOT, 'hardware', 'rev2', 'sound', 'firmware')
 
 
 def build_sound():
-    """The sound card's firmware, for the card on the emulated system bus (F4)."""
+    """The sound chip's firmware, for the card on the emulated system bus (F4)."""
     import importlib.util
     spec = importlib.util.spec_from_file_location('sound_run', os.path.join(SOUND_FIRMWARE, 'run.py'))
     snd = importlib.util.module_from_spec(spec); spec.loader.exec_module(snd)
-    print('Compiling the sound card firmware...')
+    print('Compiling the sound chip firmware...')
     shutil.copyfile(snd.firmware(), os.path.join(BUILD, 'sound.elf'))
 
 

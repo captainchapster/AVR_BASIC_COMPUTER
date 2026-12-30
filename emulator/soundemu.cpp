@@ -1,12 +1,12 @@
-// The sound card's firmware on its own, with timing checks: soundemu sound.elf out.wav
+// The sound chip's firmware on its own, with timing checks: soundemu sound.elf out.wav
 //
-// It sends the card a test (the four voices: a chord on three, noise on the fourth, then a
-// tune) at the main computer's top speed, a byte every 8 us, waiting while the card's ready
-// line is low, as the main computer does. It reports how much of the card's time the
-// sample interrupt takes, how long a byte waits before the card reads it (it must read
+// It sends the chip a test (the four voices: a chord on three, noise on the fourth, then a
+// tune) at the main computer's top speed, a byte every 8 us, waiting while the chip's ready
+// line is low, as the main computer does. It reports how much of the chip's time the
+// sample interrupt takes, how long a byte waits before the chip reads it (it must read
 // each before the next comes, 160 cycles later), whether any byte was lost, and the
-// stop pulse; and writes what the card played, at the sample rate, to out.wav.
-// Used by hardware/rev2/cards/sound/firmware/run.py.
+// stop pulse; and writes what the chip played, at the sample rate, to out.wav.
+// Used by hardware/rev2/sound/firmware/run.py.
 #include "soundcard.h"
 #include <cstdio>
 #include <cstdlib>
@@ -51,7 +51,7 @@ int main(int argc, char **argv) {
     env(0, 0, 5, 300, 8, 200); env(1, 1, 5, 300, 8, 200); env(2, 2, 5, 300, 8, 200); env(3, 3, 1, 80, 0, 50);
     note(1, 0, 262, 600, 12); note(1, 1, 330, 600, 12); note(1, 2, 392, 600, 12);
     for (int i = 0; i < 6; i++) note(1, 3, 3000, 100, 10);
-    // far more notes than voice 0's queue holds: its buffer fills, and the card makes the main
+    // far more notes than voice 0's queue holds: its buffer fills, and the chip makes the main
     // computer wait on its ready line
     for (int i = 0; i < 10; i++) play(0, "T200 O5 L16 CDEFGABAGFEDC R8");
 
@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
     const uint64_t end = 20000ull * 6000;  // 6 s
     bool stopped = false; uint64_t stop_at = 0;
     while (c.cyc < end) {
-        // the stop pulse, 5.5 s in, in the middle of the tune: the card must be quiet a few ms later
+        // the stop pulse, 5.5 s in, in the middle of the tune: the chip must be quiet a few ms later
         if (!stopped && c.cyc >= 20000ull * 5500) {
             stopped = true; stop_at = c.cyc;
             card.ss_low = true; c.pin_change(1, 0x04, 0);
@@ -96,13 +96,13 @@ int main(int argc, char **argv) {
     int loud_after = 0;
     for (size_t i = wav.size() - 5800; i < wav.size(); i++) if (abs(wav[i]) > 300) loud_after++;
 
-    printf("sample interrupt: %llu runs, %.1f%% of the card's time, %llu cycles at most (of 1024)\n",
+    printf("sample interrupt: %llu runs, %.1f%% of the chip's time, %llu cycles at most (of 1024)\n",
            (unsigned long long)isr_n, 100.0 * isr_cycles / c.cyc, (unsigned long long)isr_max);
-    printf("bytes: %zu of %zu sent, the longest before the card read one %llu cycles (the next comes after %llu), %u lost\n",
+    printf("bytes: %zu of %zu sent, the longest before the chip read one %llu cycles (the next comes after %llu), %u lost\n",
            sent, tx.size(), (unsigned long long)latency_max, (unsigned long long)BYTE, lost);
-    printf("waited for the card's ready line: %.0f ms; after the stop: %s\n", waited * 20 / 20000.0,
+    printf("waited for the chip's ready line: %.0f ms; after the stop: %s\n", waited * 20 / 20000.0,
            loud_after ? "still sounding" : "quiet");
-    // the WAV, at the card's sample rate
+    // the WAV, at the chip's sample rate
     FILE *f = fopen(argv[2], "wb");
     if (f) {
         uint32_t rate = 19531, bytes = wav.size() * 2;

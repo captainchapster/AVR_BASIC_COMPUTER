@@ -1,6 +1,6 @@
 // The BASIC computer around the chip: firmware loading, the PS/2 keyboard,
 // the 25LC640 memory card on the STORAGE socket, the speaker, the screen,
-// the colour video card and the sound card on the system bus, the Rev 2 board's DS1307
+// the colour video card and the sound chip on the system bus, the Rev 2 board's DS1307
 // clock, and a typist that types text in for paste and for scripted runs.
 #pragma once
 #include "avr.h"
@@ -107,7 +107,7 @@ struct Machine : Board {
         }
     }
 
-    // ------------------------------------------------------------ sound card
+    // ------------------------------------------------------------ sound chip
     // A third chip, an ATmega328P at 20 MHz, run in step like the colour card: SPI with
     // BUS_CS2 on PB3, its ready (BUS_GPIO2, its PD7) on our PC3. Its sound goes to the
     // amplifier on BUS_AUDIO, mixed with the speaker pin's.
@@ -311,7 +311,7 @@ struct Machine : Board {
                 rtc.now = rtc_now();
                 if (!rtc.sqw()) driven |= 0x04;
             }
-            if (sound_in) {   // PC3: BUS_GPIO2, the sound card's ready
+            if (sound_in) {   // PC3: BUS_GPIO2, the sound chip's ready
                 if (sound_run(), sound.ready()) v |= 0x08;
                 driven |= 0x08;
             }
@@ -437,7 +437,7 @@ struct Machine : Board {
             if (sound_in) acc_snd += (sound.out() - 0.5) * n;
             if (a.cyc >= next_sample) {
                 float x = acc_n ? (float)acc_hi / acc_n : 0;
-                // the sound card, through the main board's mixing filter (50k and 1 nF: 3.2 kHz)
+                // the sound chip, through the main board's mixing filter (50k and 1 nF: 3.2 kHz)
                 float y = acc_n ? (float)(acc_snd / acc_n) : 0;
                 acc_hi = acc_n = 0; acc_snd = 0;
                 snd_lp += (y - snd_lp) * 0.37f;
