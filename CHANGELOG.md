@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.12 — 2026-12-30
 
 - **The sound chip** (hardware/rev2/sound), on the Rev 2 main board: U5, an ATmega328P in a socket, on the CPU's crystal (the CPU's XTAL2, at full swing, drives its XTAL1). Each of its four voices plays square, triangle, sawtooth or noise, with an ADSR envelope and a queue of 32 notes, mixed 19536 times a second into PWM, which goes through an RC filter (R25, C23) and R26 into the amplifier's mixer with PD7 and BUS_AUDIO. It plays tunes from text on its own (the music macro language), so the main computer only sends them. It's an SPI slave on BUS_CS2 with its ready line on BUS_GPIO2, so those two bus pins are now the sound chip's. It started as a card stacked on the colour card, and moved onto the board: every machine should have it, and the stack needed a taller case.
 - **The CPU programs the sound chip.** The main firmware carries its firmware (`sound_fw.h`, which `emulator/build.py` writes) and, at power-on, asks the chip for the CRC of its flash (its new command `0x07`). If the chip is new or holds another version, the CPU holds its reset low on PD4 and writes it in over the SPI, fuses too, showing `WRITING THE SOUND CHIP`: about 1.5 s for a new chip, a third of a second for an update. So the board has one ISP header, the CPU's, and `flash.py` updates both chips. A diode that held the CPU in reset while the sound chip's own header was used is gone: a CPU held in reset listens to the SPI too, so it would have been programmed along with the sound chip, or broken the programming.
