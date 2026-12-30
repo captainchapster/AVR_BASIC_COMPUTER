@@ -8,7 +8,7 @@ the back edge (where the cables plug in) at the top.
 
 Rev 2 keeps every pin the firmware uses where rev 1 had it, so it runs
 today's firmware unchanged:
-  video PD4 (pixels) + PD5 (sync), sound PD7, keyboard PD0 (data) + PB0
+  video PA7 (pixels: TVout's fast output) + PD5 (sync), sound PD7, keyboard PD0 (data) + PB0
   (clock, USART0 in synchronous mode), storage SPI PB4-PB7 with CS on PB4,
   MEM_SELECT jumper on PD1.
 The new parts use pins nothing uses yet: USART1 (PD2/PD3) for the PC serial
@@ -81,14 +81,14 @@ PARTS = [
          (215, 95, 0), (100, 47, 270), {
              '10': '+5V', '30': '+5V', '11': 'GND', '31': 'GND', '9': 'RESET', '12': 'XTAL2', '13': 'XTAL1', '32': 'AREF',
              '1': 'KBD_CLK', '2': 'BUS_CS1', '3': 'BUS_IRQ', '4': 'BUS_CS2', '5': 'STORE_CS', '6': 'MOSI', '7': 'MISO', '8': 'SCK',
-             '14': 'KBD_DATA', '15': 'MEM_SEL', '16': 'RXD1', '17': 'TXD1', '18': 'VID_PIX', '19': 'VID_SYNC',
+             '14': 'KBD_DATA', '15': 'MEM_SEL', '16': 'RXD1', '17': 'TXD1', '18': 'SND_RST', '19': 'VID_SYNC',
              '20': 'BUS_GPIO1', '21': 'SOUND',
              '22': 'SCL', '23': 'SDA', '24': 'RTC_SQW', '25': 'BUS_GPIO2', '26': 'USER_PC4', '27': 'USER_PC5',
              '28': 'USER_PC6', '29': 'USER_PC7',
              '40': 'JOY_UP', '39': 'JOY_DOWN', '38': 'JOY_LEFT', '37': 'JOY_RIGHT', '36': 'JOY_FIRE',
-             '35': 'JOY_FIRE2', '34': 'JOY_PIN5', '33': 'USER_PA7'}, 'CPU: runs BASIC, in a socket'),
+             '35': 'JOY_FIRE2', '34': 'JOY_PIN5', '33': 'VID_PIX'}, 'CPU: runs BASIC, in a socket'),
     Part('Y1', 'Device:Crystal', '16MHz', 'Crystal:Crystal_HC49-U_Vertical',
-         (182, 125, 90), (106, 64, 0), {'1': 'XTAL1', '2': 'XTAL2'}, 'CPU clock; 20 MHz once the video timing is reworked'),
+         (182, 125, 90), (106, 64, 0), {'1': 'XTAL1', '2': 'XTAL2'}, "The CPU clock, and the sound chip's: the CPU's oscillator runs at full swing (lfuse F7) to drive U5"),
     C('C1', '22p', 'XTAL1', 'GND', (165, 118), (102, 71)),
     C('C2', '22p', 'XTAL2', 'GND', (165, 132), (112, 71)),
     C('C3', '100n', '+5V', 'GND', (165, 50), (88, 64), desc='Decoupling at VCC'),
@@ -194,31 +194,22 @@ PARTS = [
     R('R10', '10k', '+5V', 'BUS_CS1', (292, 221), (138, 36)),
     R('R11', '10k', '+5V', 'BUS_CS2', (292, 231), (138, 41)),
     R('R12', '10k', '+5V', 'BUS_IRQ', (292, 241), (138, 46)),
-    Part('J11', 'Connector_Generic:Conn_01x08', 'USER PORT', 'Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Horizontal',
-         (390, 228, 0), (88, 4, 90), {'1': '+5V', '2': 'USER_PA7', '3': 'USER_PC4', '4': 'USER_PC5', '5': 'USER_PC6',
-                                       '6': 'USER_PC7', '7': 'GND', '8': 'GND'}, 'Spare pins for your own projects'),
+    Part('J11', 'Connector_Generic:Conn_01x06', 'USER PORT', 'Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Horizontal',
+         (390, 228, 0), (88, 4, 90), {'1': '+5V', '2': 'USER_PC4', '3': 'USER_PC5', '4': 'USER_PC6', '5': 'USER_PC7',
+                                       '6': 'GND'}, 'Spare pins for your own projects: PC4-PC7'),
 
     # ----------------------------------------------------------- sound chip
-    # A second AVR, a slave on the SPI: four voices mixed into PWM on PD6. It has its own
-    # ISP header J12; D3 holds the main CPU in reset while J12 is used, so only one chip is
-    # ever on the SPI, and a main reset leaves the sound chip running.
+    # A second AVR, a slave on the SPI: four voices mixed into PWM on PD6. It runs on the
+    # CPU's clock (XTAL2, full swing, into its XTAL1), and the CPU programs it: PD4 holds its
+    # reset low and the CPU writes its firmware in over the SPI, at power-on, when it's new
+    # or out of date. So there's one ISP header on the board, J8, for the CPU.
     Part('U5', 'MCU_Microchip_ATmega:ATmega328P-P', 'ATmega328P-PU', DIP % (28, '7.62'), (230, 224, 0), None, {
-        '7': '+5V', '20': '+5V', '8': 'GND', '22': 'GND', '1': 'SND_RST', '9': 'SND_X1', '10': 'SND_X2',
+        '7': '+5V', '20': '+5V', '8': 'GND', '22': 'GND', '1': 'SND_RST', '9': 'XTAL2',
         '16': 'BUS_CS2', '17': 'MOSI', '18': 'MISO', '19': 'SCK', '12': 'SND_PWM', '13': 'BUS_GPIO2'},
-        'Sound chip, in a socket: 20 MHz; fuses lfuse F7, hfuse D9, efuse FD (see hardware/rev2/sound)'),
-    Part('Y3', 'Device:Crystal', '20MHz', 'Crystal:Crystal_HC49-4H_Vertical', (192, 218, 90), None,
-         {'1': 'SND_X1', '2': 'SND_X2'}, '20 MHz, low-profile HC49/4H: it is under the expansion card'),
-    C('C19', '22p', 'GND', 'SND_X1', (160, 224), None),
-    C('C20', '22p', 'SND_X2', 'GND', (160, 238), None),
+        'Sound chip, in a socket, on the CPU\'s 16 MHz: the CPU programs it, fuses too (see hardware/rev2/sound)'),
     C('C21', '100n', '+5V', 'GND', (160, 200), None, desc='Decoupling at VCC'),
     C('C22', '100n', '+5V', 'GND', (160, 212), None, desc='Decoupling at AVCC'),
-    R('R24', '10k', '+5V', 'SND_RST', (160, 186), None, 'Sound chip reset pull-up'),
-    Part('D3', 'Diode:1N4148', '1N4148', 'Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal',
-         (192, 186, 180), None, {'1': 'SND_RST', '2': 'RESET'},
-         'Programming the sound chip (SND_RST low) also holds the main CPU in reset'),
-    Part('J12', 'Connector:AVR-ISP-6', 'SOUND ISP', 'Connector_PinHeader_2.54mm:PinHeader_2x03_P2.54mm_Vertical',
-         (187, 255, 0), None, {'1': 'MISO', '2': '+5V', '3': 'SCK', '4': 'MOSI', '5': 'SND_RST', '6': 'GND'},
-         "The sound chip's ISP header, for a USBasp: flashes its firmware once, at build time"),
+    R('R24', '10k', '+5V', 'SND_RST', (160, 186), None, 'Sound chip reset pull-up: the CPU pulls it down on PD4 to program it'),
 
     # ----------------------------------------------------------- mechanical
     Part('H1', 'Mechanical:MountingHole', 'M3', 'MountingHole:MountingHole_3.2mm_M3', (160, 280, 0), (4, 4, 0), {}),
@@ -247,7 +238,7 @@ BLOCKS = [
     (275, 98, 407, 150, 'CLOCK', 'DS1307 on I2C, coin cell backup'),
     (275, 155, 407, 202, 'JOYSTICK', 'Atari DE-9 on PA0-PA6 (BASIC pins 24-30)'),
     (275, 205, 407, 250, 'EXPANSION', 'System bus for the expansion cards; user port'),
-    (145, 166, 265, 272, 'SOUND CHIP', 'ATmega328P at 20 MHz: four voices, PWM on PD6'),
+    (145, 166, 265, 272, 'SOUND CHIP', "ATmega328P on the CPU's clock: four voices, PWM on PD6; the CPU programs it (PD4)"),
 ]
 
 # Longer wires for some pins, to clear the text beside them: (part, pin) -> mm

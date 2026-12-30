@@ -12,6 +12,10 @@
 //   --sound                               with the sound chip on the system bus (sound.elf,
 //                                         next to avremu.exe); in the window it is in from
 //                                         the start, if sound.elf is there
+//   --sound-blank                         headless: the sound chip new, with nothing in it, for
+//                                         the main firmware to program at power-on
+//   --sound-old                           headless: the sound chip with another build in it (a
+//                                         byte of its data changed), for the firmware to update
 //   EMU_WAV=file.wav                      headless: what the speaker played, as a WAV file
 //
 // Keys: F12 speed limit on/off, F11 reset, F9 insert/remove the memory card,
@@ -96,6 +100,7 @@ static void save_storage() {
 static uint64_t snd_samples = 0, snd_edges = 0, snd_loud = 0;
 static int16_t snd_last = 0;
 static std::vector<int16_t> wav;
+static bool sound_blank = false, sound_old = false;
 static bool wav_on = false;
 static void audio_count(int16_t s) {
     if (wav_on) wav.push_back(s);
@@ -167,6 +172,8 @@ static int headless(const char *elf, double timeout_s, bool card, bool jumper, c
     if (sound) {
         err = M.sound.load_elf(sound_elf().c_str());
         if (!err.empty()) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
+        if (sound_blank) M.sound.blank();
+        if (sound_old) M.sound.age();
         M.set_sound(true);
     }
     M.card_in = card;
@@ -201,6 +208,7 @@ static int headless(const char *elf, double timeout_s, bool card, bool jumper, c
     if (timed_out) printf("<TIMEOUT>\n");
     if (M.col_lost) printf("<COLOUR CARD LOST %u BYTES>\n", M.col_lost);   // sent before it read the one before
     if (M.snd_lost) printf("<SOUND CHIP LOST %u BYTES>\n", M.snd_lost);
+    if (M.sound.programmed) printf("<SOUND CHIP PROGRAMMED: %d PAGES, FUSES %02X %02X %02X>\n", M.sound.programmed, M.sound.fuse[0], M.sound.fuse[1], M.sound.fuse[2]);
     if (wav_on) save_wav(getenv("EMU_WAV"));
     if (M.col_lost && getenv("EMU_DEBUG"))
         for (auto [t, pc] : M.col_lost_log) fprintf(stderr, "card lost a byte at its timer 1 count %d, pc %05X\n", t, pc);
@@ -534,6 +542,8 @@ int main(int argc, char **argv) {
         else if (a == "--jumper") jumper = true;
         else if (a == "--colour") colour = true;
         else if (a == "--sound") sound = true;
+        else if (a == "--sound-blank") sound = sound_blank = true;
+        else if (a == "--sound-old") sound = sound_old = true;
         else if (a == "--hold-key") M.hold_key = true;
         else if (a == "--card-tv") M.colour.vga = false;   // the colour card's switch at TV (15 kHz)
         else if (a == "--colour-shot" && i + 1 < argc) colour_shot = argv[++i];

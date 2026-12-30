@@ -84,12 +84,14 @@ SOUND_FIRMWARE = os.path.join(ROOT, 'hardware', 'rev2', 'sound', 'firmware')
 
 
 def build_sound():
-    """The sound chip's firmware, for the card on the emulated system bus (F4)."""
+    """The sound chip's firmware, for the emulated chip (F4), and sound_fw.h for the main firmware."""
     import importlib.util
     spec = importlib.util.spec_from_file_location('sound_run', os.path.join(SOUND_FIRMWARE, 'run.py'))
     snd = importlib.util.module_from_spec(spec); spec.loader.exec_module(snd)
     print('Compiling the sound chip firmware...')
-    shutil.copyfile(snd.firmware(), os.path.join(BUILD, 'sound.elf'))
+    elf = snd.firmware()
+    shutil.copyfile(elf, os.path.join(BUILD, 'sound.elf'))
+    snd.write_header(elf[:-4] + '.hex')   # sound_fw.h: the main firmware carries it
 
 
 def build_emulator():
@@ -110,9 +112,9 @@ def main():
     ap.add_argument('--run', action='store_true', help='start the emulator after building')
     a = ap.parse_args()
     os.makedirs(BUILD, exist_ok=True)
+    build_sound()            # first: the main firmware includes sound_fw.h
     build_firmware()
     build_card()
-    build_sound()
     build_emulator()
     print('Built', EXE)
     if a.run:

@@ -82,7 +82,7 @@ The card uses the bus pins the main board's README sets aside for a video chip:
 
 I2C and the audio line are left free. BUS_CS2 and BUS_GPIO2 belong to the [sound chip](../../sound/README.md) on the main board.
 
-**Reset.** The card has its own reset pull-up (R9), so pressing the main computer's reset button doesn't blank the picture. The diode D1 runs from the bus RESET to the card's: when the card's own ISP header pulls the card into reset to program it, D1 pulls the main CPU into reset too. With the main CPU held off, the two programmers' SPI signals never collide. Programming the main CPU through its ISP header doesn't reset the card. The card ignores the SPI traffic because BUS_CS1 stays high (R10 on the main board).
+**Reset.** The card has its own reset pull-up (R9), so pressing the main computer's reset button doesn't blank the picture. The diode D1 runs from the bus RESET to the card's: when the card's own ISP header pulls the card into reset to program it, D1 pulls the main CPU into reset too. **That doesn't keep them apart:** an AVR held in reset listens to the SPI as a programmer would talk to it, so the main CPU (an ATmega1284P, with the same signature as the card's) would take the card's firmware too, and lose BASIC. Until that's changed, program the card off the computer: unplug it, and power it from the USBasp (its 5 V jumper) on its own ISP header. Programming the main CPU through its ISP header doesn't reset the card. The card ignores the SPI traffic because BUS_CS1 stays high (R10 on the main board).
 
 ## Talking to it
 

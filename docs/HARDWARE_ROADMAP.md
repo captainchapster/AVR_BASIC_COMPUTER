@@ -51,7 +51,7 @@ A draft of this board, in KiCad 9, is in [hardware/rev2](../hardware/rev2/README
 
 The firmware barely changes.
 
-- **20 MHz crystal** instead of 16 MHz. The 1284p is rated for 20 MHz, and 25% more cycles per scan line could allow a wider screen (240–256 pixels). TVout's timing has to be reworked and tested first, so keep the board able to take a 16 MHz crystal until 20 MHz is proven.
+- **20 MHz crystal** instead of 16 MHz. The 1284p is rated for 20 MHz, and 25% more cycles per scan line could allow a wider screen (240–256 pixels). TVout's timing has to be reworked and tested first, so keep the board able to take a 16 MHz crystal until 20 MHz is proven. The sound chip runs on the same crystal, so its firmware would be rebuilt for 20 MHz too.
 - **Serial header for the PC:** a 6-pin FTDI-style header (GND, CTS, 5V, TX, RX, DTR with a 100 nF auto-reset capacitor). The USB chip lives in the cable, so the board stays all-DIP. It allows flashing through a bootloader without the ISP programmer, and sending programs from the PC. Check which UART is free first, because the keyboard uses one.
 - **Joystick port:** an Atari-style DE-9 socket, read through spare pins.
 - **Real-time clock:** a DS1307 (DIP-8) with a 32.768 kHz crystal and a coin cell. BASIC could then add `TIME`/`DATE`, and saved files could get timestamps.

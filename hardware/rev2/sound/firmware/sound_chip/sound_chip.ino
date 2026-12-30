@@ -1,9 +1,10 @@
-// The sound chip's firmware: an ATmega328P at 20 MHz as a four-voice sound chip.
+// The sound chip's firmware: an ATmega328P as a four-voice sound chip, clocked at 16 MHz by
+// the main CPU's crystal (its XTAL2 into this chip's XTAL1).
 //
 // Each voice plays a square, triangle, sawtooth or noise wave, with its own volume and
 // envelope (attack, decay, sustain, release), and a queue of up to 32 notes, so a tune
 // plays on its own while the main computer carries on. The four voices are added up
-// 19531 times a second (every 1024 cycles) into an 8-bit PWM on OC0A (PD6), 78 kHz; an RC
+// 19536 times a second (every 819 cycles) into an 8-bit PWM on OC0A (PD6), 62.5 kHz; an RC
 // stage on the board smooths it, and it goes into the amplifier's mixer (R25, C23, R26).
 //
 // The main computer talks to it on SPI while BUS_CS2 is low (the chip's SS, PB2). The chip
@@ -24,16 +25,22 @@
 //   0x04 v n text(n)          play text, in the music macro language (see mml_char)
 //   0x05 v                    stop voice v at once, and empty its queue; v 4 or more: all
 //   0x06                      everything back as at power-on
+//   0x07 n(2)                 the CRC-16 of the first n bytes of this chip's flash: the next
+//                             two bytes sent back are it, low byte first, instead of the
+//                             status. The main computer compares it with the firmware it
+//                             carries, and writes that into this chip if they differ.
 //
-// The firmware is built with arduino-cli (Arduino Uno's core, at 20 MHz): see run.py.
+// The firmware is built with arduino-cli (Arduino Uno's core, at 16 MHz): see run.py. The main
+// computer carries it (sound_fw.h, which emulator/build.py writes) and programs it in.
 
 #include <avr/io.h>
 #include <avr/interrupt.h>
 #include <avr/pgmspace.h>
+#include <util/crc16.h>
 
 #define VOICES 4
 #define QLEN 32                       // notes queued a voice (a power of 2)
-#define RATE_CYCLES 1024              // a sample every 1024 cycles: 19531.25 a second
+#define RATE_CYCLES ((uint16_t)(F_CPU / 19531.25 + 0.5))   // a sample every 819 cycles at 16 MHz
 
 struct Note { uint16_t inc, ms, gate; uint8_t vol; };
 
@@ -63,7 +70,7 @@ static uint16_t lfsr = 0xACE1;
 static volatile uint8_t ticks;        // milliseconds, counted by the sample interrupt
 
 // ------------------------------------------------------------------ the sound
-// Every 1024 cycles: each voice's wave at its phase, times its level, added up. It lets the
+// Every RATE_CYCLES: each voice's wave at its phase, times its level, added up. It lets the
 // SPI interrupt in (ISR_NOBLOCK), so no byte from the main computer is ever held up.
 #define VOICE_OUT(n) do { \
     Voice &c = vc[n]; \
@@ -87,15 +94,16 @@ ISR(TIMER1_COMPA_vect, ISR_NOBLOCK)
   sum >>= 1;                          // one voice at full volume is half the range
   if (sum > 127) sum = 127; else if (sum < -128) sum = -128;
   OCR0A = (uint8_t)(sum + 128);
-  static uint16_t acc;                // a millisecond is 20000 cycles
+  static uint16_t acc;                // a millisecond is F_CPU / 1000 cycles
   acc += RATE_CYCLES;
-  if (acc >= 20000) { acc -= 20000; ticks++; }
+  if (acc >= F_CPU / 1000) { acc -= F_CPU / 1000; ticks++; }
 }
 
 // ------------------------------------------------------------------ the bus
 static volatile uint8_t ring[256];
 static volatile uint8_t rhead, rtail;
 static volatile uint8_t status = 0x40;
+static volatile uint8_t reply_n, reply_hi;   // 0x07's answer: its high byte, still to go
 
 #define READY_ON() (PORTD |= _BV(PD7))
 #define READY_OFF() (PORTD &= ~_BV(PD7))
@@ -105,7 +113,7 @@ static volatile uint8_t spi_count, aborts;
 ISR(SPI_STC_vect)
 {
   uint8_t b = SPDR;
-  SPDR = status;
+  if (reply_n) { SPDR = reply_hi; reply_n = 0; } else SPDR = status;
   uint8_t h = rhead;
   ring[h] = b;
   rhead = ++h;
@@ -291,6 +299,7 @@ static uint8_t arg_count(uint8_t c)
   case 0x03: return 9;
   case 0x04: return 2;
   case 0x05: return 1;
+  case 0x07: return 2;
   default: return 0;
   }
 }
@@ -337,6 +346,12 @@ static bool command_step()
     if (v >= VOICES) for (uint8_t i = 0; i < VOICES; i++) stop(vc[i]);
     else stop(c);
     break;
+  case 0x07: {                        // the CRC of the first n bytes of flash
+    uint16_t n = args[0] | args[1] << 8, crc = 0xFFFF;
+    for (uint16_t a = 0; a < n; a++) crc = _crc16_update(crc, pgm_read_byte(a));
+    cli(); SPDR = crc & 0xFF; reply_hi = crc >> 8; reply_n = 1; sei();
+    break;
+  }
   }
   need = got = 0;
   return true;
@@ -359,12 +374,12 @@ void setup()
   cli();
   TIMSK0 = 0;                         // the Arduino core's millis() timer: not used
   defaults();
-  // the audio: timer 0's fast PWM on OC0A (PD6), at the clock: 78 kHz, silence at the middle
+  // the audio: timer 0's fast PWM on OC0A (PD6), at the clock / 256: 62.5 kHz, silence at the middle
   DDRD |= _BV(PD6) | _BV(PD7);
   OCR0A = 128;
   TCCR0A = _BV(COM0A1) | _BV(WGM01) | _BV(WGM00);
   TCCR0B = _BV(CS00);
-  // the sample clock: timer 1, CTC, every 1024 cycles
+  // the sample clock: timer 1, CTC, every RATE_CYCLES
   TCCR1A = 0;
   TCCR1B = _BV(WGM12) | _BV(CS10);
   OCR1A = RATE_CYCLES - 1;

@@ -55,7 +55,7 @@ The sketch is split into `.ino` files. The Arduino tools join them into one file
 | `expr.ino` | number and string expressions (`expression()`...`expr4()`, `str_expr()`, `str_term()`) |
 | `graphics.ino` | clipped pixel, line and circle drawing |
 | `io.ino` | PS/2 keyboard, key queue, `inchar()`/`outchar()` |
-| `sound.ino` | the Rev 2 board's sound chip, a second AVR (SPI on BUS_CS2, ready on BUS_GPIO2): finding it at power-on (`SND_FITTED` in GPIOR0), `SOUND`, `ENVELOPE`, `PLAY`, `QUIET`, `PLAYING()`, and `TONE` routed to it; without the card `SOUND` and `PLAYING(0)` use the buzzer |
+| `sound.ino` | the Rev 2 board's sound chip, a second AVR (SPI on BUS_CS2, ready on BUS_GPIO2, reset on PD4): finding it at power-on (`SND_FITTED` in GPIOR0) and programming it with `sound_fw.h` when it's new or out of date (`emulator/build.py` writes that header from its firmware), `SOUND`, `ENVELOPE`, `PLAY`, `QUIET`, `PLAYING()`, and `TONE` routed to it; without the card `SOUND` and `PLAYING(0)` use the buzzer |
 | `storage.ino` | EEPROM slots, filenames, SD card |
 | `tokens.ino` | `crunch()`, `untoken()`, `tok_name()` |
 

@@ -154,7 +154,7 @@ COLOUR_CASES = [
      ['POINT(2,180)\n110\nREADY.'], [((0, 180), 15), ((2, 180), 1)]),
     ('colour logo at power-on', 'SETTINGS\nsssss \x1b\n@wait 300\n@reset\n@wait 10\n',   # LOGO on
      ['<COLOUR SCREEN>\n', '      AVR BASIC COMPUTER      ', '         ATMEGA 1284P         ', '      * PRESS ANY KEY *       '],
-     [((100, 28), 11), ((100, 40), 15), ((100, 84), 15), ((100, 148), 11)], 9),
+     [((100, 28), 11), ((100, 40), 15), ((100, 84), 15), ((100, 148), 11)], 9.4),   # in the middle of the prompt's 500 ms on
     # A key held down at power-on: the TV is the display, and the card says so
     ('colour key held at power-on', 'PRINT "ON THE TV"\nINK 3\nINK 99\n',
      ['6799 BYTES FREE', 'ON THE TV\nREADY.', 'INK 3\nNO COLOUR CARD', 'INK 99\nVALUE OUT OF RANGE', 'THE TV IS THE DISPLAY'], [], None, ['--hold-key']),
@@ -190,15 +190,23 @@ for _f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__
                          [e for e in cases.ERRORS if not e.startswith('BREAK')] + ['<OOB']))
 
 
-# The sound chip on the system bus (--sound), which only the emulator has: name, script, what
+# The sound chip on the Rev 2 board (--sound), which only the emulator has: name, script, what
 # the screen must show, and checks of what the speaker played, recorded as a WAV:
 #   ('notes', [f, ...])        the notes in this order, each held for 100 ms or more (3% out at most)
 #   ('starts', [f, ...], f2)   the notes start with these, and the last is f2
 #   ('chord', t, [f, ...])     t seconds into the recording, these frequencies all sound at once
 #   ('noise', t)               noise at t s: far more zero crossings than any note here has
 #   ('loud', lo, hi)           sound for between lo and hi seconds in all
-# A sixth field: more emulator options (without --sound: no card).
+# A fifth field: the emulator options instead of --sound (without --sound: no chip).
 SOUND_CASES = [
+    # a new chip, blank: the main firmware programs it at power-on (sound_fw.h), then it plays
+    ('sound blank chip programmed', 'PLAY 0,"T120 O4 L8 CEG"\n@wait 1000\n', ['READY.', '<SOUND CHIP PROGRAMMED: ', ' PAGES, FUSES E0 D9 FD>'],
+     [('notes', [262, 330, 392])], ['--sound-blank']),
+    # a chip with another build in it: the CRC differs, so the main firmware writes this one in
+    ('sound old chip updated', 'PLAY 0,"T120 O4 L8 CEG"\n@wait 1000\n', ['READY.', '<SOUND CHIP PROGRAMMED: '],
+     [('notes', [262, 330, 392])], ['--sound-old']),
+    # an up-to-date chip is left alone
+    ('sound chip up to date', 'PRINT 1\n', ['READY.'], [], ['--sound']),
     ('sound play scale', 'PLAY 0,"T120 O4 L8 CDEFGAB>C"\n@wait 2500\n', ['READY.'],
      [('notes', [262, 294, 330, 349, 392, 440, 494, 523]), ('loud', 1.8, 2.2)]),
     # notes queue on the card and play while the program goes on; PLAYING follows them
@@ -214,7 +222,7 @@ SOUND_CASES = [
     ('sound quiet', '10 PLAY 0,"T60 L1 CCCC"\n20 DELAY 500\n30 QUIET\n40 PRINT "Q";PLAYING(0)\nRUN\n@wait 1000\n',
      ['RUN\nQ0\nREADY.'], [('notes', [262]), ('loud', 0.4, 0.6)]),
     # more than a voice's queue holds: the card makes BASIC wait, and Esc stops both
-    ('sound esc while waiting', '10 FOR I=1 TO 9\n20 PLAY 0,"T240 O5 L8 CDEFGFEDCDEFGFED"\n30 NEXT I\n40 PRINT "NOT HERE"\n'
+    ('sound esc while waiting', '10 FOR I=1 TO 9\n20 PLAY 0,"T200 O5 L8 CDEFGFEDCDEFGFED"\n30 NEXT I\n40 PRINT "NOT HERE"\n'
      'RUN\n@wait 1500\n@esc\nPRINT "BACK";PLAYING(0)\nPLAY 0,"T120 O3 A"\n@wait 700\n',
      ['BREAK IN 20\nREADY.\nPRINT "BACK";PLAYING(0)\nBACK0\nREADY.'], [('starts', [523, 587, 659, 698, 784], 220), ('loud', 1.5, 2.3)]),
     ('sound errors', 'SOUND 4,440,100\nSOUND 0,9999,100\nENVELOPE 0,4,1,1,1,1\nENVELOPE 0,0,1,1,16,1\nPLAY 0\nPLAY 4,"C"\nPRINT PLAYING(5)\nQUIET 1\n',

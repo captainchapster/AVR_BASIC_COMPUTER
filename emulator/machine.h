@@ -108,9 +108,9 @@ struct Machine : Board {
     }
 
     // ------------------------------------------------------------ sound chip
-    // A third chip, an ATmega328P at 20 MHz, run in step like the colour card: SPI with
-    // BUS_CS2 on PB3, its ready (BUS_GPIO2, its PD7) on our PC3. Its sound goes to the
-    // amplifier on BUS_AUDIO, mixed with the speaker pin's.
+    // A third chip, an ATmega328P on our clock, run in step like the colour card: SPI with
+    // BUS_CS2 on PB3, its ready (BUS_GPIO2, its PD7) on our PC3, its reset on our PD4. Its
+    // sound goes to the amplifier, mixed with the speaker pin's.
     SoundCard sound;
     bool sound_in = false;
     uint64_t snd_base_main = 0, snd_base_card = 0;
@@ -123,8 +123,10 @@ struct Machine : Board {
         sound_in = in;
         if (in) { sound.reset(); snd_base_main = cpu.cyc; snd_base_card = sound.cpu.cyc; snd_spi.clear(); snd_unread = false; }
     }
+    void snd_sync() { snd_base_main = cpu.cyc; snd_base_card = sound.cpu.cyc; }
     void sound_run() {
-        uint64_t target = snd_base_card + (cpu.cyc - snd_base_main) * 5 / 4;
+        if (sound.in_reset) { snd_sync(); return; }   // held in reset: it doesn't run
+        uint64_t target = snd_base_card + (cpu.cyc - snd_base_main) * (sound.clock_hz() / 1000) / (Avr::F_CPU / 1000);
         while (sound.cpu.cyc < target) {
             if (!snd_spi.empty() && sound.cpu.cyc >= snd_spi.front().first) {
                 if (snd_unread) snd_lost++;
@@ -337,6 +339,10 @@ struct Machine : Board {
         rtc.set(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec);
     }
     void pins_changed(Avr &a, int port) override {
+        if (port == 3 && sound_in) {   // PD4: the sound chip's reset, held low to program it
+            bool low = (a.d[Avr::DDRD] & 0x10) && !(a.d[Avr::PORTD] & 0x10);
+            if (low != sound.in_reset) { sound_run(); sound.hold_reset(low); snd_spi.clear(); snd_unread = false; snd_sync(); }
+        }
         if (port == 1) colour.ss_low = colour_in && bus_cs1_low();
         if (port == 1 && sound.ss_low != (sound_in && bus_cs2_low())) {
             if (sound_in) sound_run();
@@ -371,11 +377,18 @@ struct Machine : Board {
             colour.cpu.spi_slave_busy = in_at;
             return back;
         }
+        if (sound_in && sound.in_reset && (a.d[Avr::SPCR] & 0x40)) {   // programming it
+            static const int div[4] = {4, 16, 64, 128};
+            int clk = div[a.d[Avr::SPCR] & 3] / ((a.d[Avr::SPSR] & 1) ? 2 : 1);
+            return sound.isp_byte(out, a.cyc, Avr::F_CPU / clk);
+        }
+        if (sound_in && (a.d[Avr::SPCR] & 0x40) && bus_cs2_low() && !(sound_run(), sound.cpu.d[Avr::SPCR] & 0x40))
+            return 0xFF;   // its SPI is off (a blank chip): nothing drives MISO, and the byte goes nowhere
         if (sound_in && (a.d[Avr::SPCR] & 0x40) && bus_cs2_low()) {
             static const int div[4] = {4, 16, 64, 128};
             int clk = div[a.d[Avr::SPCR] & 3] / ((a.d[Avr::SPSR] & 1) ? 2 : 1);
             sound_run();
-            uint64_t in_at = sound.cpu.cyc + (uint64_t)8 * clk * 5 / 4;
+            uint64_t in_at = sound.cpu.cyc + (uint64_t)8 * clk * (sound.clock_hz() / 1000) / (Avr::F_CPU / 1000);
             snd_spi.push_back({in_at, out});
             uint8_t back = sound.cpu.spi_slave_out;
             sound.cpu.spi_slave_out = out;

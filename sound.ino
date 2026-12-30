@@ -15,34 +15,136 @@
 // voice (1 << v), plus 0x10 while it still has bytes to deal with. BUS_CS2 taken low and
 // high again with no byte is "stop", even while it waits. Its commands are listed at the
 // top of its firmware (sound_chip.ino). Whether it is there is kept in GPIOR0 (SND_FITTED).
+//
+// The main CPU carries the chip's firmware (sound_fw.h, written by emulator/build.py) and
+// programs it at power-on when it is blank or has another version: see snd_find().
+
+#include "sound_fw.h"
 
 static uint8_t snd_xfer(uint8_t b)
 {
   PORTB &= ~_BV(PB3);
   b = SPI.transfer(b);
   PORTB |= _BV(PB3);
-  delayMicroseconds(4);      // the chip takes 2 us to put a byte away
+  delayMicroseconds(10);     // the chip takes about 8 us of its time for each byte, between samples
   return b;
 }
 
-// Look for the chip, at power-on: it answers a byte with its status. It starts as quickly
-// as the main chip, but is given 20 ms in case it is a little behind.
+// Does the chip answer? It sends its status with each byte. Two milliseconds a try.
+static bool snd_answers(uint8_t tries)
+{
+  while (tries--) {
+    snd_xfer(0); snd_xfer(0);
+    if ((snd_xfer(0) & 0xE0) == 0x40) return true;
+    delay(2);
+  }
+  return false;
+}
+
+// The CRC of what is in the chip's flash, over as many bytes as the firmware here has
+static uint16_t snd_crc(void)
+{
+  snd_xfer(0x07); snd_xfer(SND_FW_SIZE & 0xFF); snd_xfer(SND_FW_SIZE >> 8);
+  delay(30);                 // it takes about 8 ms to add up
+  uint8_t lo = snd_xfer(0);
+  return lo | snd_xfer(0) << 8;
+}
+
+// Look for the chip, at power-on. If it doesn't answer, or has other firmware than the one
+// here (sound_fw.h), program it, and look again. It starts 65 ms after it is let go. With
+// no chip (a rev 1 board, or the socket empty) this takes about 100 ms.
 static void snd_find(void)
 {
   PORTB |= _BV(PB3); DDRB |= _BV(PB3);    // BUS_CS2: high, an output
   DDRC &= ~_BV(PC3); PORTC |= _BV(PC3);   // BUS_GPIO2: an input, pulled up (high with no chip)
   SPI.begin();
   SPI.setClockDivider(SPI_CLOCK_DIV8);    // 2 MHz, as for the colour card
-  for (uint8_t n = 0; n < 10; n++) {
-    snd_xfer(0); snd_xfer(0);
-    if ((snd_xfer(0) & 0xE0) == 0x40) {
-      GPIOR0 |= SND_FITTED;
-      snd_stop();
-      snd_xfer(0x06);                     // everything as at power-on
-      return;
-    }
-    delay(2);
+  if (!snd_answers(10) || snd_crc() != SND_FW_CRC) {
+    if (!isp_enter()) return;             // no ATmega328P there
+    disp_text(0, disp_rows() - 1, PSTR("WRITING THE SOUND CHIP"));
+    bool done = snd_program();
+    disp_clear();
+    if (!done || !snd_answers(60)) return;
   }
+  GPIOR0 |= SND_FITTED;
+  snd_stop();
+  snd_xfer(0x06);                         // everything as at power-on
+}
+
+// ---- programming it
+// The chip's reset is on our PD4 (R24 pulls it up; on rev 1 PD4 is a spare header pin). Held low, the chip takes the AVR's
+// serial programming instructions on the SPI, four bytes each; nothing else on the bus
+// listens, as their chip selects are high.
+static void snd_hold_reset(bool hold)
+{
+  PORTD &= ~_BV(PD4);
+  if (hold) DDRD |= _BV(PD4);
+  else DDRD &= ~_BV(PD4);                 // let go: R24 takes it high
+}
+
+static uint8_t isp(uint8_t a, uint8_t b, uint8_t c, uint8_t d)
+{
+  SPI.transfer(a); SPI.transfer(b); SPI.transfer(c);
+  return SPI.transfer(d);
+}
+
+// Until the chip has finished writing (its busy poll): false after 50 ms
+static bool isp_wait(void)
+{
+  for (uint8_t n = 0; n < 50; n++) {
+    if (!(isp(0xF0, 0, 0, 0) & 1)) return true;
+    delay(1);
+  }
+  return false;
+}
+
+// Hold the chip in reset and put it in programming mode: true if it's an ATmega328P. False
+// leaves it let go, and the SPI as it was.
+static bool isp_enter(void)
+{
+  bool ok = false;
+  SPI.setClockDivider(SPI_CLOCK_DIV128);  // 125 kHz: a new chip runs at 1 MHz, and takes a quarter of that
+  for (uint8_t n = 0; n < 3 && !ok; n++) {
+    snd_hold_reset(false); delayMicroseconds(100);
+    snd_hold_reset(true); delay(25);
+    SPI.transfer(0xAC); SPI.transfer(0x53);
+    ok = SPI.transfer(0) == 0x53;         // the chip echoes the 0x53: it is listening
+    SPI.transfer(0);
+  }
+  if (ok) ok = isp(0x30, 0, 0, 0) == 0x1E && isp(0x30, 0, 1, 0) == 0x95 && isp(0x30, 0, 2, 0) == 0x0F;
+  if (!ok) {
+    snd_hold_reset(false);
+    SPI.setClockDivider(SPI_CLOCK_DIV8);
+  }
+  return ok;
+}
+
+// After isp_enter(): erase the chip and write sound_fw.h into it, and its fuses: its clock
+// from ours on XTAL1 (lfuse E0), no boot loader (hfuse D9), brown-out at 2.7 V (efuse FD).
+// Then let it go. False if it didn't take it.
+static bool snd_program(void)
+{
+  bool ok = true;
+  {
+    if (isp(0x50, 0, 0, 0) == 0xE0) SPI.setClockDivider(SPI_CLOCK_DIV16);   // on our clock already: 1 MHz
+    isp(0xAC, 0x80, 0, 0);                // chip erase
+    ok = isp_wait();
+    for (uint16_t at = 0; ok && at < SND_FW_SIZE; at += 128) {   // a page is 64 words
+      for (uint8_t w = 0; w < 64; w++) {
+        uint16_t i = at + 2 * w;
+        isp(0x40, 0, w, i < SND_FW_SIZE ? pgm_read_byte(snd_fw + i) : 0xFF);
+        isp(0x48, 0, w, i + 1 < SND_FW_SIZE ? pgm_read_byte(snd_fw + i + 1) : 0xFF);
+      }
+      isp(0x4C, at >> 9, (at >> 1) & 0xFF, 0);
+      ok = isp_wait();
+    }
+    if (ok && isp(0x50, 0, 0, 0) != 0xE0) { isp(0xAC, 0xA0, 0, 0xE0); ok = isp_wait(); }
+    if (ok && isp(0x58, 8, 0, 0) != 0xD9) { isp(0xAC, 0xA8, 0, 0xD9); ok = isp_wait(); }
+    if (ok && (isp(0x50, 8, 0, 0) & 7) != 5) { isp(0xAC, 0xA4, 0, 0xFD); ok = isp_wait(); }
+  }
+  snd_hold_reset(false);
+  SPI.setClockDivider(SPI_CLOCK_DIV8);
+  return ok;
 }
 
 // Send a byte when the chip is ready for it. It waits only while a queue is full, for as

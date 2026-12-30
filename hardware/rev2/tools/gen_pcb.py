@@ -42,17 +42,17 @@ PLACE = {
     # Power: the 7805 lies flat, its input capacitors to its left, its output ones to its right
     'U2': (19, 38, 0), 'C9': (6.0, 24.5, 0), 'C6': (4.5, 32.5, 0), 'C8': (30.0, 24.5, 0), 'C7': (28.5, 32.5, 0),
     # The keyboard's pull-ups and the video DAC, a pair under each socket
-    'R5': (37.5, 19.5, 0), 'R6': (37.5, 23.31, 0), 'R3': (55.5, 19.5, 0), 'R4': (55.5, 23.31, 0),
+    'R5': (36.5, 19.5, 0), 'R6': (36.5, 23.31, 0), 'R3': (50.0, 19.5, 0), 'R4': (50.0, 23.31, 0),
     # The CPU across the middle, pin 1 top right: PB (SPI, keyboard clock) top right, PD (video,
     # keyboard data, serial) top left, PD7 (sound) and PC (clock chip) bottom left, PA
     # (joystick) bottom right. Its crystal over the XTAL pins, a capacitor each side.
     'U1': (100, 40, 270), 'Y1': (66.9, 33.4, 0), 'C1': (60.5, 36.0, 90), 'C2': (78.0, 36.0, 90),
     'C3': (81.5, 36.5, 90), 'C4': (74.6, 58.6, 0), 'C5': (82.0, 58.6, 0), 'R1': (85.0, 35.3, 0),
-    # The sound chip, over the CPU's SPI pins and beside the bus: pin 1 bottom left. Its crystal
-    # and load capacitors below it, AVCC's capacitor above, its ISP header and reset to its left.
-    'U5': (95.98, 31.0, 90), 'Y3': (116.0, 37.5, 0), 'C19': (110.2, 42.2, 0), 'C20': (118.0, 42.2, 0),
-    'C21': (111.22, 34.4, 180), 'C22': (116.3, 19.6, 180),
-    'J12': (85.5, 23.5, 0), 'R24': (92.1, 20.0, 270), 'D3': (84.5, 16.5, 0),
+    # The sound chip above the CPU, pin 1 bottom left: its XTAL1 (pin 9) close over the CPU's
+    # crystal, whose XTAL2 drives it; its SPI pins over the CPU's; its reset (pin 1) over the
+    # CPU's PD4, which drives it. Its reset pull-up and AVCC's capacitor above it, VCC's just
+    # under its VCC and GND pins.
+    'U5': (63.5, 28.0, 90), 'R24': (78.7, 16.9, 180), 'C22': (82.0, 16.9, 0), 'C21': (84.2, 31.6, 0),
     # The bus's pull-ups, standing under J10
     'R10': (132.5, 34.5, 270), 'R11': (136.31, 34.5, 270), 'R12': (140.12, 34.5, 270),
     # The joystick's seven pull-ups in a row beside the CPU's port A, in J4's pin order
@@ -82,7 +82,7 @@ PLACE = {
 
 # Reference text moved off pads: ref -> offset from the footprint origin (before rotation), mm
 REF_AT = {'U1': (7.62, 24.13), 'U5': (3.81, 16.51), 'U3': (3.81, 3.81), 'U4': (3.81, 3.81),
-          'U2': (-3.0, 0), 'D1': (5.08, 2.4), 'D2': (-2.7, 0), 'D3': (3.81, 0), 'J2': (0, -9.0), 'J9': (-4.6, 0), 'SW3': (2.0, -3.6)}
+          'U2': (-3.0, 0), 'D1': (5.08, 2.4), 'D2': (-2.7, 0), 'Y1': (2.44, 0), 'J2': (0, -9.0), 'J9': (-4.6, 0), 'SW3': (2.0, -3.6)}
 # Every resistor's and capacitor's reference on its own body
 REF_AT.update({p.ref: (5.08, 0) for p in design.PARTS if p.fp == design.R_AX})
 REF_AT.update({p.ref: (2.5, 0) for p in design.PARTS if p.fp in (design.C_DISC, design.C_FILM)})
@@ -107,13 +107,13 @@ CAPTIONS = [
     ('AVR BASIC COMPUTER', 126, 65, 2.5, 'F.SilkS'), ('REV 2.0 DRAFT  ' + design.DATE, 126, 69.2, 1.2, 'F.SilkS'),
     # what plugs in, beside each socket
     ('9V DC (7.5-12V)', 13.5, 17.3, 0.9, 'F.SilkS'), ('POWER', 28, 10.0, 1.0, 'F.SilkS'),
-    ('KEYBOARD', 43, 27.0, 1.0, 'F.SilkS'), ('VIDEO', 61, 27.0, 1.0, 'F.SilkS'),
-    ('USER PORT', 97.9, 13.4, 1.0, 'F.SilkS'), ('ISP', 120.1, 16.4, 1.0, 'F.SilkS'), ('SYSTEM BUS', 137.0, 4.6, 1.0, 'F.SilkS'),
+    ('KEYBOARD', 41.6, 27.0, 1.0, 'F.SilkS'), ('VIDEO', 55.1, 27.0, 1.0, 'F.SilkS'),
+    ('USER PORT', 95.35, 13.4, 1.0, 'F.SilkS'), ('ISP', 120.1, 16.4, 1.0, 'F.SilkS'), ('SYSTEM BUS', 137.0, 4.6, 1.0, 'F.SilkS'),
     ('FTDI 5V', 5.5, 41.8, 1.0, 'F.SilkS'), ('VOLUME', 22, 84, 1.0, 'F.SilkS'), ('SPEAKER', 39.25, 91.4, 1.0, 'F.SilkS'),
     ('MEMORY CARD', 106.35, 86.4, 1.0, 'F.SilkS'), ('CARD   INT', 88, 90.6, 0.8, 'F.SilkS'),
     ('RESET', 127.25, 98.6, 1.0, 'F.SilkS'), ('POWER', 142.2, 91.0, 0.8, 'F.SilkS'),
     # what each group of parts is
-    ('SOUND CHIP', 104.0, 19.8, 1.0, 'F.SilkS'), ('SOUND ISP', 86.8, 32.0, 0.8, 'F.SilkS'),
+    ('SOUND CHIP', 93.5, 17.4, 1.0, 'F.SilkS'),
     ('AMPLIFIER', 24.2, 56.8, 1.0, 'F.SilkS'), ('CLOCK', 66, 62.5, 1.0, 'F.SilkS'), ('JOYSTICK', 150.4, 86.0, 1.0, 'F.SilkS', 90),
     ('DRAFT: generated from tools/design.py', 126, 74, 0.8, 'B.SilkS'),
     ]

@@ -1,10 +1,11 @@
 // The sound chip's firmware on its own, with timing checks: soundemu sound.elf out.wav
 //
 // It sends the chip a test (the four voices: a chord on three, noise on the fourth, then a
-// tune) at the main computer's top speed, a byte every 8 us, waiting while the chip's ready
+// tune) at the main computer's top speed, a byte every 14 us, waiting while the chip's ready
 // line is low, as the main computer does. It reports how much of the chip's time the
-// sample interrupt takes, how long a byte waits before the chip reads it (it must read
-// each before the next comes, 160 cycles later), whether any byte was lost, and the
+// sample interrupt takes (under half the time between samples: bytes coming in fast must
+// not hold it up so long that the next sample starts on top of it), how long a byte waits before the chip reads it (it must read
+// each before the next comes, 224 cycles later), whether any byte was lost, and the
 // stop pulse; and writes what the chip played, at the sample rate, to out.wav.
 // Used by hardware/rev2/sound/firmware/run.py.
 #include "soundcard.h"
@@ -42,6 +43,8 @@ int main(int argc, char **argv) {
     if (!sy.count("__vector_11")) { fprintf(stderr, "no sample interrupt (__vector_11) in %s\n", argv[1]); return 2; }
     uint32_t isr_lo = sy["__vector_11"].first / 2, isr_hi = isr_lo + sy["__vector_11"].second / 2;
     Avr &c = card.cpu;
+    const uint64_t MS = SoundCard::F_CPU / 1000;   // the chip runs on the main CPU's 16 MHz
+    const uint64_t RATE_CYCLES = 819;             // a sample every 819 cycles, as in the firmware
 
     // The test, as BASIC would send it
     std::vector<uint8_t> tx;
@@ -55,19 +58,19 @@ int main(int argc, char **argv) {
     // computer wait on its ready line
     for (int i = 0; i < 10; i++) play(0, "T200 O5 L16 CDEFGABAGFEDC R8");
 
-    const uint64_t BYTE = 160;            // cycles between bytes (8 us at 20 MHz)
+    const uint64_t BYTE = 14 * MS / 1000; // cycles between bytes (14 us: snd_xfer waits 10 us after each)
     size_t sent = 0;
-    uint64_t next = c.cyc + 20000 * 10;   // after 10 ms of start-up
+    uint64_t next = c.cyc + MS * 10;      // after 10 ms of start-up
     uint64_t isr_cycles = 0, isr_start = 0, isr_max = 0, isr_n = 0, latency_max = 0, waited = 0;
     bool in_isr = false;
     uint64_t byte_in = 0; bool unread = false; uint32_t lost = 0;
     std::vector<int16_t> wav;
     uint64_t next_sample = 0;
-    const uint64_t end = 20000ull * 6000;  // 6 s
+    const uint64_t end = MS * 6000;       // 6 s
     bool stopped = false; uint64_t stop_at = 0;
     while (c.cyc < end) {
         // the stop pulse, 5.5 s in, in the middle of the tune: the chip must be quiet a few ms later
-        if (!stopped && c.cyc >= 20000ull * 5500) {
+        if (!stopped && c.cyc >= MS * 5500) {
             stopped = true; stop_at = c.cyc;
             card.ss_low = true; c.pin_change(1, 0x04, 0);
             c.run_until(c.cyc + 200);
@@ -90,22 +93,22 @@ int main(int argc, char **argv) {
         bool now = c.pc >= isr_lo && c.pc < isr_hi;
         if (now && !in_isr) { isr_start = c.cyc; in_isr = true; }
         if (!now && in_isr) { in_isr = false; uint64_t d = c.cyc - isr_start; isr_cycles += d; isr_max = std::max(isr_max, d); isr_n++; }
-        if (c.cyc >= next_sample) { wav.push_back((int16_t)((card.out() - 0.5) * 50000)); next_sample += 1024; }
+        if (c.cyc >= next_sample) { wav.push_back((int16_t)((card.out() - 0.5) * 50000)); next_sample += RATE_CYCLES; }
     }
     // the last 300 ms, after the stop: quiet?
     int loud_after = 0;
     for (size_t i = wav.size() - 5800; i < wav.size(); i++) if (abs(wav[i]) > 300) loud_after++;
 
-    printf("sample interrupt: %llu runs, %.1f%% of the chip's time, %llu cycles at most (of 1024)\n",
-           (unsigned long long)isr_n, 100.0 * isr_cycles / c.cyc, (unsigned long long)isr_max);
+    printf("sample interrupt: %llu runs, %.1f%% of the chip's time, %llu cycles at most (of %llu)\n",
+           (unsigned long long)isr_n, 100.0 * isr_cycles / c.cyc, (unsigned long long)isr_max, (unsigned long long)RATE_CYCLES);
     printf("bytes: %zu of %zu sent, the longest before the chip read one %llu cycles (the next comes after %llu), %u lost\n",
            sent, tx.size(), (unsigned long long)latency_max, (unsigned long long)BYTE, lost);
-    printf("waited for the chip's ready line: %.0f ms; after the stop: %s\n", waited * 20 / 20000.0,
+    printf("waited for the chip's ready line: %.0f ms; after the stop: %s\n", waited * 20.0 / MS,
            loud_after ? "still sounding" : "quiet");
     // the WAV, at the chip's sample rate
     FILE *f = fopen(argv[2], "wb");
     if (f) {
-        uint32_t rate = 19531, bytes = wav.size() * 2;
+        uint32_t rate = 19536, bytes = wav.size() * 2;
         auto w32 = [&](uint32_t v) { fwrite(&v, 4, 1, f); };
         auto w16 = [&](uint16_t v) { fwrite(&v, 2, 1, f); };
         fwrite("RIFF", 1, 4, f); w32(36 + bytes); fwrite("WAVEfmt ", 1, 8, f); w32(16); w16(1); w16(1);
@@ -113,7 +116,7 @@ int main(int argc, char **argv) {
         fwrite(wav.data(), 2, wav.size(), f);
         fclose(f);
     }
-    bool ok = !lost && isr_max < 1024 && latency_max < BYTE && !loud_after && sent == tx.size() && waited;
+    bool ok = !lost && isr_max < RATE_CYCLES / 2 && latency_max < BYTE && !loud_after && sent == tx.size() && waited;
     printf("%s\n", ok ? "ALL OK" : "PROBLEMS");
     return ok ? 0 : 1;
 }
