@@ -22,8 +22,9 @@ The resistors mix each colour bit with the intensity bit into 0-0.7 V for a 75 o
 0, 0.25, 0.47 and 0.72 V, the same four levels as an IBM CGA card's 16 colours.
 
 The main computer talks to it over the system bus as an SPI slave on BUS_CS1; BUS_IRQ (open
-drain) and BUS_GPIO1 (busy) go back. The card's own ISP header programs it; the diode D1 holds
-the main CPU in reset meanwhile, so the two never drive the SPI lines at once.
+drain) and BUS_GPIO1 (busy) go back. The card's own ISP header programs it, with the card off
+the computer: plugged in, the main CPU is on the same SPI lines. (It can't be held off them in
+reset: an AVR in reset listens to a programmer too.)
 
 Positions: sch = (x, y, rotation) in mm on an A4 sheet; pcb = (x, y, rotation) in mm from the
 card's back left corner seen from above, with the back edge (the VGA socket) at the top.
@@ -73,18 +74,15 @@ PARTS = [
     Part('J1', 'Connector_Generic:Conn_02x10_Odd_Even', 'SYSTEM BUS',
          'Connector_PinSocket_2.54mm:PinSocket_2x10_P2.54mm_Vertical', (45, 60, 0), None, {
              '1': '+5V', '2': 'GND', '3': 'MOSI', '4': 'MISO', '5': 'SCK', '6': 'GND', '7': 'BUS_CS1',
-             '9': 'BUS_IRQ', '10': 'RESET', '14': 'GND', '15': 'BUS_GPIO1',
+             '9': 'BUS_IRQ', '14': 'GND', '15': 'BUS_GPIO1',
              '17': '+5V', '18': 'GND', '19': '+5V', '20': 'GND'},
          '2x10 female socket, 8.5 mm tall, fitted on the UNDERSIDE: plugs onto J10 of the main board'),
 
     # ------------------------------------------------------- reset and ISP
     R('R9', '10k', '+5V', 'CARD_RST', (50, 118), 'Card reset pull-up'),
-    Part('D1', 'Diode:1N4148', '1N4148', 'Diode_THT:D_DO-35_SOD27_P2.54mm_Vertical_AnodeUp',
-         (50, 132, 0), None, {'1': 'CARD_RST', '2': 'RESET'},
-         'Programming the card (CARD_RST low) also holds the main CPU in reset; a main reset leaves the card running'),
     Part('J3', 'Connector:AVR-ISP-6', 'ISP', 'Connector_PinHeader_2.54mm:PinHeader_2x03_P2.54mm_Vertical',
          (35, 155, 0), None, {'1': 'MISO', '2': '+5V', '3': 'SCK', '4': 'MOSI', '5': 'CARD_RST', '6': 'GND'},
-         "The card's own ISP header, for a USBasp: flashes the video firmware"),
+         "The card's own ISP header, for a USBasp: flashes the video firmware, with the card unplugged from the computer"),
 
     # ---------------------------------------------------------------- CPU
     Part('U1', 'MCU_Microchip_ATmega:ATmega1284P-P', 'ATmega1284P-PU', DIP % (40, '15.24'), (140, 92, 0), None, {
@@ -189,7 +187,6 @@ PLACE = {
     'R3': (62.9, 22.4, 0), 'R6': (67.6, 22.4, 0),
     'R7': (62.9, 26.1, 0), 'R8': (67.6, 26.1, 0),
     'C6': (62.9, 29.8, 0), 'R9': (67.6, 29.8, 0),
-    'D1': (70.14, 33.5, 180),
     'J3': (59.5, 35.0, 0),                 # front right: a USBasp plugs in from above, through the hatch
     'H1': (3.5, 3.5, 0), 'H2': (68.5, 3.5, 0), 'H3': (27.5, 38.5, 0), 'H4': (68.5, 38.5, 0),
 }

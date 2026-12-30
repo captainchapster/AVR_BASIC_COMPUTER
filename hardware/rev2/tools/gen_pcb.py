@@ -85,7 +85,7 @@ REF_AT = {'U1': (7.62, 24.13), 'U5': (3.81, 16.51), 'U3': (3.81, 3.81), 'U4': (3
           'U2': (-3.0, 0), 'D1': (5.08, 2.4), 'D2': (-2.7, 0), 'Y1': (2.44, 0), 'J2': (0, -9.0), 'J9': (-4.6, 0), 'SW3': (2.0, -3.6)}
 # Every resistor's and capacitor's reference on its own body
 REF_AT.update({p.ref: (5.08, 0) for p in design.PARTS if p.fp == design.R_AX})
-REF_AT.update({p.ref: (2.5, 0) for p in design.PARTS if p.fp in (design.C_DISC, design.C_FILM)})
+REF_AT.update({p.ref: (2.5, 0) for p in design.PARTS if p.fp in (getattr(design, 'C_DISC', None), getattr(design, 'C_FILM', None))})
 REF_AT['J10'] = (-3.3, 11.43)          # beside the header, leaving the caption over it
 # Chips drawn in their sockets in the 3D view: footprint -> (model, height above the board)
 CHIP_MODELS = {'Package_DIP:DIP-40_W15.24mm_Socket': ('DIP-40_W15.24mm', 3.2),
