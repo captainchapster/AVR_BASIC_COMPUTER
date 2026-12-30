@@ -8,7 +8,7 @@ Programs to load and run. The apps do something useful; the rest are games and s
 - **In the emulator:** `emulator\build\avremu.exe programs\CALC.BAS` types it in once the computer has started. You can also drop the file onto the window. Then type `RUN`.
 - Once a program is in, `ESAVE` keeps it in the EEPROM, so `ELOAD` brings it back without the card.
 
-Esc stops any program. They all work on the TV and on the colour card, sizing themselves to the screen with `SCRW()`, `SCRH()`, `PIXW()` and `PIXH()`, except RAINBOW, which is for the card.
+Esc stops any program. They all work on the TV and on the colour card, sizing themselves to the screen with `SCRW()`, `SCRH()`, `PIXW()` and `PIXH()`, except RAINBOW, which is for the colour card, and TRIO, which is for the sound chip.
 
 ## Apps
 
@@ -39,6 +39,7 @@ With the EEPROM in one slot, saving a document replaces a program saved there, a
 |---|---|
 | **INVADERS** | Space Invaders with sprites |
 | **RAINBOW** | For the colour video card: the 16 colours, a star of lines and rings of circles in changing inks. In the emulator its picture shows on the colour screen |
+| **TRIO** | For the Rev 2 board's sound chip: the Minuet in G from the Anna Magdalena Bach notebook on all four voices (tune, bass, an inner part and a noise beat), each with its own wave and envelope, sent a bar ahead with `PLAY` while the screen counts the bars. Without the card it says `NO SOUND CARD` |
 | **LANDER** | Lunar Lander: keys 0–5 set the thrust |
 | **LANDER_S** | Lunar Lander with a sprite lander |
 | **ODE_TO_JOY** | Plays Beethoven's tune on the buzzer, from arrays of notes |

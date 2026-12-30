@@ -15,7 +15,7 @@ An expansion card for the Rev 2 board: colour graphics for a VGA monitor, or for
 | Memory | 6912 bytes: 6144 of pixels and 768 of colours, in the card's own 16 KB of RAM. That leaves the main computer's RAM to BASIC |
 | Output | A DE-15 HD (VGA) socket: RGB, horizontal and vertical sync for a monitor; at TV, RGB and composite sync, for a SCART lead |
 | Size | 72 × 42 mm, on four 11 mm posts over the main board, plugged onto the system bus |
-| Parts | ATmega1284P (20 MHz), 74HC574, 74HC157, 10 resistors, 1 diode, 7 capacitors, crystal, slide switch, 3 connectors. All through-hole, all chips in sockets |
+| Parts | ATmega1284P (20 MHz), 74HC574, 74HC157, 10 resistors, 7 capacitors, crystal, slide switch, 3 connectors. All through-hole, all chips in sockets |
 
 ## How it works
 
@@ -77,12 +77,14 @@ The card uses the bus pins the main board's README sets aside for a video chip:
 | 7 | BUS_CS1 | PB4 (SS) | Selects the card |
 | 9 | BUS_IRQ | PD2 | Interrupt to the main CPU, open drain (R12 on the main board pulls it up) |
 | 15 | BUS_GPIO1 | PD7 | Busy / ready |
-| 10 | RESET | through D1 | See below |
+| 10 | RESET | Not connected | See below |
 | 1, 17, 19 / 2, 6, 14, 18, 20 | +5 V / GND | | Power: under 70 mA, most of it into the TV |
 
-I2C, BUS_CS2, BUS_GPIO2 and the audio line are left free for a sound card.
+I2C and the audio line are left free. BUS_CS2 and BUS_GPIO2 belong to the [sound chip](../../sound/README.md) on the main board.
 
-**Reset.** The card has its own reset pull-up (R9), so pressing the main computer's reset button doesn't blank the picture. The diode D1 runs from the bus RESET to the card's: when the card's own ISP header pulls the card into reset to program it, D1 pulls the main CPU into reset too. With the main CPU held off, the two programmers' SPI signals never collide. Programming the main CPU through its ISP header doesn't reset the card. The card ignores the SPI traffic because BUS_CS1 stays high (R10 on the main board).
+**Reset.** The card has its own reset pull-up (R9), and doesn't use the bus RESET, so pressing the main computer's reset button doesn't blank the picture. Programming the main CPU through its ISP header doesn't reset the card either. The card ignores that SPI traffic because BUS_CS1 stays high (R10 on the main board).
+
+**Programming the card is done with it off the computer.** Plugged in, the card's chip shares the SPI lines with the main CPU, and there is no safe way to keep the CPU off them. Running BASIC, it drives them. Held in reset, it listens to the programmer just as the card's chip does: both are ATmega1284Ps, with the same signature, so it would take the card's firmware too, and lose BASIC. (An earlier draft had a diode, D1, that held the CPU in reset for this. It's gone.) So unplug the card and power it from the USBasp instead, with the USBasp's jumper set to 5 V: the card draws under 70 mA.
 
 ## Talking to it
 
@@ -219,7 +221,7 @@ Don't plug a TV lead into the card with SW1 at VGA, or a monitor with SW1 at TV:
 3. Set SW1, behind the socket, to VGA or TV. Lower the card in back edge first, tilted, so the VGA socket goes into the window. Then lower the front, so that the socket underneath goes onto the system bus J10 and the holes onto the posts. Screw it down with four M3 × 6 mm screws.
 4. Push the video card's cover ([`case/stl/video_cover.stl`](../../case/stl/video_cover.stl)) into the window from outside. Its opening fits round the socket's shell and its jack-screw posts. The plug's face stops on the posts, so it mates fully through the cover.
 
-**Programming the card:** a USBasp plugs onto J3 (ISP, front right) through the hatch. SW1 can be flicked through the hatch too. The video firmware is a separate sketch for the same MightyCore board package, set to 20 MHz (see [The firmware](#the-firmware)).
+**Programming the card:** take it out (four screws), and plug a USBasp, set to give 5 V, onto J3 (ISP, front right), with nothing else connected to the card. See [On the system bus](#on-the-system-bus) for why it can't be done in the computer. SW1 can be flicked through the hatch with the card in. The video firmware is a separate sketch for the same MightyCore board package, set to 20 MHz (see [The firmware](#the-firmware)).
 
 ## Check before ordering
 
@@ -233,7 +235,7 @@ Don't plug a TV lead into the card with SW1 at VGA, or a monitor with SW1 at TV:
 
 ## Checked
 
-- **Schematic:** KiCad's electrical rules check reports nothing. KiCad's netlist matches `tools/design.py` on all 136 connected pins.
+- **Schematic:** KiCad's electrical rules check reports nothing. KiCad's netlist matches `tools/design.py` on all 133 connected pins.
 - **Board:** two layers, fully routed. The design rules check finds no unconnected pads, no clearance errors and no differences from the schematic. Its warnings are the VGA socket's flange, which hangs 2.1 mm past the back edge on purpose, to sit against the case, and its pads, which differ from KiCad's library on purpose (1.4 mm).
 - **The fit:** the socket on the underside was checked pin by pin against the main board: each of its 20 pins sits over the J10 pin with the same number. The VGA socket has the DE-9's shell, flange and board locks, in the same place, so the case and its cover are as they were (apart from its label). The case model has the card's socket coming through its cover, and checks the room above the card.
 

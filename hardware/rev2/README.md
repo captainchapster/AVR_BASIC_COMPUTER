@@ -14,7 +14,7 @@ Open `AVR_BASIC_COMPUTER_REV2.kicad_pro` in KiCad 9. When the board opens, press
 
 **Same as rev 1, on the same pins, so today's firmware runs unchanged:**
 - ATmega1284P at 16 MHz, in a socket.
-- Composite video through the two TVout resistors on PD4/PD5, to an RCA jack.
+- Composite video through the two TVout resistors on PA7 (pixels) and PD5 (sync), to an RCA jack. TVout's fast output puts the pixels on the top bit of port A, as on rev 1. (An earlier Rev 2 draft had them on PD4, which would have given a picture with sync and no pixels.)
 - PS/2 keyboard on PD0 (data) and PB0 (clock), now with 4.7k pull-ups.
 - The 6-pin memory card socket, in rev 1's pin order. It's now a right-angle socket at the front edge, so a card plugs in from the front of the case.
 - The memory select on PD1, now a slide switch (CARD / INT) beside the card slot instead of a jumper. The firmware checks for the card every time, so it can be flicked at any time.
@@ -24,19 +24,22 @@ Open `AVR_BASIC_COMPUTER_REV2.kicad_pro` in KiCad 9. When the board opens, press
 
 | | What | Pins | Works today? |
 |---|---|---|---|
-| Sound | LM386 amplifier, volume knob at the front edge, plug for an 8 Ω speaker. PD7's square wave goes through a low-pass filter first. A sound board on the bus can feed the same amplifier | PD7 | Yes: `TONE` plays through the speaker |
+| Sound | LM386 amplifier, volume knob at the front edge, plug for an 8 Ω speaker. It mixes PD7's square wave, the sound chip and a card's BUS_AUDIO, through a low-pass filter | PD7 | Yes: `TONE` plays through the speaker |
+| Sound chip | U5, an ATmega328P in a socket: four voices with envelopes, into the same amplifier. It runs on the CPU's crystal, and the CPU programs it at power-on, so a new chip needs nothing doing. See [sound/](sound/README.md) | SPI, PB3 (BUS_CS2), PC3 (BUS_GPIO2), PD4 (its reset) | Yes: `SOUND`, `PLAY`, `ENVELOPE`, `QUIET`; emulated |
 | Joystick | Atari-style DE-9 (male), with a 10k pull-up resistor on each pin (R17-R23). Its flange sits 1.2 mm past the board edge, against the inside of the case wall, with the shell through the wall | PA0-PA6 | Yes: `DREAD(24)` to `DREAD(30)` read up, down, left, right, fire, fire 2 and pin 5 (0 when pressed) |
 | Clock | DS1307 with a 32.768 kHz crystal and a CR2032, so it keeps time while off | I2C on PC0/PC1, 1 Hz tick on PC2 | `TIME`, `DATE`, `TIME$`, `DATE$`, `HOUR()`... in BASIC; emulated |
 | Serial | 6-pin FTDI header for a 5 V FTDI cable (the USB chip is in the cable). DTR resets the chip for a bootloader | USART1, PD2/PD3 | Needs firmware: a UART1 bootloader, or loading programs from the PC |
-| System bus | 2×10 header for the sound and video chips of Stages 2 and 3: SPI with two chip selects, an interrupt line, I2C, reset, audio back to the amplifier, two spare pins, power. An expansion card plugs straight onto it and stands on four posts over the board (see below) | PB1-PB3, PB5-PB7, PC0/PC1, PC3, PD6 | Ready for the next boards |
-| User port | 8-pin right-angle header at the back edge, with the pins nothing else uses | PA7, PC4-PC7 | Yes, from BASIC |
+| System bus | 2×10 header for expansion cards such as the colour video card: SPI with two chip selects (the second is the sound chip's), an interrupt line, I2C, reset, audio back to the amplifier, two spare pins, power. An expansion card plugs straight onto it and stands on four posts over the board (see below) | PB1-PB3, PB5-PB7, PC0/PC1, PC3, PD6 | Ready for the next boards |
+| User port | 6-pin right-angle header at the back edge: +5 V, PC4-PC7 and GND, the pins nothing else uses | PC4-PC7 | Yes, from BASIC |
 | Power | Reverse-polarity diode and a power switch on the input. The 7805 lies flat, bolted to a ground pad (see below) | | Yes |
 
 ## Expansion cards
 
 A card is a 72 × 42 mm board that sits under the case's hatch, 11 mm above the main board. Four M3 posts (11 mm brass standoffs in H5-H8) hold it, and a 2×10 socket on its underside plugs onto the system bus J10. The outline is drawn on the main board's fab layer, with its front right corner marked on the silkscreen (the front left one is over the CPU). Anything a card needs to connect to goes at its back edge and comes out through a window in the back of the case, behind a printed cover with holes for it.
 
-The first card is the [colour video card](cards/colour_video/README.md): 256 × 192 pixels with two of 16 colours in each 8 × 8 cell, RGB out for a SCART TV.
+The first card is the [colour video card](cards/colour_video/README.md): 256 × 192 pixels with two of 16 colours in each 8 × 8 cell, out to a VGA monitor or a TV's RGB input.
+
+The sound chip used to be a card too; it's now on the main board (below), so a card has the bus to itself apart from BUS_CS2 and BUS_GPIO2, which are the sound chip's.
 
 Measured from the card's back left corner, seen from above, with y towards the front (the card's corner is at (78, 1) on the main board):
 
@@ -55,7 +58,7 @@ The board is 160 × 100 mm (Eurocard), on two layers, with every part through-ho
 
 - **Schematic:** KiCad's electrical rules check passes with nothing to report.
 - **Board:** fully routed, with 0.8 mm power tracks and 0.3 mm signal tracks. The design rules check finds no unconnected nets, no clearance errors, and no differences from the schematic. Its only warnings are for silkscreen at the board edge, on the parts that are meant to hang over it: the FTDI pins, the power jack and the volume shaft.
-- **Netlist:** KiCad's own netlist of the schematic matches `tools/design.py` on all 227 connected pins.
+- **Netlist:** KiCad's own netlist of the schematic matches `tools/design.py` on all 249 connected pins.
 
 ## Check before ordering
 

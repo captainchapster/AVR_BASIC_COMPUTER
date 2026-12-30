@@ -1,10 +1,11 @@
 // The BASIC computer around the chip: firmware loading, the PS/2 keyboard,
 // the 25LC640 memory card on the STORAGE socket, the speaker, the screen,
-// the colour video card on the system bus, the Rev 2 board's DS1307 clock, and a
-// typist that types text in for paste and for scripted runs.
+// the colour video card and the sound chip on the system bus, the Rev 2 board's DS1307
+// clock, and a typist that types text in for paste and for scripted runs.
 #pragma once
 #include "avr.h"
 #include "colourcard.h"
+#include "soundcard.h"
 #include "ds1307.h"
 #include <cstdio>
 #include <ctime>
@@ -103,6 +104,39 @@ struct Machine : Board {
             colour.cpu.last_io_read = 0;
             colour.cpu.step();
             if (col_unread && colour.cpu.last_io_read == Avr::SPDR) col_unread = false;
+        }
+    }
+
+    // ------------------------------------------------------------ sound chip
+    // A third chip, an ATmega328P on our clock, run in step like the colour card: SPI with
+    // BUS_CS2 on PB3, its ready (BUS_GPIO2, its PD7) on our PC3, its reset on our PD4. Its
+    // sound goes to the amplifier, mixed with the speaker pin's.
+    SoundCard sound;
+    bool sound_in = false;
+    uint64_t snd_base_main = 0, snd_base_card = 0;
+    std::deque<std::pair<uint64_t, uint8_t>> snd_spi;
+    bool snd_unread = false;
+    uint32_t snd_lost = 0;
+    bool bus_cs2_low() { return (cpu.d[Avr::DDRB] & 0x08) && !(cpu.d[Avr::PORTB] & 0x08); }
+    void set_sound(bool in) {
+        if (in == sound_in || (in && !sound.loaded)) return;
+        sound_in = in;
+        if (in) { sound.reset(); snd_base_main = cpu.cyc; snd_base_card = sound.cpu.cyc; snd_spi.clear(); snd_unread = false; }
+    }
+    void snd_sync() { snd_base_main = cpu.cyc; snd_base_card = sound.cpu.cyc; }
+    void sound_run() {
+        if (sound.in_reset) { snd_sync(); return; }   // held in reset: it doesn't run
+        uint64_t target = snd_base_card + (cpu.cyc - snd_base_main) * (sound.clock_hz() / 1000) / (Avr::F_CPU / 1000);
+        while (sound.cpu.cyc < target) {
+            if (!snd_spi.empty() && sound.cpu.cyc >= snd_spi.front().first) {
+                if (snd_unread) snd_lost++;
+                sound.cpu.spi_slave_byte(snd_spi.front().second);
+                snd_spi.pop_front();
+                snd_unread = true;
+            }
+            sound.cpu.last_io_read = 0;
+            sound.cpu.step();
+            if (snd_unread && sound.cpu.last_io_read == Avr::SPDR) snd_unread = false;
         }
     }
 
@@ -272,10 +306,18 @@ struct Machine : Board {
             driven = 0x03;                                                      // PD0: PS/2 data, PD1: MEM_SELECT
             return (data_low ? 0 : 1) | (card_in || jumper ? 2 : 0);
         }
-        if (port == 2 && rtc_in) {   // PC2: the clock's SQW/OUT, open drain
-            rtc.now = rtc_now();
-            driven = rtc.sqw() ? 0 : 0x04;
-            return 0;
+        if (port == 2) {
+            uint8_t v = 0;
+            driven = 0;
+            if (rtc_in) {   // PC2: the clock's SQW/OUT, open drain
+                rtc.now = rtc_now();
+                if (!rtc.sqw()) driven |= 0x04;
+            }
+            if (sound_in) {   // PC3: BUS_GPIO2, the sound chip's ready
+                if (sound_run(), sound.ready()) v |= 0x08;
+                driven |= 0x08;
+            }
+            return v;
         }
         driven = 0;
         return 0;
@@ -297,7 +339,16 @@ struct Machine : Board {
         rtc.set(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec);
     }
     void pins_changed(Avr &a, int port) override {
+        if (port == 3 && sound_in) {   // PD4: the sound chip's reset, held low to program it
+            bool low = (a.d[Avr::DDRD] & 0x10) && !(a.d[Avr::PORTD] & 0x10);
+            if (low != sound.in_reset) { sound_run(); sound.hold_reset(low); snd_spi.clear(); snd_unread = false; snd_sync(); }
+        }
         if (port == 1) colour.ss_low = colour_in && bus_cs1_low();
+        if (port == 1 && sound.ss_low != (sound_in && bus_cs2_low())) {
+            if (sound_in) sound_run();
+            sound.ss_low = sound_in && bus_cs2_low();
+            sound.cpu.pin_change(1, sound.ss_low ? 0x04 : 0, sound.ss_low ? 0 : 0x04);
+        }
         if (port == 1) {
             bool low = (a.d[Avr::DDRB] & 0x10) && !(a.d[Avr::PORTB] & 0x10);   // PB4: STORAGE chip select
             if (low != cs_low) {
@@ -326,6 +377,24 @@ struct Machine : Board {
             colour.cpu.spi_slave_busy = in_at;
             return back;
         }
+        if (sound_in && sound.in_reset && (a.d[Avr::SPCR] & 0x40)) {   // programming it
+            static const int div[4] = {4, 16, 64, 128};
+            int clk = div[a.d[Avr::SPCR] & 3] / ((a.d[Avr::SPSR] & 1) ? 2 : 1);
+            return sound.isp_byte(out, a.cyc, Avr::F_CPU / clk);
+        }
+        if (sound_in && (a.d[Avr::SPCR] & 0x40) && bus_cs2_low() && !(sound_run(), sound.cpu.d[Avr::SPCR] & 0x40))
+            return 0xFF;   // its SPI is off (a blank chip): nothing drives MISO, and the byte goes nowhere
+        if (sound_in && (a.d[Avr::SPCR] & 0x40) && bus_cs2_low()) {
+            static const int div[4] = {4, 16, 64, 128};
+            int clk = div[a.d[Avr::SPCR] & 3] / ((a.d[Avr::SPSR] & 1) ? 2 : 1);
+            sound_run();
+            uint64_t in_at = sound.cpu.cyc + (uint64_t)8 * clk * (sound.clock_hz() / 1000) / (Avr::F_CPU / 1000);
+            snd_spi.push_back({in_at, out});
+            uint8_t back = sound.cpu.spi_slave_out;
+            sound.cpu.spi_slave_out = out;
+            sound.cpu.spi_slave_busy = in_at;
+            return back;
+        }
         if (!(a.d[Avr::SPCR] & 0x40) || !cs_low || !card_in) return 0xFF;
         return card_xfer(out);
     }
@@ -337,7 +406,8 @@ struct Machine : Board {
     void (*audio_out)(int16_t) = nullptr;
     uint64_t sample_no = 0, next_sample = 0;
     uint32_t acc_hi = 0, acc_n = 0;
-    float dc = 0;
+    double acc_snd = 0;
+    float dc = 0, snd_lp = 0;
     // EMU_TONES: each tone as it ends: from when timer 2 starts toggling the
     // speaker pin to when it stops, and the frequency from the pin's edges
     bool tone_log = getenv("EMU_TONES") != nullptr;
@@ -360,6 +430,7 @@ struct Machine : Board {
 
     void tick(Avr &a, int n) override {
         if (colour_in) colour_run();
+        if (sound_in) sound_run();
         if (!kbq.empty() && a.cyc >= kb_next && (a.d[Avr::UCSR0B] & 0x10)) {
             if (trace) fprintf(stderr, "%.3f kb %02X%s\n", a.cyc / 16e6, kbq.front(), a.rx.size() < 2 ? "" : " LOST");
             if (a.rx.size() < 2) a.rx.push_back(kbq.front()); else a.rx_overrun = true;
@@ -376,24 +447,30 @@ struct Machine : Board {
         if (audio_on) {
             acc_n += n;
             if (speaker()) acc_hi += n;
+            if (sound_in) acc_snd += (sound.out() - 0.5) * n;
             if (a.cyc >= next_sample) {
                 float x = acc_n ? (float)acc_hi / acc_n : 0;
-                acc_hi = acc_n = 0;
+                // the sound chip, through the main board's mixing filter (50k and 1 nF: 3.2 kHz)
+                float y = acc_n ? (float)(acc_snd / acc_n) : 0;
+                acc_hi = acc_n = 0; acc_snd = 0;
+                snd_lp += (y - snd_lp) * 0.37f;
                 dc += (x - dc) * 0.002f;   // remove the DC level the pin is left at
-                if (audio_out) audio_out((int16_t)((x - dc) * 9000));
+                float v = (x - dc) * 9000 + snd_lp * 18000;
+                if (v > 32767) v = 32767; else if (v < -32768) v = -32768;
+                if (audio_out) audio_out((int16_t)v);
                 sample_no++;
                 next_sample = sample_no * Avr::F_CPU / RATE;
             }
         }
     }
-    void audio_resync() { sample_no = cpu.cyc * RATE / Avr::F_CPU; next_sample = sample_no * Avr::F_CPU / RATE; acc_hi = acc_n = 0; }
+    void audio_resync() { sample_no = cpu.cyc * RATE / Avr::F_CPU; next_sample = sample_no * Avr::F_CPU / RATE; acc_hi = acc_n = 0; acc_snd = 0; }
 
     // ------------------------------------------------------------ typist
     // Types text in. Before each new line it waits until BASIC is back at its
     // prompt (getln is on the stack) or until timeout, like a person would.
     // card: 0 pull it out, 1 put it in. On a wait item, card_ms after the wait starts,
     // so the card can be pulled out while the line typed before it is still running.
-    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; int card = -1; uint32_t card_ms = 0; bool reset = false; int colour = -1; int card_switch = -1; };
+    struct Item { std::vector<uint8_t> codes; bool wait; uint32_t wait_ms = 0; int card = -1; uint32_t card_ms = 0; bool reset = false; int colour = -1; int card_switch = -1; int sound = -1; };
     uint64_t card_at = 0; bool card_to = false;
     std::deque<Item> typist;
     uint64_t type_next = 0, idle_since = 0, wait_start = 0, wait_polls = 0;
@@ -408,6 +485,7 @@ struct Machine : Board {
         rts = inhibited = false; cs_low = false; card_state = CARD_IDLE;
         booted = was_idle = false; boot_cyc = cpu.cyc;
         if (colour_in) { colour.reset(); col_base_main = cpu.cyc; col_base_card = colour.cpu.cyc; col_spi.clear(); col_unread = false; }
+        if (sound_in) { sound.reset(); snd_base_main = cpu.cyc; snd_base_card = sound.cpu.cyc; snd_spi.clear(); snd_unread = false; }
     }
     double wait_limit_s = 30.0;   // a last resort
 
@@ -445,6 +523,7 @@ struct Machine : Board {
         }
         if (l == "@reset") { Item it{{}, false}; it.reset = true; typist.push_back(it); return; }
         if (l == "@colour out" || l == "@colour in") { Item it{{}, false}; it.colour = l == "@colour in"; typist.push_back(it); return; }
+        if (l == "@sound out" || l == "@sound in") { Item it{{}, false}; it.sound = l == "@sound in"; typist.push_back(it); return; }
         if (l == "@card vga" || l == "@card tv") { Item it{{}, false}; it.card_switch = l == "@card vga"; typist.push_back(it); return; }
         if (l == "@esc") rep(0x76, false, 1);
         else if (l == "@up") rep(0x75, true, 1);
@@ -473,6 +552,7 @@ struct Machine : Board {
         Item &it = typist.front();
         if (it.reset) { typist.pop_front(); power_cycle(); return; }
         if (it.colour >= 0) { set_colour(it.colour); typist.pop_front(); return; }
+        if (it.sound >= 0) { set_sound(it.sound); typist.pop_front(); return; }
         if (it.card_switch >= 0) { colour.vga = it.card_switch; typist.pop_front(); return; }   // the colour card's VGA / TV switch
         if (it.card >= 0 && !it.wait) { card_at = cpu.cyc | 1; card_to = it.card; typist.pop_front(); return; }
         if (it.wait_ms) {   // a fixed pause

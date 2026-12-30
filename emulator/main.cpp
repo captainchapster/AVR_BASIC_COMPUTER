@@ -1,6 +1,6 @@
 // AVR BASIC Computer emulator for Windows. Runs the real firmware (.elf) on an
 // emulated ATmega1284p at 16 MHz, with the screen in a window, the PC keyboard
-// as a PS/2 keyboard, and the speaker through the sound card.
+// as a PS/2 keyboard, and the speaker through the sound chip.
 //
 //   avremu [firmware.elf]                 open the window
 //   avremu --headless [firmware.elf] < script
@@ -9,10 +9,19 @@
 //                                         (card.elf, next to avremu.exe); in the window it is
 //                                         in from the start, if card.elf is there
 //   --colour-shot file.bmp                headless: the colour card's picture at the end
+//   --sound                               with the sound chip on the system bus (sound.elf,
+//                                         next to avremu.exe); in the window it is in from
+//                                         the start, if sound.elf is there
+//   --sound-blank                         headless: the sound chip new, with nothing in it, for
+//                                         the main firmware to program at power-on
+//   --sound-old                           headless: the sound chip with another build in it (a
+//                                         byte of its data changed), for the firmware to update
+//   EMU_WAV=file.wav                      headless: what the speaker played, as a WAV file
 //
 // Keys: F12 speed limit on/off, F11 reset, F9 insert/remove the memory card,
 // F8 the MEM_SELECT jumper (pin 9 high even with the card out), F6 the colour card
-// in/out (its screen then shows beside the TV's), Ctrl+V paste text (or drop a .bas file).
+// in/out (its screen then shows beside the TV's), F5 its VGA / TV switch, F4 the sound chip
+// in/out, Ctrl+V paste text (or drop a .bas file).
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -90,7 +99,11 @@ static void save_storage() {
 // ------------------------------------------------------------ headless
 static uint64_t snd_samples = 0, snd_edges = 0, snd_loud = 0;
 static int16_t snd_last = 0;
+static std::vector<int16_t> wav;
+static bool sound_blank = false, sound_old = false;
+static bool wav_on = false;
 static void audio_count(int16_t s) {
+    if (wav_on) wav.push_back(s);
     snd_samples++;
     if (s > 1000 || s < -1000) snd_loud++;
     if ((s > 0) != (snd_last > 0)) snd_edges++;
@@ -133,9 +146,22 @@ static void save_colour_bmp(const std::string &path) {
 }
 
 static std::string card_elf() { return exe_dir() + "\\card.elf"; }
+static std::string sound_elf() { return exe_dir() + "\\sound.elf"; }
+
+static void save_wav(const std::string &path) {
+    std::vector<uint8_t> h(44);
+    auto put32 = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) h[at + i] = v >> (8 * i); };
+    auto put16 = [&](int at, uint16_t v) { h[at] = v; h[at + 1] = v >> 8; };
+    uint32_t bytes = wav.size() * 2;
+    memcpy(&h[0], "RIFF", 4); put32(4, 36 + bytes); memcpy(&h[8], "WAVEfmt ", 8);
+    put32(16, 16); put16(20, 1); put16(22, 1); put32(24, Machine::RATE); put32(28, Machine::RATE * 2);
+    put16(32, 2); put16(34, 16); memcpy(&h[36], "data", 4); put32(40, bytes);
+    h.insert(h.end(), (uint8_t *)wav.data(), (uint8_t *)wav.data() + bytes);
+    write_file(path, h.data(), h.size());
+}
 
 static int headless(const char *elf, double timeout_s, bool card, bool jumper, const std::string &shot,
-                    bool colour, const std::string &colour_shot) {
+                    bool colour, const std::string &colour_shot, bool sound) {
     std::string err = M.load_elf(elf);
     if (!err.empty()) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
     if (colour) {
@@ -143,9 +169,17 @@ static int headless(const char *elf, double timeout_s, bool card, bool jumper, c
         if (!err.empty()) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
         M.set_colour(true);
     }
+    if (sound) {
+        err = M.sound.load_elf(sound_elf().c_str());
+        if (!err.empty()) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
+        if (sound_blank) M.sound.blank();
+        if (sound_old) M.sound.age();
+        M.set_sound(true);
+    }
     M.card_in = card;
     M.jumper = jumper;
-    if (getenv("EMU_SOUND")) { M.audio_on = true; M.audio_out = audio_count; }
+    wav_on = getenv("EMU_WAV") != nullptr;
+    if (getenv("EMU_SOUND") || wav_on) { M.audio_on = true; M.audio_out = audio_count; }
     if (getenv("EMU_WATCH")) M.cpu.watch = strtol(getenv("EMU_WATCH"), nullptr, 16);
     if (getenv("EMU_BRK")) M.cpu.brk = strtol(getenv("EMU_BRK"), nullptr, 16);
     if (getenv("EMU_BRK2")) M.cpu.brk2 = strtol(getenv("EMU_BRK2"), nullptr, 16);
@@ -173,10 +207,13 @@ static int headless(const char *elf, double timeout_s, bool card, bool jumper, c
     if (!colour_shot.empty()) save_colour_bmp(colour_shot);
     if (timed_out) printf("<TIMEOUT>\n");
     if (M.col_lost) printf("<COLOUR CARD LOST %u BYTES>\n", M.col_lost);   // sent before it read the one before
+    if (M.snd_lost) printf("<SOUND CHIP LOST %u BYTES>\n", M.snd_lost);
+    if (M.sound.programmed) printf("<SOUND CHIP PROGRAMMED: %d PAGES, FUSES %02X %02X %02X>\n", M.sound.programmed, M.sound.fuse[0], M.sound.fuse[1], M.sound.fuse[2]);
+    if (wav_on) save_wav(getenv("EMU_WAV"));
     if (M.col_lost && getenv("EMU_DEBUG"))
         for (auto [t, pc] : M.col_lost_log) fprintf(stderr, "card lost a byte at its timer 1 count %d, pc %05X\n", t, pc);
     if (getenv("EMU_DEBUG")) fprintf(stderr, "typist %d kbq %d rx %d track_sp %04X track_pc %05X pc %05X sp %04X\n", (int)M.typist.size(), (int)M.kbq.size(), (int)M.cpu.rx.size(), M.cpu.track_sp, M.cpu.track_pc * 2, M.cpu.pc * 2, M.cpu.sp());
-    if (M.audio_on)
+    if (getenv("EMU_SOUND"))
         printf("<SOUND %.2f s loud, %.0f Hz>\n", snd_loud / (double)Machine::RATE,
                snd_loud ? snd_edges / 2.0 / (snd_loud / (double)Machine::RATE) : 0.0);
     double secs = (GetTickCount() - t0) / 1000.0;
@@ -313,10 +350,10 @@ static void paste(const std::string &text) {
 
 static void set_title() {
     char t[256];
-    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   F7 clock: %s   F6 colour card: %s   F5 its switch: %s   Ctrl+V paste",
+    snprintf(t, sizeof t, "AVR BASIC Computer  -  %s %d%%   |   F12 speed limit   F11 reset   F9 memory card: %s   F8 jumper: %s   F7 clock: %s   F6 colour card: %s   F5 its switch: %s   F4 sound chip: %s   Ctrl+V paste",
              turbo ? "no speed limit:" : "real speed:", speed_pct.load(), M.card_in ? "in" : "out", M.jumper ? "on" : "off",
              M.rtc_in ? "in" : "out", !M.colour.loaded ? "not built" : M.colour_in ? "in" : "out",
-             M.colour.vga ? "VGA" : "TV");
+             M.colour.vga ? "VGA" : "TV", !M.sound.loaded ? "not built" : M.sound_in ? "in" : "out");
     SetWindowTextA(hwnd, t);
 }
 
@@ -388,8 +425,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP: set_title(); return 0;
     case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
-        if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;   // Alt+F4 still closes
-        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8 || wp == VK_F7 || wp == VK_F6 || wp == VK_F5) {
+        if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;   // Alt+F4 still closes (F4 alone: the sound chip)
+        if (wp == VK_F12 || wp == VK_F11 || wp == VK_F9 || wp == VK_F8 || wp == VK_F7 || wp == VK_F6 || wp == VK_F5 || wp == VK_F4) {
             if (!down || (lp & (1 << 30))) return 0;
             if (wp == VK_F12) turbo = !turbo;
             else {
@@ -398,6 +435,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 else if (wp == VK_F9) M.card_in = !M.card_in;
                 else if (wp == VK_F6) M.set_colour(!M.colour_in);
                 else if (wp == VK_F5) M.colour.vga = !M.colour.vga;   // the card changes over within a few frames
+                else if (wp == VK_F4) M.set_sound(!M.sound_in);
                 else if (wp == VK_F7) M.rtc_in = !M.rtc_in;
                 else M.jumper = !M.jumper;
             }
@@ -453,6 +491,7 @@ static int gui(const char *elf, const std::string &type_file, bool colour) {
         return 2;
     }
     if (M.colour.load_elf(card_elf().c_str()).empty() && colour) M.set_colour(true);
+    if (M.sound.load_elf(sound_elf().c_str()).empty() && colour) M.set_sound(true);
     std::string ed = exe_dir();
     saves_dir = ed.substr(0, ed.find_last_of("\\/")) + "\\saves";
     CreateDirectoryA(saves_dir.c_str(), nullptr);
@@ -493,7 +532,7 @@ static int gui(const char *elf, const std::string &type_file, bool colour) {
 
 int main(int argc, char **argv) {
     std::string elf = exe_dir() + "\\firmware.elf", type_file, shot;
-    bool hl = false, card = false, jumper = false, colour = false;
+    bool hl = false, card = false, jumper = false, colour = false, sound = false;
     std::string colour_shot, rtc;
     double timeout = 120;
     for (int i = 1; i < argc; i++) {
@@ -502,6 +541,9 @@ int main(int argc, char **argv) {
         else if (a == "--card") card = true;
         else if (a == "--jumper") jumper = true;
         else if (a == "--colour") colour = true;
+        else if (a == "--sound") sound = true;
+        else if (a == "--sound-blank") sound = sound_blank = true;
+        else if (a == "--sound-old") sound = sound_old = true;
         else if (a == "--hold-key") M.hold_key = true;
         else if (a == "--card-tv") M.colour.vga = false;   // the colour card's switch at TV (15 kHz)
         else if (a == "--colour-shot" && i + 1 < argc) colour_shot = argv[++i];
@@ -525,7 +567,7 @@ int main(int argc, char **argv) {
             else if (sscanf(rtc.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6) M.rtc.set(y, mo, d, h, mi, s);
             else { fprintf(stderr, "--rtc takes now or YYYY-MM-DDTHH:MM:SS\n"); return 2; }
         }
-        return headless(elf.c_str(), timeout, card, jumper, shot, colour || !colour_shot.empty(), colour_shot);
+        return headless(elf.c_str(), timeout, card, jumper, shot, colour || !colour_shot.empty(), colour_shot, sound);
     }
     M.card_in = card;
     M.jumper = jumper;

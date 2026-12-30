@@ -51,7 +51,7 @@ A draft of this board, in KiCad 9, is in [hardware/rev2](../hardware/rev2/README
 
 The firmware barely changes.
 
-- **20 MHz crystal** instead of 16 MHz. The 1284p is rated for 20 MHz, and 25% more cycles per scan line could allow a wider screen (240–256 pixels). TVout's timing has to be reworked and tested first, so keep the board able to take a 16 MHz crystal until 20 MHz is proven.
+- **20 MHz crystal** instead of 16 MHz. The 1284p is rated for 20 MHz, and 25% more cycles per scan line could allow a wider screen (240–256 pixels). TVout's timing has to be reworked and tested first, so keep the board able to take a 16 MHz crystal until 20 MHz is proven. The sound chip runs on the same crystal, so its firmware would be rebuilt for 20 MHz too.
 - **Serial header for the PC:** a 6-pin FTDI-style header (GND, CTS, 5V, TX, RX, DTR with a 100 nF auto-reset capacitor). The USB chip lives in the cable, so the board stays all-DIP. It allows flashing through a bootloader without the ISP programmer, and sending programs from the PC. Check which UART is free first, because the keyboard uses one.
 - **Joystick port:** an Atari-style DE-9 socket, read through spare pins.
 - **Real-time clock:** a DS1307 (DIP-8) with a 32.768 kHz crystal and a coin cell. BASIC could then add `TIME`/`DATE`, and saved files could get timestamps.
@@ -64,6 +64,8 @@ The firmware barely changes.
 - **Optional USB-C power:** a through-hole, power-only USB-C socket with 5.1k resistors on CC1 and CC2 (check that the CC pins are through-hole too). The barrel jack and 7805 stay as the main supply.
 
 ## Stage 2: the sound chip
+
+A draft is on the Rev 2 board itself: see [hardware/rev2/sound](../hardware/rev2/sound/README.md). It follows this plan with four voices (square, triangle, sawtooth and noise), ADSR envelopes, a 32-note queue per voice, and tunes played from text on the chip (`PLAY`'s music macro language), mixed at 19.5 kHz into PWM. It sits beside the system bus and shares its SPI lines, with its own chip select (BUS_CS2) and ready line (BUS_GPIO2), and feeds the board's LM386 amplifier. It began as a card stacked on the colour card, but a sound chip every machine has belongs on the main board: it costs a few pounds, and a stack meant a taller case. BASIC has `SOUND`, `ENVELOPE`, `PLAY`, `QUIET` and `PLAYING()`. Its firmware is written and runs on the emulator. It isn't built yet.
 
 - An **ATmega328P** (DIP-28) acts as a 3–4 voice sound generator: square waves, noise and volume envelopes, similar to an AY-3-8910 or SID.
 - **Output:** PWM through an RC filter into an LM386 amplifier (DIP-8), driving a small speaker through a volume knob.

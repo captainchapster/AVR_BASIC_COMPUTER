@@ -26,7 +26,7 @@ def build():
         f.write('#include "Arduino.h"\n' + join.join())
     import cases
     for exe, extra in [(EXE, [])] + ([] if cases.FILEIO else [(EXE_SD, ['-DENABLE_FILEIO'])]):
-        r = subprocess.run([gxx, '-O1', '-fpermissive', '-w', '-static', '-I', host, *extra, '-o', exe,
+        r = subprocess.run([gxx, '-O1', '-fpermissive', '-w', '-static', '-I', host, '-I', os.path.dirname(HERE), *extra, '-o', exe,
                             sketch, os.path.join(host, 'main.cpp')], env=env)
         if r.returncode:
             sys.exit('build failed')

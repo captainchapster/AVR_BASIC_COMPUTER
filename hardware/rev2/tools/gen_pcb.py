@@ -32,51 +32,64 @@ mm = pcbnew.FromMM
 W, H = design.BOARD_W, design.BOARD_H
 
 # Where everything goes: ref -> (x, y, rotation), mm from the top-left corner, back edge at the top.
-# The CPU lies across the middle with pin 1 top right: PB (SPI, keyboard clock) top right, PD
-# (video, keyboard data, serial) top left, PD7 (sound) bottom left, PC (clock chip) bottom
-# middle, PA (joystick) bottom right. The connectors face the edges nearest their pins.
 PLACE = {
-    # back edge, left to right: power, keyboard, video, user port, ISP, system bus
-    'J1': (15, 13, 270), 'SW2': (28, 4, 180), 'D1': (22, 13, 0), 'U2': (19, 38, 0),
-    'C6': (5, 33, 0), 'C9': (7, 26, 0), 'C7': (5, 40, 0), 'C8': (24, 45, 0),
-    'J3': (43, 9.31, 0), 'R5': (34, 21, 0), 'R6': (34, 25, 0),
-    'J2': (61, 14.7, 0), 'R3': (70, 12, 0), 'R4': (70, 16, 0),
-    # (the user port and the ISP header are right-angle, so their plugs go in from behind the case;
-    # the expansion card sits over them, on posts H5-H8, plugged onto the system bus J10)
-    'J11': (89, 10.1, 90),
-    'J8': (115, 13.3, 90), 'R1': (90, 29, 0),
-    'J10': (136, 8, 0), 'R10': (118, 19, 0), 'R11': (118, 23, 0), 'R12': (118, 27, 0),
-    # the CPU and its crystal and capacitors
-    'U1': (100, 40, 270), 'Y1': (68, 33, 0), 'C1': (60, 30, 90), 'C2': (78, 30, 90),
-    'C3': (84, 34, 0), 'C4': (73, 59, 0), 'C5': (82, 59, 0),
-    # left edge: the serial header and its reset capacitor
-    'J7': (9.5, 82, 180), 'C10': (12, 92, 90),
-    # bottom left: sound, the volume knob through the front edge, the speaker plug
-    'U4': (32, 62, 270), 'R14': (34, 50, 0), 'R15': (34, 54, 0), 'C12': (47.5, 59, 90), 'C13': (37, 59, 0),
-    'C14': (30, 74, 0), 'C17': (22, 78, 0), 'C18': (16, 74, 0), 'C15': (16, 52, 0), 'R16': (13, 58, 0), 'C16': (14, 64, 0),
-    'RV1': (20, 92, 90), 'J9': (38, 95, 0),
-    # bottom middle: the clock chip, its crystal, coin cell and pull-ups
-    'U3': (70, 66, 270), 'Y2': (76, 67, 0), 'BT1': (52, 88, 0), 'R7': (82, 64, 0), 'R8': (82, 68, 0), 'R9': (82, 72, 0),
-    'C11': (84, 77, 0),
-    # bottom right: the memory card socket (right-angle, opening through the front edge) and its
-    # INT/CARD switch, reset button, power LED
-    'J5': (100, 89.6, 90), 'SW3': (86, 96, 0), 'R13': (100, 82, 0),
-    'SW1': (124, 92, 0), 'R2': (128, 84, 0), 'D2': (141, 95, 0),
-    # right edge: the joystick, its flange 1.2 mm past the board edge to sit against the case wall,
-    # with the shell through the wall; its pull-ups next to the PA pins
+    # The back edge, left to right: power in and its switch, keyboard, video; then, under the
+    # expansion card (on posts H5-H8, plugged onto the system bus J10), the user port and the
+    # ISP header, right-angle so their plugs go in from behind the case.
+    'J1': (15, 13, 270), 'SW2': (28, 4, 180), 'D1': (22, 13, 0),
+    'J3': (43, 9.31, 0), 'J2': (61, 14.7, 0),
+    'J11': (89, 10.1, 90), 'J8': (115, 13.3, 90), 'J10': (136, 8, 0),
+    # Power: the 7805 lies flat, its input capacitors to its left, its output ones to its right
+    'U2': (19, 38, 0), 'C9': (6.0, 24.5, 0), 'C6': (4.5, 32.5, 0), 'C8': (30.0, 24.5, 0), 'C7': (28.5, 32.5, 0),
+    # The keyboard's pull-ups and the video DAC, a pair under each socket
+    'R5': (36.5, 19.5, 0), 'R6': (36.5, 23.31, 0), 'R3': (50.0, 19.5, 0), 'R4': (50.0, 23.31, 0),
+    # The CPU across the middle, pin 1 top right: PB (SPI, keyboard clock) top right, PD (video,
+    # keyboard data, serial) top left, PD7 (sound) and PC (clock chip) bottom left, PA
+    # (joystick) bottom right. Its crystal over the XTAL pins, a capacitor each side.
+    'U1': (100, 40, 270), 'Y1': (66.9, 33.4, 0), 'C1': (60.5, 36.0, 90), 'C2': (78.0, 36.0, 90),
+    'C3': (81.5, 36.5, 90), 'C4': (74.6, 58.6, 0), 'C5': (82.0, 58.6, 0), 'R1': (85.0, 35.3, 0),
+    # The sound chip above the CPU, pin 1 bottom left: its XTAL1 (pin 9) close over the CPU's
+    # crystal, whose XTAL2 drives it; its SPI pins over the CPU's; its reset (pin 1) over the
+    # CPU's PD4, which drives it. Its reset pull-up and AVCC's capacitor above it, VCC's just
+    # under its VCC and GND pins.
+    'U5': (63.5, 28.0, 90), 'R24': (78.7, 16.9, 180), 'C22': (82.0, 16.9, 0), 'C21': (84.2, 31.6, 0),
+    # The bus's pull-ups, standing under J10
+    'R10': (132.5, 34.5, 270), 'R11': (136.31, 34.5, 270), 'R12': (140.12, 34.5, 270),
+    # The joystick's seven pull-ups in a row beside the CPU's port A, in J4's pin order
+    **{'R%d' % (17 + i): (106.0 + 3.81 * i, 45.5, 270) for i in range(7)},
     'J4': (153.2, 80, 90),
-    'R17': (110, 58.0, 0), 'R18': (110, 61.5, 0), 'R19': (110, 65.0, 0), 'R20': (110, 68.5, 0), 'R21': (110, 72.0, 0), 'R22': (110, 75.5, 0), 'R23': (110, 79.0, 0),
+    # The left edge: the serial header and its reset capacitor
+    'J7': (9.5, 58.0, 180), 'C10': (14.5, 57.0, 90),
+    # Sound, front left, in signal order: the mixer (the CPU's PD7, a card's BUS_AUDIO, the sound
+    # chip through its filter) and its low-pass, the volume knob through the front edge, the
+    # LM386 with its capacitors round it, the speaker plug
+    'R14': (37.5, 44.5, 0), 'R15': (37.5, 48.31, 0), 'R26': (37.5, 52.12, 0), 'R25': (37.5, 55.93, 0),
+    'C23': (40.0, 59.74, 0), 'C12': (27.0, 45.5, 0), 'C13': (27.0, 50.5, 0),
+    'U4': (28.0, 60.0, 270), 'C17': (32.5, 68.5, 90), 'C14': (25.5, 73.5, 0), 'C15': (13.0, 74.0, 0),
+    'C18': (35.0, 74.0, 0), 'R16': (13.0, 81.0, 0), 'C16': (25.5, 81.0, 0),
+    'RV1': (20, 92, 90), 'J9': (38, 95, 0),
+    # The clock chip, under the speaker: its crystal beside it, its pull-ups and capacitor in a
+    # column, the coin cell in front
+    'U3': (70, 66, 270), 'Y2': (76, 67, 0), 'BT1': (52, 88, 0),
+    'R7': (82, 64.0, 0), 'R8': (82, 67.81, 0), 'R9': (82, 71.62, 0), 'C11': (82, 75.43, 0),
+    # The front edge, right: the memory card socket (right-angle, through the front) with its
+    # CARD / INT switch and pull-up, the reset button, the power light
+    'J5': (100, 89.6, 90), 'SW3': (86, 96, 0), 'R13': (100, 82, 0),
+    'SW1': (124, 92, 0), 'R2': (128.5, 86.0, 0), 'D2': (141, 95, 0),
     'H1': (4, 4, 0), 'H2': (W - 4, 4, 0), 'H3': (4, H - 4, 0), 'H4': (W - 4, H - 4, 0),
     'H5': (81.5, 4.5, 0), 'H6': (146.5, 4.5, 0), 'H7': (105.5, 39.5, 0), 'H8': (146.5, 39.5, 0),
 }
 
 # Reference text moved off pads: ref -> offset from the footprint origin (before rotation), mm
-REF_AT = {'C4': (2.5, 2.6), 'C5': (2.5, 2.6), 'C14': (1.0, 3.6), 'C12': (2.5, -2.6), 'C3': (2.5, -2.6),
-          'C8': (1.25, 4.6), 'D1': (5.08, 2.4), 'J2': (0, -9.0),
-          'C13': (2.5, 2.8), 'U2': (-3.0, 0), 'SW3': (2.0, -3.6), 'C15': (6.6, 0), 'J9': (-4.6, 0), 'U1': (7.62, 24.13)}
-REF_AT.update({p.ref: (5.08, 0) for p in design.PARTS if p.fp == design.R_AX})   # resistors: inside the body
+REF_AT = {'U1': (7.62, 24.13), 'U5': (3.81, 16.51), 'U3': (3.81, 3.81), 'U4': (3.81, 3.81),
+          'U2': (-3.0, 0), 'D1': (5.08, 2.4), 'D2': (-2.7, 0), 'Y1': (2.44, 0), 'J2': (0, -9.0), 'J9': (-4.6, 0), 'SW3': (2.0, -3.6)}
+# Every resistor's and capacitor's reference on its own body
+REF_AT.update({p.ref: (5.08, 0) for p in design.PARTS if p.fp == design.R_AX})
+REF_AT.update({p.ref: (2.5, 0) for p in design.PARTS if p.fp in (getattr(design, 'C_DISC', None), getattr(design, 'C_FILM', None))})
+REF_AT['J10'] = (-3.3, 11.43)          # beside the header, leaving the caption over it
 # Chips drawn in their sockets in the 3D view: footprint -> (model, height above the board)
 CHIP_MODELS = {'Package_DIP:DIP-40_W15.24mm_Socket': ('DIP-40_W15.24mm', 3.2),
+               'Package_DIP:DIP-28_W7.62mm_Socket': ('DIP-28_W7.62mm', 3.2),
                'Package_DIP:DIP-8_W7.62mm_Socket': ('DIP-8_W7.62mm', 3.2)}
 # More models, from ../3d (tools/gen_3d.py): ref -> [(model, (x, y, z) offset in the model's mm)].
 # replace: refs whose own model is dropped (KiCad has none for the volume knob, only its name)
@@ -91,13 +104,18 @@ REPLACE_MODELS = {'RV1'}
 
 # Silkscreen captions: (text, x, y, size, layer)
 CAPTIONS = [
-    ('AVR BASIC COMPUTER', 122, 46, 2.5, 'F.SilkS'), ('REV 2.0 DRAFT  ' + design.DATE, 122, 50, 1.2, 'F.SilkS'),
-    ('9V DC (7.5-12V)', 15, 16.6, 1.0, 'F.SilkS'), ('POWER', 28, 9.0, 1.0, 'F.SilkS'), ('KEYBOARD', 43, 0.0, 0.0, None),
-    ('VIDEO', 61, 18.8, 1.0, 'F.SilkS'), ('USER PORT', 97.9, 13.4, 1.0, 'F.SilkS'), ('ISP', 120.1, 16.6, 1.0, 'F.SilkS'),
-    ('SYSTEM BUS', 129.5, 31.5, 1.0, 'F.SilkS'), ('EXPANSION CARD 72 x 42', 126, 41.6, 1.0, 'F.SilkS'), ('FTDI 5V', 5, 65.5, 1.0, 'F.SilkS'), ('VOLUME', 22, 84, 1.0, 'F.SilkS'),
-    ('SPEAKER', 39.25, 91.4, 1.0, 'F.SilkS'), ('MEMORY CARD', 106.35, 86.4, 1.0, 'F.SilkS'), ('CARD   INT', 88, 90.6, 0.8, 'F.SilkS'),
-    ('RESET', 127.25, 98.6, 1.0, 'F.SilkS'), ('JOYSTICK', 140, 56, 1.0, 'F.SilkS'), ('CLOCK', 66, 62.5, 1.0, 'F.SilkS'),
-    ('DRAFT: generated from tools/design.py', 122, 53.5, 0.8, 'B.SilkS'),
+    ('AVR BASIC COMPUTER', 126, 65, 2.5, 'F.SilkS'), ('REV 2.0 DRAFT  ' + design.DATE, 126, 69.2, 1.2, 'F.SilkS'),
+    # what plugs in, beside each socket
+    ('9V DC (7.5-12V)', 13.5, 17.3, 0.9, 'F.SilkS'), ('POWER', 28, 10.0, 1.0, 'F.SilkS'),
+    ('KEYBOARD', 41.6, 27.0, 1.0, 'F.SilkS'), ('VIDEO', 55.1, 27.0, 1.0, 'F.SilkS'),
+    ('USER PORT', 95.35, 13.4, 1.0, 'F.SilkS'), ('ISP', 120.1, 16.4, 1.0, 'F.SilkS'), ('SYSTEM BUS', 137.0, 4.6, 1.0, 'F.SilkS'),
+    ('FTDI 5V', 5.5, 41.8, 1.0, 'F.SilkS'), ('VOLUME', 22, 84, 1.0, 'F.SilkS'), ('SPEAKER', 39.25, 91.4, 1.0, 'F.SilkS'),
+    ('MEMORY CARD', 106.35, 86.4, 1.0, 'F.SilkS'), ('CARD   INT', 88, 90.6, 0.8, 'F.SilkS'),
+    ('RESET', 127.25, 98.6, 1.0, 'F.SilkS'), ('POWER', 142.2, 91.0, 0.8, 'F.SilkS'),
+    # what each group of parts is
+    ('SOUND CHIP', 93.5, 17.4, 1.0, 'F.SilkS'),
+    ('AMPLIFIER', 24.2, 56.8, 1.0, 'F.SilkS'), ('CLOCK', 66, 62.5, 1.0, 'F.SilkS'), ('JOYSTICK', 150.4, 86.0, 1.0, 'F.SilkS', 90),
+    ('DRAFT: generated from tools/design.py', 126, 74, 0.8, 'B.SilkS'),
     ]
 
 
@@ -148,13 +166,15 @@ def footprint(fpid):
     return fp
 
 
-def text(board, s, x, y, size, layer):
+def text(board, s, x, y, size, layer, angle=0):
     t = pcbnew.PCB_TEXT(board)
     t.SetText(s)
     t.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
     t.SetLayer({'F.SilkS': pcbnew.F_SilkS, 'B.SilkS': pcbnew.B_SilkS}[layer])
     t.SetTextSize(pcbnew.VECTOR2I(mm(size), mm(size)))
     t.SetTextThickness(mm(max(0.12, size * 0.15)))
+    if angle:
+        t.SetTextAngle(pcbnew.EDA_ANGLE(angle, pcbnew.DEGREES_T))
     if layer.startswith('B.'):
         t.SetMirrored(True)
     board.Add(t)
@@ -284,9 +304,9 @@ def build():
 
     outline(board)
     card_outline(board)
-    for (s, x, y, size, layer) in CAPTIONS:
+    for (s, x, y, size, layer, *angle) in CAPTIONS:
         if layer:
-            text(board, s, x, y, size, layer)
+            text(board, s, x, y, size, layer, *angle)
     return board
 
 
