@@ -75,7 +75,7 @@ def write_header(hexfile):
             'static const uint8_t snd_fw[SND_FW_SIZE] PROGMEM = {\n  %s\n};\n'
             % (len(img), crc16(img), ',\n  '.join(rows)))
     old = open(HEADER, newline='').read() if os.path.exists(HEADER) else ''
-    if old != text:
+    if old.replace('\r\n', '\n') != text:
         with open(HEADER, 'w', newline='\n') as f:
             f.write(text)
         print('  wrote sound_fw.h:', len(img), 'bytes, CRC %04X' % crc16(img))
